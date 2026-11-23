@@ -2359,6 +2359,40 @@ html, body { overflow-x: clip; }
 .hero-value, .m-value { font-variant-numeric: tabular-nums; }
 .fast-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .fast-head h3 { margin: 0; }
+.fast-btns { display: flex; gap: 6px; margin-left: auto; }
+.fast-full-btn { min-width: 44px; padding-inline: 10px; font-size: 18px; line-height: 1; }
+.fast-name { display: none; }
+.fast-news { margin-top: 14px; }
+.fast-news-a { display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--ink); text-decoration: none; }
+.fast-news-a:hover .fast-news-h { text-decoration: underline; }
+.fast-news-h { font-weight: 600; }
+.fast-news-a .tag { justify-self: start; }
+/* Volledig scherm: de tegel in een dialog over het hele scherm, grafiek links, koers en positie rechts */
+dialog.fast-full { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border-radius: 0; background: var(--bg); color: var(--ink); overflow: auto; }
+dialog.fast-full label { display: inline; margin: 0; font-weight: 400; }
+.fast-tile.is-full { min-height: 100%; margin: 0; border-radius: 0; box-shadow: none; display: grid; grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: auto auto 1fr; grid-template-areas: "head head" "main side" "main foot"; gap: 0 24px; align-content: start; }
+.is-full .fast-head { grid-area: head; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.is-full .fast-name { display: block; margin: 0; color: var(--ink-2); font-weight: 600; }
+.is-full .fast-main { grid-area: main; min-width: 0; }
+.is-full .fast-side { grid-area: side; }
+.is-full .fast-foot { grid-area: foot; }
+.is-full .fast-tv { height: calc(100dvh - 120px); min-height: 320px; margin-top: 0; }
+.is-full .fast-chart { height: calc(100dvh - 170px); min-height: 280px; }
+.is-full .fast-ctl { margin-top: 0; }
+.is-full .fast-top { flex-direction: column; gap: 16px; margin-top: 0; }
+.is-full .fast-pos { text-align: left; }
+.is-full .fast-price { font-size: 44px; line-height: 1.1; }
+.is-full .fast-day, .is-full .fast-pl { font-size: 15px; }
+@media (max-width: 760px) {
+  .fast-tile.is-full { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "main" "side" "foot"; }
+  .is-full .fast-tv { height: 58dvh; min-height: 260px; }
+  .is-full .fast-chart { height: 52dvh; min-height: 240px; }
+  .is-full .fast-side { margin-top: 14px; }
+  .is-full .fast-top { flex-direction: row; }
+  .is-full .fast-pos { text-align: right; }
+  .is-full .fast-price { font-size: 30px; }
+}
 .fast-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-top: 10px; }
 .fast-top p { margin: 0; }
 .fast-pos { text-align: right; }

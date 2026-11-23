@@ -341,7 +341,10 @@ function fastTile(c) {
   fastPaint();   // koptekst en grafiek vullen na het tekenen
   const seg = (attr, list, label) => tpl`<div class="seg" role="group" aria-label="${label}">${list.map(([ms, l]) => tpl`<button type="button" ${raw(attr)}="${ms}" aria-pressed="false">${l}</button>`)}</div>`;
   return String(tpl`<section class="tile pad fast-tile" data-fast-tk="${c.tk}">
-    <div class="fast-head"><h3>${T('Live koers')}</h3><button type="button" class="btn ghost" data-fast-btn aria-pressed="false">${T('Snelle modus')}</button></div>
+    <div class="fast-head"><h3>${T('Live koers')}</h3><p class="fast-name">${c.name + ' · ' + c.tk}</p><div class="fast-btns">
+      <button type="button" class="btn ghost fast-full-btn" data-fast-full hidden aria-label="${T('Volledig scherm')}" title="${T('Volledig scherm')}">⤢</button>
+      <button type="button" class="btn ghost" data-fast-btn aria-pressed="false">${T('Snelle modus')}</button></div></div>
+    <div class="fast-side">
     <div class="fast-top"><div><p class="fast-lbl">${T('Koers per aandeel')}</p><p class="fast-price">${money(c.priceNative, c.cur)}</p><p class="small fast-day"></p></div>
       <div class="fast-pos"><p class="fast-lbl">${T('Jouw positie')}</p><p class="fast-val">${eur(c.value)}</p><p class="small fast-pl"></p></div></div>
     <p class="small fast-warn" hidden></p>
@@ -349,12 +352,18 @@ function fastTile(c) {
       <p class="small muted fast-gx"></p></div>
     <form class="fast-gx-form" hidden><label class="small">${T('gettex-symbool')} <input name="gx" maxlength="8" autocomplete="off" spellcheck="false" autocapitalize="characters"></label>
       <button class="btn small primary">${T('Opslaan')}</button> <button type="button" class="btn small ghost" data-gx-reset>${T('Standaard')}</button></form>
+    <div class="fast-news" hidden></div>
+    </div>
+    <div class="fast-main">
     <div class="fast-tv" hidden></div>
-    <p class="sub fast-sub"></p>
     <div class="fast-ctl" hidden>${seg('data-fast-size', FAST_SIZES, 'Grootte van een kaars')}${seg('data-fast-win', FAST_WINS, 'Periode van de grafiek')}</div>
     <canvas class="fast-chart" role="img" aria-label="${'Kaarsengrafiek van ' + c.name + ' tijdens de snelle modus'}" hidden></canvas>
+    </div>
+    <div class="fast-foot">
+    <p class="sub fast-sub"></p>
     <p class="small loss fast-sync" role="status"></p>
     <p class="sub">${T('Met een gettex-symbool toont de snelle modus eerst de live grafiek van gettex (beurs München, in euro) via TradingView. Die koers kan iets afwijken van die van Trading 212, en in de avond zijn er bij rustige aandelen weinig trades. Laadt de grafiek niet (geen internet, TradingView geblokkeerd), kies dan Controle.')} ${T('De snelle modus volgt elke trade van dit aandeel via Finnhub (Amerikaanse aandelen, met een Finnhub-sleutel); anders elke 2 seconden de koers van Trading 212. Elke kaars is 30 seconden of 1 minuut: groen als de koers in die tijd steeg, rood als hij daalde. Op de achtergrond vergelijkt de tracker elke minuut beide bronnen; alleen als ze meer dan 0,5% verschillen, zie je een waarschuwing. Er wordt niets opgeslagen.')}</p>
+    </div>
   </section>`);
 }
 
@@ -499,6 +508,15 @@ function fastDraw() {
     setTxt(btn, on ? T('Snelle modus uit') : T('Snelle modus'));
     btn.setAttribute('aria-pressed', String(on));
     btn.className = 'btn ' + (on ? 'primary' : 'ghost');
+    const full = box.classList.contains('is-full'), fb = /** @type {HTMLElement} */ (box.querySelector('[data-fast-full]'));
+    fb.hidden = !on;
+    // Alleen bij een wissel aanpassen: de toegankelijkheidshulp zet de naam om in verborgen tekst in de knop
+    if (fb.dataset.full !== String(full)) {
+      fb.dataset.full = String(full);
+      fb.textContent = full ? '✕' : '⤢';
+      fb.setAttribute('aria-label', full ? T('Volledig scherm sluiten') : T('Volledig scherm'));
+      fb.title = fb.getAttribute('aria-label');
+    }
     const ctl = /** @type {HTMLElement} */ (box.querySelector('.fast-ctl'));
     const cv = /** @type {HTMLCanvasElement} */ (box.querySelector('.fast-chart'));
     // gettex-grafiek (TradingView) of de eigen kaarsen als controle: Finnhub (Amerikaanse beurs) of Trading 212
@@ -631,10 +649,12 @@ document.addEventListener('click', (e) => {
   const b = t.closest('[data-fast-btn]');
   if (b) {
     const tk = /** @type {HTMLElement} */ (b.closest('[data-fast-tk]')).dataset.fastTk;
-    if (fastQ.tk === tk) { fastStop(); liveSchedule(liveDelay()); fastPaint(); }
+    if (fastQ.tk === tk) { fastStop(); liveSchedule(liveDelay()); fastPaint(); fastFullShut(); }
     else fastStart(tk, false);
     return;
   }
+  const fb = t.closest('[data-fast-full]');
+  if (fb) { if (fb.closest('.is-full')) fastFullShut(); else fastFullOpen(/** @type {HTMLElement} */ (fb.closest('[data-fast-tk]'))); return; }
   const v = /** @type {HTMLElement|null} */ (t.closest('[data-fast-view]'));
   if (v) { fastQ.view = v.dataset.fastView === 'own' ? 'own' : 'tv'; fastPaint(); return; }
   const ge = t.closest('[data-gx-edit]');
@@ -669,3 +689,57 @@ document.addEventListener('submit', (e) => {
   if (!GX_RE.test(v)) { toast(T('Een gettex-symbool is 1 tot 8 letters of cijfers, zoals NVD of R6C0.')); return; }
   gettexSave(/** @type {HTMLElement} */ (form.closest('[data-fast-tk]')), v);
 });
+
+// ---------- Volledig scherm ----------
+// De tegel zelf verhuist naar een <dialog> (bovenste laag: geen last van de inperking of het inzoomen van de pagina) en
+// gaat bij het sluiten terug naar zijn plek. Escape, het kruisje, de snelle modus uitzetten of naar een andere pagina gaan
+// sluiten hem. Rechts het laatste nieuws over het aandeel (officieel, geruchten of gewoon nieuws).
+const fastFullQ = { box: /** @type {HTMLElement|null} */ (null), ph: /** @type {HTMLElement|null} */ (null) };
+function fastNewsOf(tk) {
+  const a = typeof flashItems === 'function' ? flashItems().filter((n) => n.tk === tk) : [];
+  const b = ((data && data.research && data.research[tk]) || {}).news || [];
+  return a.concat(b).filter((n) => n && n.headline && isNum(n.t) && !newsMuted(n)).sort((x, y) => y.t - x.t)[0] || null;
+}
+function fastFullOpen(box) {
+  let dlg = /** @type {HTMLDialogElement} */ ($('fast-full'));
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'fast-full';
+    dlg.className = 'fast-full';
+    dlg.addEventListener('close', fastFullBack);
+    document.body.appendChild(dlg);
+  }
+  const ph = document.createElement('div');
+  ph.hidden = true;
+  box.before(ph);
+  Object.assign(fastFullQ, { box, ph });
+  box.classList.add('is-full');
+  dlg.setAttribute('aria-label', T('Live koers') + ': ' + (box.querySelector('.fast-name').textContent || ''));
+  // Nieuws één keer bij het openen, niet bij elke trade
+  const n = fastNewsOf(box.dataset.fastTk), nw = /** @type {HTMLElement} */ (box.querySelector('.fast-news'));
+  nw.innerHTML = n ? String(tpl`<a class="fast-news-a" href="${n.url || '#'}" target="_blank" rel="noopener">${n.breaking && Date.now() - n.t < DAY ? tpl`<span class="tag loss">Breaking</span> ` : null}<span class="fast-news-h">${n.headline}</span>
+    <span class="small muted">${fDT.format(n.t) + (n.source ? ', ' + n.source : '')}</span></a>`) : '';
+  nw.hidden = !n;
+  dlg.replaceChildren(box);
+  dlg.showModal();
+  /** @type {HTMLElement} */ (box.querySelector('[data-fast-full]')).focus();
+  fastPaint();
+}
+function fastFullShut() { const d = /** @type {HTMLDialogElement|null} */ ($('fast-full')); if (d && d.open) d.close(); }
+function fastFullBack() {
+  const { box, ph } = fastFullQ;
+  if (!box) return;
+  box.classList.remove('is-full');
+  /** @type {HTMLElement} */ (box.querySelector('.fast-news')).hidden = true;
+  // Is de pagina intussen opnieuw getekend, dan staat er al een nieuwe tegel: deze kan weg
+  if (ph && ph.isConnected) ph.replaceWith(box); else box.remove();
+  Object.assign(fastFullQ, { box: null, ph: null });
+  fastPaint();
+  // Focus terug naar de knop (of naar Snelle modus als die net is uitgezet), na het eigen focusherstel van de dialog
+  requestAnimationFrame(() => {
+    const fb = /** @type {HTMLElement|null} */ (box.querySelector('[data-fast-full]:not([hidden])') || box.querySelector('[data-fast-btn]'));
+    if (box.isConnected && fb && fb.offsetParent) fb.focus();
+  });
+}
+window.addEventListener('hashchange', fastFullShut);
+window.addEventListener('resize', () => { if (fastFullQ.box) fastPaint(); });

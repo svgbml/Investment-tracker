@@ -163,7 +163,8 @@ function finishDetail() {
 }
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && ui.detail && !$('dlg-settings').open) { e.preventDefault(); closeDetail(); }
+  // Een open dialoog (instellingen, volledig scherm van de snelle modus) sluit zelf met Escape; de detailpagina blijft dan
+  if (e.key === 'Escape' && ui.detail && !document.querySelector('dialog[open]')) { e.preventDefault(); closeDetail(); }
 });
 
 // Klik op een tegel, rij of legenda-regel met een ticker: inzoomen

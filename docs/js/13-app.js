@@ -150,6 +150,7 @@ Object.assign(EN, {
   'Bedrag ter bevestiging': 'Amount to confirm', 'Grote order.': 'Large order.', 'Extra controle.': 'Extra check.',
   'Indeling': 'Grouping', 'Tegels': 'Tiles', 'Lijst': 'List', 'Eén lijst': 'One list', 'Munt': 'Currency', 'Pie': 'Pie', 'Deel': 'Share',
   'Koersalarm': 'Price alert', 'Live koers': 'Live price',
+  'Volledig scherm': 'Full screen', 'Volledig scherm sluiten': 'Close full screen',
   'Aanpassen': 'Change',
   'Welke grafiek': 'Which chart',
   'gettex (live)': 'gettex (live)',
