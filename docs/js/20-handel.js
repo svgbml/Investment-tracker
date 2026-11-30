@@ -36,6 +36,9 @@ function tradeInfo(btn) {
     const cur = c.cur || x.cur || 'EUR';
     return { tk, label: tk, name: c.name, t212: x.t212 || null, cur, price: isNum(c.priceNative) ? c.priceNative : x.price, eurPer: c.qty ? c.value / c.qty : null, held: c.qty };
   }
+  // Staat dit aandeel ook in je portefeuille, dan het orderscherm van die positie (zodat verkopen kan)
+  const own = M.companies.find((c) => c.qty > 0 && (c.tk === sym || (M.mk.ok && M.mk.sym(c.tk) === sym)));
+  if (own) return tradeInfo({ dataset: { tk: own.tk } });
   const p = (M.mk.ok && M.mk.prof(sym)) || {};
   const cur = p.currency || 'USD';
   const fx = fxOn(cur, Date.now());
@@ -193,7 +196,7 @@ async function openTradeDialog(btn) {
   // last: het veld dat je het laatst invulde (aantal, bedrag of percentage); de andere twee rekent de tracker uit
   // Verkopen kan alleen als je iets hebt (in de oefenmodus: in je oefenboek); anders opent het scherm op kopen
   const st = { side: btn.dataset.trade === 'SELL' && I.held > 0 ? 'SELL' : 'BUY', type: 'market', validity: 'DAY', qty: 0, limit: I.price || 0, id: newOrderId(), busy: false, done: false, choices: null,
-    last: 'qty', raw: { qty: '', eur: '', pct: '', limit: I.price ? numOut(I.price, 4) : '' }, sellMode: 'part', live: null, liveBusy: false, liveErr: '', sure: false, big: '' };
+    last: 'qty', raw: { qty: '', eur: '', pct: '', limit: I.price ? numOut(I.price, 4) : '' }, sellMode: 'part', sellWhy: '', live: null, liveBusy: false, liveErr: '', sure: false, big: '' };
   const L = tradeLimitsNow();
   const dlg = document.createElement('div');
   dlg.className = 'overlay-dlg trade-dlg' + (paperOn() ? ' paper' : '');
@@ -262,6 +265,7 @@ async function openTradeDialog(btn) {
       '<h3>' + (isSell() ? 'Verkopen' : 'Kopen') + (paperOn() ? ' (oefenen)' : '') + ': ' + esc(I.label) + '</h3><p class="small muted">' + esc(I.name) + (I.t212 ? ' · ' + esc(I.t212) : '') + '</p>' + tradeModeBanner() +
       (st.choices ? '<label class="wm-l">Beurs<select data-t="choice">' + st.choices.map((h) => '<option value="' + esc(h.ticker) + '"' + (h.ticker === I.t212 ? ' selected' : '') + '>' + esc(h.ticker + ' (' + h.cur + ')') + '</option>').join('') + '</select></label>' : '') +
       '<div class="seg light" role="group" aria-label="Kopen of verkopen"><button type="button" data-t="side" data-v="BUY" aria-pressed="' + !isSell() + '">Kopen</button><button type="button" data-t="side" data-v="SELL" aria-pressed="' + isSell() + '"' + (canSell ? '' : ' disabled') + '>Verkopen</button></div>' +
+      (!canSell && !paperOn() ? '<p class="small muted" style="margin-top:4px">' + esc(st.sellWhy || (I.tk ? 'Verkopen kan pas als de tracker weet dat je stuks hebt; kies Nu controleren.' : 'Je hebt dit aandeel niet, dus verkopen kan niet.')) + '</p>' : '') +
       '<div class="seg light" role="group" aria-label="Soort order" style="margin-top:8px"><button type="button" data-t="type" data-v="market" aria-pressed="' + (st.type === 'market') + '">Markt</button><button type="button" data-t="type" data-v="limit" aria-pressed="' + (st.type === 'limit') + '">Limiet</button></div>' +
       '<div class="plan-inputs trade-in" style="margin-top:10px"><label>Aantal<input type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-t="qty" value="' + esc(val('qty', numOut(st.qty, 4))) + '" placeholder="0"></label>' +
       '<label>of bedrag<span class="eur-in">€<input type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-t="eur" value="' + esc(val('eur', numOut(amount, 2))) + '" placeholder="0"></span></label>' +
@@ -309,11 +313,13 @@ async function openTradeDialog(btn) {
       const r = await liveFetch(I.tk || I.t212);
       st.live = r;
       const p = r.position;
+      st.sellWhy = '';
       if (p) {
         I.held = p.avail;
+        if (!(p.avail > 0) && p.qty > 0) st.sellWhy = 'Trading 212 meldt dat je ' + N4.format(p.qty) + ' stuks hebt, maar dat er nu niets vrij is om te verkopen' + (p.pies > 0 ? ' (' + N4.format(p.pies) + ' stuks zitten in een pie; verkoop die in de app van Trading 212)' : ' (mogelijk staat er al een verkooporder open)') + '.';
         if (p.qty > 0 && p.value > 0) I.eurPer = p.value / p.qty;
         if (isNum(p.price) && p.price > 0) I.price = p.price;
-      } else if (I.tk && r.held === false && !(r.errors || []).length) I.held = 0;
+      } else if (I.tk && r.held === false && !(r.errors || []).length) { I.held = 0; st.sellWhy = 'Trading 212 vindt dit aandeel nu niet tussen je posities.'; }
       if ((r.errors || []).length && !p && I.tk) st.liveErr = 'positie niet opgevraagd, de tracker rekent met de laatste meting';
       if (!(I.held > 0) && isSell()) st.side = 'BUY';
     } catch (err) { st.liveErr = 'opvragen lukte niet; de tracker rekent met de laatste meting'; }
