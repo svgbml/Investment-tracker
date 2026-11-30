@@ -2038,6 +2038,9 @@ await test('vijf jaar, 30 posities: een ronde blijft ruim binnen de D1-daglimiet
   } catch (e) { /* geen orderstabel in deze database */ }
   DB.db.exec('COMMIT');
   setKv('orders_schema', '1');
+  // Zoals in productie: de dagen t/m gisteren zijn al samengevat. Anders blijft last_day van een eerdere test
+  // (een vaste datum) staan en leest de ronde met samenvatten elke dag meer uurregels.
+  setKv('last_day', day(now - DAYMS));
   await T.invalidateOrders(env);
   await T.invalidateSeries(env);
 
