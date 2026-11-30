@@ -65,6 +65,14 @@ const req = (path, opts = {}) => W.fetch(new Request('https://worker.test' + pat
 }, opts.method ? { method: opts.method } : {}, opts.body ? { body: JSON.stringify(opts.body) } : {})), opts.env || env);
 const jsonOf = async (r) => JSON.parse(await r.text());
 
+// Een cron-ronde draaien en wachten tot alles wat de Worker via waitUntil op de achtergrond doet klaar is
+// (een vaste pauze is op een tragere buildmachine, zoals die van Cloudflare, te kort).
+async function cronRun(event, e = env) {
+  const pending = [];
+  await W.scheduled(event, e, { waitUntil: (x) => { pending.push(x); } });
+  while (pending.length) await Promise.allSettled(pending.splice(0));
+}
+
 let failed = 0, passed = 0;
 async function test(name, fn) {
   routes = []; calls = []; WM._test.kvMemoClear();
@@ -306,9 +314,9 @@ await test('melding bij een grote koersbeweging, één keer per dag', async () =
   DB.db.prepare("INSERT OR REPLACE INTO days (day, ticker, name, open, close, low, high, avg, range, range_pct, n, close_price) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").run(y, 'VUAG', 'Vanguard', 518, 518, 515, 520, 517, 5, 0.01, 80, 9000);
   const pushes = [];
   routes = t212Routes().concat([[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]]);
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: now.getTime() }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: now.getTime() });
   await new Promise((r) => setTimeout(r, 50));
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: now.getTime() + 600000 }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: now.getTime() + 600000 });
   await new Promise((r) => setTimeout(r, 50));
   const aapl = pushes.filter((p) => /AAPL/.test(p.title));
   assert.equal(aapl.length, 1, 'één melding voor AAPL: ' + JSON.stringify(pushes));
@@ -330,7 +338,7 @@ await test('bijkopen is geen koersbeweging: geen melding, en het aantal stuks ga
   ins.run(yTs, 'TOTAAL', 'Totaal', 878, 0, null, null);
   const pushes = [];
   routes = t212Routes().concat([[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]]);
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: now.getTime() }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: now.getTime() });
   await new Promise((r) => setTimeout(r, 50));
   assert.ok(!pushes.some((p) => /AAPL/.test(p.title)), 'bijkopen gaf toch een melding: ' + JSON.stringify(pushes));
   assert.ok(!pushes.some((p) => /portefeuille/i.test(p.title)), 'ook het totaal telt de aankoop niet: ' + JSON.stringify(pushes));
@@ -373,7 +381,7 @@ await test('dagelijkse opruiming: uurregels ouder dan 60 dagen weg, recente blij
   ins.run(recent, 'AAPL', 'Apple', 1, 1, 1, 1, 1, 6, 1);
   setKv('cleanup_day', '');
   routes = t212Routes();
-  await W.scheduled({ cron: '17 5 * * *', scheduledTime: Date.now() }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '17 5 * * *', scheduledTime: Date.now() });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM hours WHERE hour = ?').get(old).n, 0);
   assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM hours WHERE hour = ?').get(recent).n, 1, '40 dagen oud blijft staan');
@@ -426,11 +434,11 @@ await test('waakhond: melding na drie mislukte metingen tijdens de meettijden', 
   const pushes = [];
   routes = [[/t212\.test/, reply({ code: 'x' }, 401)], [/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]];
   const at = new Date('2026-11-18T10:00:00Z').getTime();
-  for (let i = 0; i < 3; i++) { await W.scheduled({ cron: '*/10 * * * *', scheduledTime: at + i * 600000 }, env, { waitUntil: async (p) => p }); await new Promise((r) => setTimeout(r, 30)); }
+  for (let i = 0; i < 3; i++) { await cronRun({ cron: '*/10 * * * *', scheduledTime: at + i * 600000 }); await new Promise((r) => setTimeout(r, 30)); }
   assert.equal(pushes.length, 1, JSON.stringify(pushes));
   assert.match(pushes[0].body, /Trading 212-sleutel/);
   routes = t212Routes();
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: at + 4 * 600000 }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: at + 4 * 600000 });
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(kv('tick_fail'), '0', 'weer goed');
 });
@@ -439,7 +447,7 @@ await test('koersalarm gaat af en zet zichzelf uit', async () => {
   await req('/api/settings', { method: 'POST', body: { priceAlerts: [{ sym: 'AAPL', op: 'above', price: 220, on: true }, { sym: 'AAPL', op: 'below', price: 100, on: true }] } });
   const pushes = [];
   routes = t212Routes().concat([[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]]);
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: new Date('2026-11-19T10:00:00Z').getTime() }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: new Date('2026-11-19T10:00:00Z').getTime() });
   await new Promise((r) => setTimeout(r, 30));
   const pa = pushes.filter((p) => /boven 220/.test(p.title));
   assert.equal(pa.length, 1, JSON.stringify(pushes));
@@ -1575,7 +1583,7 @@ await test('stille uren: melding in de wachtrij, daarna gebundeld verstuurd', as
   DB.db.prepare("INSERT OR REPLACE INTO days (day, ticker, name, open, close, low, high, avg, range, range_pct, n, close_price) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").run(y, 'AAPL', 'Apple', 360, 360, 355, 362, 359, 7, 0.02, 80, 200);
   const pushes = [];
   routes = t212Routes().concat([[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]]);
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-17T14:00:00Z') }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-17T14:00:00Z') });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(pushes.length, 0, 'tijdens de stille uren gaat er niets uit: ' + JSON.stringify(pushes));
   const a1 = await jsonOf(await req('/api/alerts'));
@@ -1583,7 +1591,7 @@ await test('stille uren: melding in de wachtrij, daarna gebundeld verstuurd', as
   assert.equal(a1.log[0].mode, 'stille uren');
   assert.match(a1.log[0].title, /AAPL/);
   // Na de stille uren (17:30 UTC = 18:30 plaatselijk) gaat de wachtrij in één melding
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-17T17:30:00Z') }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-17T17:30:00Z') });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(pushes.length, 1, 'één gebundelde melding: ' + JSON.stringify(pushes));
   assert.match(pushes[0].title, /AAPL/);
@@ -1605,17 +1613,17 @@ await test('dagbundel: alles samen, één keer per dag vanaf het gekozen uur', a
   const pushes = [];
   routes = t212Routes().concat([[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]]);
   // 14:00 UTC = 15:00 plaatselijk: nog voor het bundeluur
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-19T14:00:00Z') }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-19T14:00:00Z') });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(pushes.length, 0, 'voor het bundeluur gaat er niets uit: ' + JSON.stringify(pushes));
   assert.equal((await jsonOf(await req('/api/alerts'))).queue.length, 1);
   // 19:10 UTC = 20:10 plaatselijk
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-19T19:10:00Z') }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-19T19:10:00Z') });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(pushes.length, 1, 'de dagbundel gaat één keer uit');
   // Nog een melding op dezelfde dag wacht tot morgen
   setKv('alerts_sent', '{}');
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-19T19:40:00Z') }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-19T19:40:00Z') });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(pushes.length, 1, 'niet twee bundels op één dag');
   assert.equal((await jsonOf(await req('/api/alerts'))).queue.length, 1, 'de nieuwe melding wacht');
