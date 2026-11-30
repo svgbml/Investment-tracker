@@ -5525,8 +5525,13 @@ function livePosOf(list, tk) {
   const p = (Array.isArray(list) ? list : []).find((x) => x && x.instrument && (x.instrument.ticker === q || shortTicker(x.instrument.ticker) === q));
   if (!p) return null;
   const qty = num(p.quantity);
-  const avail = typeof p.quantityAvailableForTrading === 'number' ? p.quantityAvailableForTrading : qty;
-  return { ticker: p.instrument.ticker, qty, avail, value: r2(num(p.walletImpact && p.walletImpact.currentValue)), price: num(p.currentPrice), cur: p.instrument.currency || null };
+  // Vrij om te verkopen: wat Trading 212 opgeeft. Meldt het 0 terwijl je stuks hebt die niet in een pie zitten
+  // (dat gebeurt o.a. buiten beurstijden), dan geldt het aantal buiten pies; Trading 212 weigert zelf wat niet kan.
+  const pies = Math.max(0, num(p.quantityInPies));
+  const free = Math.max(0, qty - pies);
+  const given = typeof p.quantityAvailableForTrading === 'number' ? p.quantityAvailableForTrading : null;
+  const avail = given != null && given > 0 ? given : free;
+  return { ticker: p.instrument.ticker, qty, avail, pies, value: r2(num(p.walletImpact && p.walletImpact.currentValue)), price: num(p.currentPrice), cur: p.instrument.currency || null };
 }
 async function livePosition(env, tk) {
   const r = await t212Send(env, 'GET', '/api/v0/equity/positions');
