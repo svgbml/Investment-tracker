@@ -410,7 +410,7 @@ function makeDemoData() {
     interest: Array.from({ length: 10 }, (_, k) => ({ date: dIn(-30 * k - 2), amount: +(0.08 + rnd() * 0.12).toFixed(2) })).reverse(),
     // Politici volgen: verzonnen namen (geen echte personen); de site filtert in de demo zelf op de gevolgde namen
     congress: { updated: iso(now), checked: dIn(0), source: 'Voorbeeld', demoAll: [['Anna Voorbeeld', 'CA11', -4], ['Bram Proef', 'TX02', -2], ['Anna Voorbeeld', 'CA11', -31], ['Carla Testpersoon', 'NY14', -6],
-      ['Daan Proef', 'FL07', -9], ['Anna Voorbeeld', 'CA11', -77], ['Bram Proef', 'TX02', -40], ['Eva Voorbeeld', 'OH03', -12], ['Carla Testpersoon', 'NY14', -55]].map(([name, state, d], k) =>
+      ['Daan Proef', 'FL07', -9], ['Anna Voorbeeld', 'CA11', -77], ['Bram Proef', 'TX02', -40], ['Eva Voorbeeld', 'OH03', -12], ['Carla Testpersoon', 'NY14', -55], ['Bea Voorbeeldsenator', 'Senaat', -5]].map(([name, state, d], k) =>
       ({ name, state, date: dIn(d), docId: String(20039000 + k), url: 'https://disclosures-clerk.house.gov/FinancialDisclosure',
         tx: k === 5 ? [] : [[['P', 'koop', 'NVDA', 'Voorbeeld: NVIDIA Corp', '$15,001 - $50,000'], ['S', 'verkoop', 'TSLA', 'Voorbeeld: Tesla Inc', '$1,001 - $15,000']], [['P', 'koop', 'MSFT', 'Voorbeeld: Microsoft Corp', '$50,001 - $100,000']], [['S (partial)', 'deels verkocht', 'AAPL', 'Voorbeeld: Apple Inc', '$100,001 - $250,000'], ['P', 'koop', 'AVGO', 'Voorbeeld: Broadcom Inc', '$1,001 - $15,000']]][k % 3]
           .map(([type, what, tk, asset, amount]) => ({ owner: k % 2 ? 'SP' : null, asset, tk, kind: 'ST', type, what, date: dIn(Number(d) - 3), amount })), why: k === 5 ? 'op papier ingediend (scan); open de PDF' : null })) },

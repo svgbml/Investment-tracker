@@ -39,7 +39,7 @@ const CALL_HOSTS = [
   [/financialmodelingprep/, 'fmp'], [/finnhub/, 'finnhub'], [/alphavantage/, 'alphavantage'], [/twelvedata/, 'twelvedata'],
   [/tiingo\.com/, 'tiingo'], [/massive\.com|polygon\.io/, 'polygon'], [/marketaux\.com/, 'marketaux'], [/openfigi\.com/, 'openfigi'], [/gdeltproject\.org/, 'gdelt'],
   [/sec\.gov/, 'sec'], [/stlouisfed/, 'fred'], [/frankfurter|ecb\.europa/, 'ecb'], [/eurostat/, 'eurostat'], [/trading212/, 't212'],
-  [/ishares|blackrock/, 'ishares'], [/resend/, 'resend'], [/house\.gov/, 'house'],
+  [/ishares|blackrock/, 'ishares'], [/resend/, 'resend'], [/house\.gov/, 'house'], [/senate\.gov/, 'senate'],
 ];
 function fetch(input, init) {
   try {
@@ -2168,7 +2168,8 @@ async function saveSettings(env, body) {
   const next = Object.assign({}, cur, clean, { updated: isoLocal(Date.now()) });
   await setKv(env, 'settings', JSON.stringify(next));
   // Andere namen om te volgen: de meldingen die de Worker al heeft opnieuw filteren (zonder iets op te halen)
-  if (JSON.stringify(followNames(cur)) !== JSON.stringify(followNames(next))) await congressRefilter(env, next).catch((e) => console.error('politici', e));
+  if (senateWanted(cur) !== senateWanted(next)) await setKv(env, 'senate', JSON.stringify({ checked: '' }));
+  if (JSON.stringify(followNames(cur)) !== JSON.stringify(followNames(next)) || senateWanted(cur) !== senateWanted(next)) await congressRefilter(env, next).catch((e) => console.error('politici', e));
   await saveDataCache(env, await buildData(env));
   return next;
 }
@@ -2408,6 +2409,7 @@ async function externalTask(env, kind, arg) {
   if (kind === 'f13') return fetch13F(env);
   if (kind === 'congress') return fetchCongress(env);
   if (kind === 'congresspdf') return congressPdfStep(env);
+  if (kind === 'senate') return fetchSenate(env);
   if (kind === 'econ') return econCalendar(env);
   if (kind === 'pies') return fetchPies(env);
   if (kind === 'instr') return fetchInstruments(env);
@@ -3557,6 +3559,11 @@ async function planMarket(env) {
     if (!cg || (cg.checked || '') < parts(new Date()).day) tasks.push('congress');
     // PDF's van gevolgde mensen die nog niet zijn uitgelezen
     else if (cg && (cg.people || []).some((P) => (P.items || []).some((it) => !it.tx))) tasks.push('congresspdf');
+    // Senaat: alleen met je verklaring (Politici volgen, op Nieuws)
+    if (senateWanted(await getSettings(env))) {
+      let se = null; try { se = JSON.parse((await getKv(env, 'senate')) || 'null'); } catch (e) { se = null; }
+      if (!se || (se.checked || '') < parts(new Date()).day) tasks.push('senate');
+    }
   }
   // Economische agenda (FRED, met sleutel) en Trading 212-pies, één keer per dag
   if (env.FRED_KEY) tasks.push('econ');
@@ -3702,7 +3709,7 @@ async function marketStep(env) {
     const ci = task.indexOf(':');
     const kind = ci < 0 ? task : task.slice(0, ci), arg = ci < 0 ? '' : task.slice(ci + 1);
     try {
-      if (kind === 'fx' || kind === 'hicp' || kind === 'idx' || kind === 'fh' || kind === 'fhhist' || kind === 'fhnews' || kind === 'sec' || kind === 'av' || kind === 'alt' || kind === 'companies' || kind === 'filings' || kind === 'f13' || kind === 'congress' || kind === 'congresspdf' || kind === 'econ' || kind === 'pies' || kind === 'instr' || kind === 'figi') {
+      if (kind === 'fx' || kind === 'hicp' || kind === 'idx' || kind === 'fh' || kind === 'fhhist' || kind === 'fhnews' || kind === 'sec' || kind === 'av' || kind === 'alt' || kind === 'companies' || kind === 'filings' || kind === 'f13' || kind === 'congress' || kind === 'congresspdf' || kind === 'senate' || kind === 'econ' || kind === 'pies' || kind === 'instr' || kind === 'figi') {
         calls += await externalTask(env, kind, arg);
       } else if (kind === 'eod2' || (kind === 'eod' && (!env.FMP_KEY || fmpDown))) {
         // Reserve voor koershistorie: Twelve Data (hoogstens 6 per stap), Tiingo, Polygon, en als laatste Alpha Vantage
@@ -4010,7 +4017,7 @@ function isDst(localIso) {
   return t >= start.getTime() + 2 * HOUR_MS && t < end.getTime() + 3 * HOUR_MS;
 }
 
-export const _test = { congressParse, unzipEntry, pdfText, ptrRows, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
+export const _test = { congressParse, unzipEntry, pdfText, ptrRows, robotsAllows, senateIndex, senatePtrRows, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
   tradingDay, usTradingDay, shiftDay, weekdayOf, srcPause, srcFail, srcOk, srcState, srcHistState, checkPositions, splitRatio,
   planResearch, uniqTasks, dbWatch, testKey, r2Backup, r2Info, r2Preview, healthInfo, budgetInfo, buildData, bumpMarket, ensureMarketTables, ensureIndexes, countingDb, flushCalls, srcFail, searchCompanies, checkPriceAlerts, saveMode, buildAllowed, seriesRows, todayState, seriesFull, newsKind, newsBreaking, flashMerge, newsWatch, marketDataCached, marketData, invalidateSeries, cfTrend, setBig, getBig, invalidateOrders,
   housekeeping, lastRows, ledgerCheck, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
@@ -5522,7 +5529,7 @@ function congressParse(text) {
 function congressView(all, names, txMap) {
   const T = txMap || {};
   const since = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
-  const withUrl = (p) => ({ name: (p.first + ' ' + p.last).trim(), state: p.state, date: p.date, docId: p.docId, url: congressPdf(p.year, p.docId) });
+  const withUrl = (p) => ({ name: (p.first + ' ' + p.last).trim(), state: p.state, date: p.date, docId: p.docId, url: p.url || congressPdf(p.year, p.docId), chamber: p.chamber === 'S' ? 'S' : 'H' });
   // Uitgelezen transacties (hoogstens 25 regels per melding) bij de meldingen van wie je volgt
   const withTx = (p, i) => { const o = withUrl(p), t = T[p.docId]; if (t && i < 6) Object.assign(o, { tx: t.rows ? t.rows.slice(0, 25) : [], more: t.rows && t.rows.length > 25 ? t.rows.length - 25 : 0, why: t.why || null }); else if (t) o.tx = []; return o; };
   const sorted = all.slice().sort((a, b) => b.date.localeCompare(a.date) || b.docId.localeCompare(a.docId));
@@ -5536,9 +5543,12 @@ function congressView(all, names, txMap) {
 async function congressRefilter(env, s) {
   let all = [];
   try { all = JSON.parse((await getBig(env, 'congress_all')) || '[]'); } catch (e) { all = []; }
+  all = all.concat(await senateAll(env));
   let cur = {};
   try { cur = JSON.parse((await getKv(env, 'congress')) || '{}'); } catch (e) { cur = {}; }
-  await setKv(env, 'congress', JSON.stringify(Object.assign({}, cur, congressView(all, followNames(s), await congressTxMap(env)))));
+  let se = null; try { se = JSON.parse((await getKv(env, 'senate')) || 'null'); } catch (e) { se = null; }
+  await setKv(env, 'congress', JSON.stringify(Object.assign({}, cur, congressView(all, followNames(s), await congressTxMap(env)),
+    { senate: { on: senateWanted(s), updated: (se && se.updated) || null, why: (se && se.why) || null } })));
 }
 async function congressTxMap(env) { try { return JSON.parse((await getBig(env, 'congress_tx')) || '{}'); } catch (e) { return {}; } }
 // ---------- Transacties uit de PDF van een melding (PTR) ----------
@@ -5704,7 +5714,21 @@ async function congressPdfStep(env) {
   let used = 0;
   const S = await getSettings(env);
   const own = new Set((await heldStocks(env)).map((h) => h.symbol).concat((S.watchlist || []).map(String)));
+  let efd = null;
   for (const it of todo.slice(0, 3)) {
+    if (it.chamber === 'S') {
+      // Senaat: een melding op papier is een scan; een elektronische melding is een HTML-pagina met een tabel
+      if (/\/paper\//.test(it.url)) { tx[it.docId] = { at: parts(new Date()).day, rows: [], why: 'op papier ingediend (scan); open de melding' }; continue; }
+      try {
+        if (!efd) { efd = await efdSession(env); used += 2; }
+        const r = await fetch(it.url, { headers: efd.H({ Referer: EFD + '/search/' }) }); used++;
+        if (r.status === 403 || r.status === 429) { await srcFail(env, 'senate', 'Senaat weigerde (' + r.status + ')', true); await noteExtError(env, 'senate', 'Melding ' + it.docId + ': geweigerd (' + r.status + ')'); break; }
+        const rows = r.ok ? senatePtrRows(await r.text()) : [];
+        tx[it.docId] = { at: parts(new Date()).day, rows: rows.slice(0, 60), why: r.ok ? (rows.length ? null : 'geen transacties herkend; open de melding') : 'melding niet gevonden (' + r.status + ')' };
+        await congressAlert(env, it, rows, own);
+      } catch (e) { await noteExtError(env, 'senate', String(e && e.message || e)); break; }
+      continue;
+    }
     used++;
     let res;
     try { res = await fetch(it.url, { headers: { 'User-Agent': 'investment-tracker (persoonlijke tracker)', Accept: 'application/pdf' } }); }
@@ -5718,19 +5742,151 @@ async function congressPdfStep(env) {
       if (!rows.length) why = text.replace(/\s+/g, '').length < 40 ? 'op papier ingediend (scan); open de PDF' : 'geen transacties herkend; open de PDF';
     } catch (e) { why = 'PDF niet te lezen; open de PDF'; }
     tx[it.docId] = { at: parts(new Date()).day, rows: rows.slice(0, 60), why };
-    // Melding: nieuw (ingediend in de afgelopen week), met de aandelen en of je ze zelf hebt of volgt
-    if (it.date >= ymdUTC(Date.now() - 7 * 864e5) && (await pushSubs(env)).length && (await alertRules(env)).insider) {
-      const tks = [...new Set(rows.map((r) => r.tk))];
-      const mine = tks.filter((k) => own.has(k));
-      const line = rows.length ? rows.slice(0, 4).map((r) => r.what + ' ' + r.tk).join(', ') + (rows.length > 4 ? ' en ' + (rows.length - 4) + ' meer' : '') : 'details in de PDF';
-      await alertOnce(env, 'congress|' + it.docId, { title: it.name + ': ' + (mine.length ? mine.join(', ') + ' (heb of volg je)' : 'nieuwe transacties'), body: it.name + ' (' + it.state + ') meldde op ' + it.date + ': ' + line + '.', url: '#nieuws', tag: 'congress-' + it.docId });
-    }
+    await congressAlert(env, it, rows, own);
   }
   // Oude uitgelezen meldingen opruimen (hoogstens 300)
   const keys = Object.keys(tx).sort((a, b) => String(tx[b].at).localeCompare(String(tx[a].at)));
   keys.slice(300).forEach((k) => delete tx[k]);
   await setBig(env, 'congress_tx', JSON.stringify(tx));
   await congressRefilter(env, S);
+  return used;
+}
+// Melding: nieuw (ingediend in de afgelopen week), met de aandelen en of je ze zelf hebt of volgt
+async function congressAlert(env, it, rows, own) {
+  if (!(it.date >= ymdUTC(Date.now() - 7 * 864e5)) || !(await pushSubs(env)).length || !(await alertRules(env)).insider) return;
+  const tks = [...new Set(rows.map((r) => r.tk).filter(Boolean))];
+  const mine = tks.filter((k) => own.has(k));
+  const line = rows.length ? rows.slice(0, 4).map((r) => r.what + ' ' + (r.tk || r.asset)).join(', ') + (rows.length > 4 ? ' en ' + (rows.length - 4) + ' meer' : '') : 'details in de melding';
+  await alertOnce(env, 'congress|' + it.docId, { title: it.name + ': ' + (mine.length ? mine.join(', ') + ' (heb of volg je)' : 'nieuwe transacties'), body: it.name + ' (' + (it.chamber === 'S' ? 'Senaat' : it.state) + ') meldde op ' + it.date + ': ' + line + '.', url: '#nieuws', tag: 'congress-' + it.docId });
+}
+
+// ---------- Senaat: transactiemeldingen via eFD (efdsearch.senate.gov) ----------
+// Alleen als je bij Politici volgen de verklaring van de Senaat hebt aangevinkt (settings.prefs.senaatAkkoord): de site
+// vraagt bij elk bezoek te verklaren dat je de meldingen niet gebruikt voor een onwettig of commercieel doel, voor
+// iemands kredietwaardigheid of om geld in te zamelen. De Worker bevestigt die verklaring namens jou en houdt zich aan
+// robots.txt van de Senaat (één keer per dag gecontroleerd): verbiedt die het zoeken, dan haalt hij niets op.
+// Eén zoekopdracht per dag naar transactiemeldingen van de afgelopen 90 dagen; per stap hoogstens drie meldingen uitlezen.
+const EFD = 'https://efdsearch.senate.gov';
+const EFD_UA = 'investment-tracker (persoonlijke tracker)';
+const senateWanted = (s) => !!(s && s.prefs && s.prefs.senaatAkkoord === true);
+async function senateAll(env) { try { return JSON.parse((await getBig(env, 'senate_all')) || '[]'); } catch (e) { return []; } }
+// robots.txt: mag een willekeurige robot (User-agent: *) de zoekpagina's van eFD gebruiken?
+function robotsAllows(txt, paths) {
+  const groups = [];
+  let cur = null, lastWasAgent = false;
+  String(txt || '').split(/\r?\n/).forEach((line) => {
+    const l = line.replace(/#.*$/, '').trim();
+    const m = /^([A-Za-z-]+)\s*:\s*(.*)$/.exec(l);
+    if (!m) return;
+    const k = m[1].toLowerCase(), v = m[2].trim();
+    if (k === 'user-agent') { if (!lastWasAgent) { cur = { agents: [], dis: [], allow: [] }; groups.push(cur); } cur.agents.push(v.toLowerCase()); lastWasAgent = true; return; }
+    lastWasAgent = false;
+    if (!cur) return;
+    if (k === 'disallow' && v) cur.dis.push(v);
+    if (k === 'allow' && v) cur.allow.push(v);
+  });
+  const g = groups.filter((x) => x.agents.includes('*'));
+  const hit = (list, path) => list.filter((r) => path.startsWith(r.replace(/\*.*$/, ''))).reduce((a, r) => Math.max(a, r.length), -1);
+  return paths.every((path) => { const d = Math.max(-1, ...g.map((x) => hit(x.dis, path))), a = Math.max(-1, ...g.map((x) => hit(x.allow, path))); return d < 0 || a >= d; });
+}
+async function efdRobots(env) {
+  const day = parts(new Date()).day;
+  let st = null; try { st = JSON.parse((await getKv(env, 'efd_robots')) || 'null'); } catch (e) { st = null; }
+  if (st && st.day === day) return st;
+  const r = await fetch(EFD + '/robots.txt', { headers: { 'User-Agent': EFD_UA } });
+  st = r.status === 404 ? { day, ok: true, why: 'geen robots.txt' }
+    : !r.ok ? { day, ok: false, why: 'robots.txt niet op te halen (' + r.status + '); vandaag niets opgehaald' }
+    : robotsAllows(await r.text(), ['/search/home/', '/search/report/data/', '/search/view/ptr/']) ? { day, ok: true, why: null }
+    : { day, ok: false, why: 'robots.txt van de Senaat verbiedt automatisch zoeken; de Worker haalt niets op' };
+  await setKv(env, 'efd_robots', JSON.stringify(st));
+  return st;
+}
+// Sessie: de verklaring bevestigen (zoals op de site met het vinkje), daarna mag je zoeken. Cookies houdt de Worker zelf bij.
+async function efdSession(env) {
+  const jar = {};
+  const take = (res) => {
+    const list = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : String(res.headers.get('set-cookie') || '').split(/,(?=\s*[A-Za-z0-9_-]+=)/);
+    list.forEach((c) => { const m = /^\s*([^=;\s]+)=([^;]*)/.exec(c); if (m) jar[m[1]] = m[2]; });
+  };
+  const H = (extra) => Object.assign({ 'User-Agent': EFD_UA, Cookie: Object.entries(jar).map(([k, v]) => k + '=' + v).join('; ') }, extra || {});
+  let r = await fetch(EFD + '/search/home/', { headers: H() });
+  take(r);
+  if (!r.ok) throw new Error('Senaat gaf ' + r.status + ' op de startpagina');
+  const tok = (/name=["']csrfmiddlewaretoken["']\s+value=["']([^"']+)["']/.exec(await r.text()) || [])[1];
+  if (!tok) throw new Error('verklaring van de Senaat niet gevonden op de startpagina (formaat veranderd?)');
+  r = await fetch(EFD + '/search/home/', { method: 'POST', redirect: 'manual', headers: H({ 'Content-Type': 'application/x-www-form-urlencoded', Referer: EFD + '/search/home/' }),
+    body: 'prohibition_agreement=1&csrfmiddlewaretoken=' + encodeURIComponent(tok) });
+  take(r);
+  if (r.status >= 400) throw new Error('Senaat gaf ' + r.status + ' bij de verklaring');
+  return { H, csrf: () => jar.csrftoken || tok };
+}
+// Zoekresultaat: [voornaam, achternaam, functie, link (HTML), datum mm/dd/jjjj]
+function senateIndex(rows) {
+  const out = [];
+  (Array.isArray(rows) ? rows : []).forEach((x) => {
+    if (!Array.isArray(x) || x.length < 5) return;
+    const href = (/href=["']([^"']+)["']/.exec(String(x[3])) || [])[1];
+    const d = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(x[4]).trim());
+    const id = href && (/\/(ptr|paper)\/([0-9a-fA-F-]{8,40})\/?/.exec(href) || []);
+    if (!href || !d || !id || !id[2]) return;
+    out.push({ first: String(x[0]).trim().slice(0, 40), last: String(x[1]).trim().slice(0, 40), state: 'Senaat', date: d[3] + '-' + d[1] + '-' + d[2], year: d[3],
+      docId: 'S' + id[2], url: EFD + (href.startsWith('/') ? href : '/' + href), chamber: 'S', paper: id[1] === 'paper' });
+  });
+  return out;
+}
+// Tabel van een elektronische PTR: #, transactiedatum, eigenaar, ticker, omschrijving, soort, transactie, bedrag, opmerking
+const SENATE_TYPES = { purchase: ['P', 'koop'], 'sale (full)': ['S', 'verkoop'], sale: ['S', 'verkoop'], 'sale (partial)': ['S (partial)', 'deels verkocht'], exchange: ['E', 'ruil'] };
+function senatePtrRows(html) {
+  const txt = (h) => String(h).replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/&#39;|&apos;/g, "'").replace(/\s+/g, ' ').trim();
+  const rows = [];
+  for (const tr of String(html || '').matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const c = [...tr[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => txt(m[1]));
+    if (c.length < 8) continue;
+    const d = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(c[1]);
+    if (!d) continue;
+    const t = SENATE_TYPES[c[6].toLowerCase()] || [c[6].slice(0, 20), c[6].toLowerCase().slice(0, 20)];
+    const tk = /^[A-Z][A-Z0-9.\-]{0,9}$/.test(c[3]) ? c[3] : null;
+    const owner = /^spouse/i.test(c[2]) ? 'SP' : /^joint/i.test(c[2]) ? 'JT' : /^(child|dependent)/i.test(c[2]) ? 'DC' : null;
+    rows.push({ owner, asset: c[4].slice(0, 90), tk, kind: /option/i.test(c[5]) ? 'OP' : 'ST', type: t[0], what: t[1], date: d[3] + '-' + d[1] + '-' + d[2], amount: c[7].slice(0, 40) });
+  }
+  return rows;
+}
+async function fetchSenate(env) {
+  const day = parts(new Date()).day;
+  const save = async (o) => { let cur = {}; try { cur = JSON.parse((await getKv(env, 'senate')) || '{}'); } catch (e) { cur = {}; } await setKv(env, 'senate', JSON.stringify(Object.assign(cur, { checked: day }, o))); };
+  if (!senateWanted(await getSettings(env))) { await save({ why: 'staat uit' }); return 0; }
+  if (await srcDown(env, 'senate')) return 0;
+  let used = 1;
+  const rb = await efdRobots(env);
+  if (!rb.ok) { await save({ why: rb.why }); await noteExtError(env, 'senate', rb.why); await congressRefilter(env, await getSettings(env)); return used; }
+  try {
+    const S = await efdSession(env); used += 2;
+    const since = new Date(Date.now() - 90 * 864e5);
+    const mdY = (x) => String(x.getUTCMonth() + 1).padStart(2, '0') + '/' + String(x.getUTCDate()).padStart(2, '0') + '/' + x.getUTCFullYear();
+    let list = [];
+    for (let page = 0; page < 3; page++) {
+      const body = new URLSearchParams({ start: String(page * 100), length: '100', report_types: '[11]', filer_types: '[]', submitted_start_date: mdY(since) + ' 00:00:00',
+        submitted_end_date: '', candidate_state: '', senator_state: '', office_id: '', first_name: '', last_name: '' });
+      const r = await fetch(EFD + '/search/report/data/', { method: 'POST', headers: S.H({ 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRFToken': S.csrf(), Referer: EFD + '/search/' }), body: body.toString() });
+      used++;
+      if (r.status === 403 || r.status === 429) { await srcFail(env, 'senate', 'Senaat weigerde het zoeken (' + r.status + ')', true); throw new Error('Senaat weigerde het zoeken (' + r.status + '); morgen opnieuw'); }
+      let j = null; try { j = await r.json(); } catch (e) { j = null; }
+      if (!r.ok || !j || !Array.isArray(j.data)) throw new Error('zoekresultaat van de Senaat niet herkend (' + r.status + ')');
+      list = list.concat(senateIndex(j.data));
+      if (j.data.length < 100) break;
+    }
+    // Oudere meldingen bewaren (tot 400 dagen), nieuwe erbij
+    const prev = (await senateAll(env)).filter((p) => p.date >= ymdUTC(Date.now() - 400 * 864e5) && !list.some((x) => x.docId === p.docId));
+    await setBig(env, 'senate_all', JSON.stringify(prev.concat(list)));
+    await srcOk(env, 'senate');
+    await noteExtError(env, 'senate', null);
+    await save({ updated: isoLocal(Date.now()), why: null, n: list.length });
+  } catch (e) {
+    const msg = String(e && e.message || e).slice(0, 200);
+    await noteExtError(env, 'senate', msg);
+    await save({ why: msg });
+  }
+  await congressRefilter(env, await getSettings(env));
   return used;
 }
 async function fetchCongress(env) {
@@ -5769,8 +5925,10 @@ async function fetchCongress(env) {
   await noteExtError(env, 'house', null);
   if (JSON.stringify(all) !== JSON.stringify(prevAll)) await setBig(env, 'congress_all', JSON.stringify(all));
   const s = await getSettings(env);
-  const view = congressView(all, followNames(s), await congressTxMap(env));
-  await setKv(env, 'congress', JSON.stringify(Object.assign({ updated: isoLocal(Date.now()), checked: today, source: 'Clerk of the U.S. House' }, view)));
+  const view = congressView(all.concat(await senateAll(env)), followNames(s), await congressTxMap(env));
+  let se = null; try { se = JSON.parse((await getKv(env, 'senate')) || 'null'); } catch (e) { se = null; }
+  await setKv(env, 'congress', JSON.stringify(Object.assign({ updated: isoLocal(Date.now()), checked: today, source: 'Clerk of the U.S. House' }, view,
+    { senate: { on: senateWanted(s), updated: (se && se.updated) || null, why: (se && se.why) || null } })));
   return used;
 }
 

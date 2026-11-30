@@ -384,6 +384,15 @@ function cgTrades(it) {
       <span class="cg-tx-v">${r.amount}<span class="small muted"> · ${cgDate(r.date)}${r.owner === 'SP' ? ' · partner' : r.owner === 'JT' ? ' · samen' : r.owner === 'DC' ? ' · kind' : ''}</span>${mine ? tpl` <span class="small cg-mine">${M.byTk.has(r.tk) ? 'in je portefeuille' : 'op je volglijst'}</span>` : ''}</span></li>`;
   })}${it.more ? tpl`<li class="muted small">en ${it.more} meer in de PDF</li>` : ''}</ul>`;
 }
+// Senaat (eFD): alleen met jouw verklaring; de Worker volgt robots.txt van de Senaat
+function cgSenateBox(C) {
+  const on = userPrefs().senaatAkkoord === true, S = (C && C.senate) || {};
+  const errS = FEAT().errors && FEAT().errors.senate;
+  return tpl`<details class="cg-senate"${on ? null : raw(' open')}><summary>Senaat ${on ? '(aan)' : '(uit)'}</summary>
+    <p class="small muted">Meldingen van senatoren staan op efdsearch.senate.gov. Die site vraagt bij elk bezoek te verklaren dat je de meldingen niet gebruikt voor een onwettig doel, voor een commercieel doel (behalve nieuwsmedia), om iemands kredietwaardigheid te bepalen of om geld in te zamelen. Misbruik kan tot een civiele zaak leiden. Zet je dit aan, dan bevestigt je Worker die verklaring namens jou, één keer per dag. Hij controleert eerst robots.txt van de Senaat en haalt niets op als die het verbiedt.</p>
+    <label class="check small"><input type="checkbox" data-cg-senate${on ? raw(' checked') : null}> Ik verklaar dat ik de meldingen van de Senaat alleen voor mezelf gebruik en niet voor de genoemde verboden doelen</label>
+    ${on ? tpl`<p class="small ${S.why || errS ? 'loss' : 'muted'}">${S.why || (errS && errS.msg) || (S.updated ? 'Laatst opgehaald: ' + String(S.updated).slice(0, 16).replace('T', ' ') : 'Nog niet opgehaald; de Worker doet dit bij de volgende marktstap.')}</p>` : null}</details>`;
+}
 function congressTile() {
   const F = FEAT();
   if (F.flags && F.flags.congress === false) return offTile('Politici volgen', 'Staat uit bij Instellingen, Koppelingen (griffie van het Amerikaanse Huis).', null);
@@ -392,21 +401,22 @@ function congressTile() {
   // Wie je al volgt: de ingevulde namen en iedereen die daarbij past
   const following = new Set(names.map((n) => n.toLowerCase()).concat(((C && C.people) || []).flatMap((P) => P.names || []).map((n) => String(n).toLowerCase())));
   const row = (it, follow) => tpl`<div class="tx"><span class="tag">${it.state || ''}</span><span class="tx-m"><b>${it.name}</b><span class="sub">melding van ${cgDate(it.date)}</span></span>
-    <span class="tx-v">${it.url ? tpl`<a href="${it.url}" target="_blank" rel="noopener">PDF</a>` : ''}${follow && !following.has(it.name.toLowerCase()) ? tpl` <button type="button" class="btn ghost" data-cg="add" data-k="${it.name}">Volgen</button>` : ''}</span></div>`;
+    <span class="tx-v">${it.url ? tpl`<a href="${it.url}" target="_blank" rel="noopener">${it.chamber === 'S' || it.state === 'Senaat' ? 'Melding' : 'PDF'}</a>` : ''}${follow && !following.has(it.name.toLowerCase()) ? tpl` <button type="button" class="btn ghost" data-cg="add" data-k="${it.name}">Volgen</button>` : ''}</span></div>`;
   const person = (P) => tpl`<div class="cg-p"><div class="plan-head"><h4>${P.name || P.q}</h4><button type="button" class="btn ghost" data-cg="rm" data-k="${P.q}" aria-label="${'Niet meer volgen: ' + (P.name || P.q)}">Niet meer volgen</button></div>
     ${P.items && P.items.length ? tpl`<p class="small muted">${P.count} ${P.count === 1 ? 'melding' : 'meldingen'} in de afgelopen 12 maanden</p><div class="tx-list">${P.items.slice(0, 5).map((it) => tpl`${row(it, false)}${cgTrades(it)}`)}</div>`
-      : tpl`<p class="small muted">${P.name ? 'Geen transactiemeldingen in de afgelopen 12 maanden.' : 'Geen lid van het Huis gevonden met de naam "' + P.q + '". Controleer de spelling; senatoren staan niet in deze bron.'}</p>`}</div>`;
+      : tpl`<p class="small muted">${P.name ? 'Geen transactiemeldingen in de afgelopen 12 maanden.' : 'Niemand gevonden met de naam "' + P.q + '". Controleer de spelling' + (userPrefs().senaatAkkoord === true ? '.' : '; voor senatoren zet je hieronder de Senaat aan.')}</p>`}</div>`;
   return String(tpl`<section class="tile pad full cg-tile"><h3>Politici volgen</h3>
-    <p class="small muted">Leden van het Amerikaanse Huis van Afgevaardigden moeten hun aandelentransacties binnen 45 dagen melden. Hier zie je wanneer iemand die je volgt zo'n melding indient en welke aandelen erin staan, met het bedrag in de ruime klassen van het formulier. De tracker leest die uit de PDF van de griffie; bij een melding op papier (scan) staat alleen de link.</p>
-    <form class="cg-form" data-cg-form><label class="small">Naam van een lid van het Huis<input type="text" name="cg" autocomplete="off" spellcheck="false" maxlength="60" placeholder="bijv. achternaam"></label>
+    <p class="small muted">Leden van het Amerikaanse Huis van Afgevaardigden en de Senaat moeten hun aandelentransacties binnen 45 dagen melden. Hier zie je wanneer iemand die je volgt zo'n melding indient en welke aandelen erin staan, met het bedrag in de ruime klassen van het formulier. De tracker leest die uit de melding zelf; bij een melding op papier (scan) staat alleen de link.</p>
+    <form class="cg-form" data-cg-form><label class="small">Naam van een lid van het Huis of de Senaat<input type="text" name="cg" autocomplete="off" spellcheck="false" maxlength="60" placeholder="bijv. achternaam"></label>
       <button type="submit" class="btn primary"${names.length >= CG_MAX ? raw(' disabled') : null}>Volgen</button></form>
     <p class="small cg-status" role="status" aria-live="polite"></p>
     ${err ? tpl`<p class="small loss">${err.msg}</p>` : null}
+    ${cgSenateBox(C)}
     ${!C ? tpl`<p class="muted">Nog niets opgehaald. De Worker haalt de lijst één keer per dag op bij de griffie; de eerste keer kan tot de volgende marktstap duren.</p>`
       : tpl`${(C.people || []).length ? tpl`<div class="cg-people">${C.people.map(person)}</div>` : tpl`<p class="muted">Je volgt nog niemand. Vul hierboven een naam in, of kies iemand uit de nieuwste meldingen.</p>`}
         <h4 style="margin-top:14px">Nieuwste meldingen van alle leden</h4>
         ${(C.latest || []).length ? tpl`<div class="tx-list">${C.latest.slice(0, 8).map((it) => row(it, true))}</div>` : tpl`<p class="muted small">Nog geen transactiemeldingen dit jaar.</p>`}`}
-    <p class="sub" style="margin-top:8px">Bron: Clerk of the U.S. House (openbare jaarindex, één keer per dag). Senatoren staan niet in deze bron. Meldingen komen tot 45 dagen na de transactie; wie ze volgt koopt dus later dan de politicus. Dit is geen beleggingsadvies.</p></section>`);
+    <p class="sub" style="margin-top:8px">Bronnen: Clerk of the U.S. House (openbare jaarindex, één keer per dag) en, als je het aanzet, de Senaat (eFD). Meldingen komen tot 45 dagen na de transactie; wie ze volgt koopt dus later dan de politicus. Dit is geen beleggingsadvies.</p></section>`);
 }
 async function congressSave(list, st) {
   const say = (t, cls) => { if (st) { st.textContent = t; st.className = 'small cg-status ' + (cls || ''); } };
@@ -428,6 +438,13 @@ document.addEventListener('submit', (e) => {
   const cur = cgNames();
   if (cur.some((x) => x.toLowerCase() === v.toLowerCase())) { if (st) { st.textContent = 'Die naam volg je al.'; st.className = 'small cg-status'; } return; }
   congressSave(cur.concat([v]), st);
+});
+document.addEventListener('change', async (e) => {
+  const el = /** @type {HTMLInputElement} */ (e.target);
+  if (!el.matches || !el.matches('[data-cg-senate]')) return;
+  const st = el.closest('.cg-tile') && el.closest('.cg-tile').querySelector('.cg-status');
+  try { await savePrefs({ senaatAkkoord: el.checked }); if (!demo) await load(); else refresh('news'); toastOk(el.checked ? 'De Senaat staat aan.' : 'De Senaat staat uit.'); }
+  catch (err) { el.checked = !el.checked; const t = foutTekst('Opslaan lukte niet', err, 'Probeer het opnieuw.'); if (st) { st.textContent = t; st.className = 'small cg-status loss'; } toastErr(t); }
 });
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-cg]');

@@ -967,6 +967,8 @@ body.fast-open #detail { overflow: hidden; }
   .cg-people { display: grid; gap: 14px; margin-top: 10px; }
   .cg-p { border-top: 1px solid var(--rule); padding-top: 10px; }
   .cg-p .plan-head h4 { margin: 0; }
+  .cg-senate { margin: 10px 0; border-top: 1px solid var(--rule); padding-top: 8px; }
+  .cg-senate summary { cursor: pointer; font-weight: 600; }
   .cg-tx { list-style: none; margin: 0 0 10px; padding: 0 0 0 12px; border-left: 2px solid var(--rule); display: grid; gap: 6px; }
   .cg-tx li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
   .cg-tx li.mine { border-left: 3px solid var(--accent); margin-left: -14px; padding-left: 11px; }

@@ -254,7 +254,7 @@ const LINKS = [
     keys: [['OPENFIGI_KEY', 'API-sleutel (optioneel)']], optKeys: true, flag: 'openfigi', href: 'https://www.openfigi.com/api' },
   { id: 'gdelt', title: 'GDELT (nieuws, reserve)', need: 'geen sleutel', what: 'Laatste reserve voor nieuws vóór Alpha Vantage: zoekt op de naam van het bedrijf in nieuwssites wereldwijd, ook Nederlandse. Geeft koppen, bron en link, geen stemming. De namen van je aandelen gaan als zoekvraag naar GDELT. Hoogstens één verzoek per 5 seconden.',
     flag: 'gdelt', href: 'https://www.gdeltproject.org/' },
-  { id: 'congress', title: 'Politici volgen (griffie van het Amerikaanse Huis)', need: 'geen sleutel', what: 'Haalt één keer per dag de openbare jaarindex van transactiemeldingen van leden van het Amerikaanse Huis van Afgevaardigden op, voor de tegel Politici volgen op Nieuws. Je ziet wie een melding indiende en de link naar de PDF; de namen die je volgt blijven in je Worker.',
+  { id: 'congress', title: 'Politici volgen (Amerikaanse Huis en Senaat)', need: 'geen sleutel', what: 'Haalt één keer per dag de openbare jaarindex van transactiemeldingen van leden van het Amerikaanse Huis van Afgevaardigden op, voor de tegel Politici volgen op Nieuws. Je ziet wie een melding indiende, welke aandelen erin staan en de link; de namen die je volgt blijven in je Worker. De Senaat (eFD) alleen als je daar bij Politici volgen de verklaring aanvinkt; de Worker volgt robots.txt van de Senaat.',
     flag: 'congress', href: 'https://disclosures-clerk.house.gov/FinancialDisclosure' },
   { id: 'tiingo', title: 'Tiingo (koersgeschiedenis, reserve)', need: 'gratis sleutel', what: 'Dagkoersen, gecorrigeerd voor splitsingen en dividend, voor Amerikaanse aandelen en fondsen als FMP en Twelve Data niets geven. Gratis zijn 1000 verzoeken per dag, 50 per uur en 500 verschillende aandelen per maand.',
     keys: [['TIINGO_KEY', 'API-sleutel']], href: 'https://www.tiingo.com/account/api/token' },
@@ -263,8 +263,8 @@ const LINKS = [
   { id: 'trading', title: 'Kopen en verkopen (optioneel)', need: 'sleutel met orderrecht', what: 'Orders plaatsen vanuit de app: markt- en limietorders voor je posities en je volglijst. Elke order zie je eerst en bevestig je zelf; de Worker houdt je grens per order en per dag aan en verstuurt dezelfde order nooit twee keer. Je Trading 212-sleutel moet orders mogen plaatsen. Staat standaard uit.', flag: 'trading', href: 'https://docs.trading212.com/api/equity-orders' },
 ];
 // Welke bronnen bij een koppeling horen (voor de melding "reserve in gebruik")
-const LINK_SOURCES = { openfigi: ['openfigi'], gdelt: ['gdelt'], congress: ['house'], twelvedata: ['twelvedata'], tiingo: ['tiingo'], polygon: ['polygon'], marketaux: ['marketaux'], fmp: ['fmp'], finnhub: ['finnhub'], fx: ['frankfurter'], inflation: ['ecb_hicp'], indices: ['fred'], mail: ['resend'] };
-const SOURCE_NAMES = { openfigi: 'OpenFIGI', gdelt: 'GDELT', house: 'de griffie van het Huis', twelvedata: 'Twelve Data', tiingo: 'Tiingo', polygon: 'Polygon', marketaux: 'Marketaux', fmp: 'FMP', finnhub: 'Finnhub', frankfurter: 'Frankfurter', ecb_hicp: 'de ECB', fred: 'FRED', resend: 'Resend' };
+const LINK_SOURCES = { openfigi: ['openfigi'], gdelt: ['gdelt'], congress: ['house', 'senate'], twelvedata: ['twelvedata'], tiingo: ['tiingo'], polygon: ['polygon'], marketaux: ['marketaux'], fmp: ['fmp'], finnhub: ['finnhub'], fx: ['frankfurter'], inflation: ['ecb_hicp'], indices: ['fred'], mail: ['resend'] };
+const SOURCE_NAMES = { openfigi: 'OpenFIGI', gdelt: 'GDELT', house: 'de griffie van het Huis', senate: 'de Senaat (eFD)', twelvedata: 'Twelve Data', tiingo: 'Tiingo', polygon: 'Polygon', marketaux: 'Marketaux', fmp: 'FMP', finnhub: 'Finnhub', frankfurter: 'Frankfurter', ecb_hicp: 'de ECB', fred: 'FRED', resend: 'Resend' };
 function healthLine(id, H) {
   return (LINK_SOURCES[id] || []).map((src) => {
     const h = H && H[src];

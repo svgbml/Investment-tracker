@@ -13,7 +13,7 @@ const demoSettings = () => {
   if (!o.goals) o.goals = [{ id: 'huis', name: 'Huis', target: 20000, share: 60, date: (new Date().getFullYear() + 6) + '-06' }, { id: 'buffer', name: 'Buffer', target: 1500, share: 40, date: null }];
   if (!o.priceAlerts) o.priceAlerts = [{ id: 'demo1', sym: 'ASML', op: 'below', price: 600, on: true }];
   if (!isNum(o.monthly)) o.monthly = 100;
-  if (o.prefs && !o.prefs.volgPersonen) o.prefs.volgPersonen = ['Anna Voorbeeld', 'Proef'];
+  if (o.prefs && !o.prefs.volgPersonen) Object.assign(o.prefs, { volgPersonen: ['Anna Voorbeeld', 'Proef', 'Voorbeeldsenator'], senaatAkkoord: true });
   if (!o.prefs) {
     // Voorbeelden voor de demo: labels met een reden en datum, eigen koersdoelen en een dagboek per aandeel
     const dAgo = (n) => new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
@@ -25,7 +25,7 @@ const demoSettings = () => {
     const tgSym = { ASML: 1.1, LMT: 0.94 };
     Object.keys(tgSym).forEach((s2) => { const v = pxSym(s2); if (isNum(v)) myTarget[s2] = +(v * tgSym[s2]).toFixed(2); });
     o.prefs = {
-      volgPersonen: ['Anna Voorbeeld', 'Proef'],
+      volgPersonen: ['Anna Voorbeeld', 'Proef', 'Voorbeeldsenator'], senaatAkkoord: true,
       watchMeta: {
         ASML: { tags: ['chips', 'Europa', 'te duur'], note: 'Wacht op een terugval na de cijfers; nu te duur voor mijn gevoel.', d: dAgo(9), lo: 560, hi: 640 },
         LMT: { tags: ['defensie', 'dividend'], note: 'Defensiebudgetten in Europa lopen op en het dividend is stabiel.', d: dAgo(26) },

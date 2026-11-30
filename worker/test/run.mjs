@@ -575,6 +575,63 @@ await test('politici volgen: transacties uit de PDF (tekst), en een scan zonder 
   assert.equal(asked, 0);
 });
 
+await test('politici volgen: Senaat alleen met verklaring, robots.txt gerespecteerd, transacties uit de tabel', async () => {
+  const dt = new Date(Date.now() - 2 * 864e5), mdY = String(dt.getUTCMonth() + 1).padStart(2, '0') + '/' + String(dt.getUTCDate()).padStart(2, '0') + '/' + dt.getUTCFullYear();
+  const uuid = '1a2b3c4d-0000-4000-8000-00000000abcd';
+  const calls2 = [];
+  let robots = 'User-agent: *\nDisallow: /admin/\n';
+  const ptr = '<table><thead><tr><th>#</th><th>Transaction Date</th><th>Owner</th><th>Ticker</th><th>Asset Name</th><th>Asset Type</th><th>Type</th><th>Amount</th><th>Comment</th></tr></thead><tbody>' +
+    '<tr><td>1</td><td>11/20/2026</td><td>Spouse</td><td><a href="https://finance.yahoo.com/q?s=NVDA">NVDA</a></td><td>Voorbeeld Chips Corp</td><td>Stock</td><td>Purchase</td><td>$15,001 - $50,000</td><td>--</td></tr>' +
+    '<tr><td>2</td><td>11/18/2026</td><td>Self</td><td>--</td><td>Voorbeeld Obligatie 2030</td><td>Corporate Bond</td><td>Sale (Partial)</td><td>$1,001 - $15,000</td><td>--</td></tr></tbody></table>';
+  routes = [
+    [/efdsearch\.senate\.gov\/robots\.txt/, () => { calls2.push('robots'); return reply(robots); }],
+    [/efdsearch\.senate\.gov\/search\/home\//, (u, init) => {
+      if (init && init.method === 'POST') { calls2.push('akkoord:' + /prohibition_agreement=1/.test(init.body) + ':' + /csrftoken=abc/.test(init.headers.Cookie)); return new Response('', { status: 302, headers: { 'Set-Cookie': 'sessionid=s1; Path=/', Location: '/search/' } }); }
+      calls2.push('home'); return new Response('<form><input type="hidden" name="csrfmiddlewaretoken" value="tok1"><input type="checkbox" name="prohibition_agreement"></form>', { status: 200, headers: { 'Set-Cookie': 'csrftoken=abc; Path=/' } });
+    }],
+    [/efdsearch\.senate\.gov\/search\/report\/data\//, (u, init) => { calls2.push('zoek:' + init.headers['X-CSRFToken'] + ':' + /sessionid=s1/.test(init.headers.Cookie) + ':' + /report_types=%5B11%5D/.test(init.body));
+      return reply({ data: [['Bea', 'Voorbeeldsenator', 'Voorbeeldsenator, Bea (Senator)', '<a href="/search/view/ptr/' + uuid + '/" target="_blank">Periodic Transaction Report for ' + mdY + '</a>', mdY],
+        ['Cees', 'Papier', 'Papier, Cees (Senator)', '<a href="/search/view/paper/9f8e7d6c-0000-4000-8000-000000000001/">Periodic Transaction Report</a>', mdY]] }); }],
+    [/efdsearch\.senate\.gov\/search\/view\/ptr\//, () => { calls2.push('ptr'); return reply(ptr); }],
+  ];
+  setKv('src_health', {}); setKv('senate', ''); setKv('senate_all', ''); setKv('efd_robots', ''); setKv('congress_tx', '');
+  // Zonder verklaring: niets bij de Senaat
+  await req('/api/settings', { method: 'POST', body: { prefs: { volgPersonen: ['Voorbeeldsenator', 'Papier'] } } });
+  setKv('mkt_queue', ['senate']);
+  await req('/api/market', { method: 'POST' });
+  assert.deepEqual(calls2, []);
+  // Met verklaring
+  await req('/api/settings', { method: 'POST', body: { prefs: { volgPersonen: ['Voorbeeldsenator', 'Papier'], senaatAkkoord: true } } });
+  setKv('mkt_queue', ['senate']);
+  await req('/api/market', { method: 'POST' });
+  assert.deepEqual(calls2, ['robots', 'home', 'akkoord:true:true', 'zoek:abc:true:true']);
+  let C = JSON.parse(kv('congress'));
+  assert.equal(C.senate.on, true);
+  assert.equal(C.people[0].name, 'Bea Voorbeeldsenator');
+  assert.equal(C.people[0].items[0].chamber, 'S');
+  assert.match(C.people[0].items[0].url, /\/search\/view\/ptr\//);
+  // Transacties uit de tabel; de scan krijgt alleen de reden
+  setKv('mkt_queue', ['congresspdf']);
+  await req('/api/market', { method: 'POST' });
+  C = JSON.parse(kv('congress'));
+  const tx = C.people[0].items[0].tx;
+  assert.deepEqual(tx.map((r) => [r.tk, r.type, r.what, r.owner, r.date, r.amount].join(' ')), ['NVDA P koop SP 2026-11-20 $15,001 - $50,000', ' S (partial) deels verkocht  2026-11-18 $1,001 - $15,000']);
+  assert.match(C.people[1].items[0].why, /papier/);
+  assert.equal(calls2.filter((x) => x === 'ptr').length, 1);
+  // robots.txt verbiedt het zoeken: de volgende dag niets meer bij de Senaat
+  robots = 'User-agent: *\nDisallow: /search/\n';
+  setKv('efd_robots', ''); setKv('senate', JSON.stringify({ checked: '2000-01-01' }));
+  calls2.length = 0;
+  setKv('mkt_queue', ['senate']);
+  await req('/api/market', { method: 'POST' });
+  assert.deepEqual(calls2, ['robots']);
+  assert.match(JSON.parse(kv('congress')).senate.why, /robots\.txt/);
+  assert.equal(WM._test.robotsAllows('User-agent: *\nDisallow: /search/\nAllow: /search/home/', ['/search/home/']), true);
+  assert.equal(WM._test.robotsAllows('User-agent: Googlebot\nDisallow: /\n', ['/search/home/']), true);
+  await req('/api/settings', { method: 'POST', body: { prefs: {} } });
+  setKv('src_health', {});
+});
+
 await test('koershistorie: FMP geeft 402, dan Twelve Data', async () => {
   const e2 = Object.assign({}, env, { FMP_KEY: 'fmp', TWELVEDATA_KEY: 'td' });
   setKv('src_health', {});
