@@ -483,6 +483,68 @@ await test('zoeken: vaste Europese lijst, ook zonder Finnhub en SEC', async () =
   assert.ok(r3.some((x) => x.sym === 'AD.AS'), JSON.stringify(r3));
 });
 
+await test('politici volgen: jaarindex van de griffie (zip), filter op naam, 403 zonder herhaling', async () => {
+  const zlib = await import('node:zlib');
+  // Een kleine zip bouwen zoals het jaarbestand van de griffie: <jaar>FD.txt (tabs), met deflate
+  const zipOf = (name, text) => {
+    const raw = Buffer.from(text, 'utf8'), data = zlib.deflateRawSync(raw), nm = Buffer.from(name);
+    const loc = Buffer.alloc(30); loc.writeUInt32LE(0x04034b50, 0); loc.writeUInt16LE(8, 8); loc.writeUInt32LE(data.length, 18); loc.writeUInt32LE(raw.length, 22); loc.writeUInt16LE(nm.length, 26);
+    const cen = Buffer.alloc(46); cen.writeUInt32LE(0x02014b50, 0); cen.writeUInt16LE(8, 10); cen.writeUInt32LE(data.length, 20); cen.writeUInt32LE(raw.length, 24); cen.writeUInt16LE(nm.length, 28); cen.writeUInt32LE(0, 42);
+    const cdStart = loc.length + nm.length + data.length, cdLen = cen.length + nm.length;
+    const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(cdLen, 12); end.writeUInt32LE(cdStart, 16);
+    return Buffer.concat([loc, nm, data, cen, nm, end]);
+  };
+  const y = new Date().getUTCFullYear();
+  const d = (n) => { const x = new Date(Date.now() - n * 864e5); return (x.getUTCMonth() + 1) + '/' + x.getUTCDate() + '/' + x.getUTCFullYear(); };
+  const txt = (extra) => ['Prefix\tLast\tFirst\tSuffix\tFilingType\tStateDst\tYear\tFilingDate\tDocID',
+    'Hon.\tPelosi\tNancy\t\tP\tCA11\t' + y + '\t' + d(10) + '\t20030001',
+    'Hon.\tPelosi\tNancy\t\tO\tCA11\t' + y + '\t' + d(40) + '\t10060001',
+    'Hon.\tGreene\tMarjorie Taylor\t\tP\tGA14\t' + y + '\t' + d(3) + '\t20030002',
+    'Hon.\tKhanna\tRo\t\tP\tCA17\t' + y + '\t' + d(5) + '\t20030003'].concat(extra || []).join('\r\n');
+  let zip = zipOf(y + 'FD.txt', txt()), asked = 0;
+  setKv('src_health', {});
+  setKv('congress', '');
+  setKv('congress_all', '');
+  await req('/api/settings', { method: 'POST', body: { prefs: { volgPersonen: ['pelosi', 'Ro Khanna'] } } });
+  routes = [[/disclosures-clerk\.house\.gov\/public_disc\/financial-pdfs\/(\d{4})FD\.zip/, (u) => { asked++; return new Response(u.includes(y + 'FD') ? zip : zipOf((y - 1) + 'FD.txt', txt().split('\r\n')[0]), { status: 200 }); }]];
+  setKv('mkt_queue', ['congress']);
+  await req('/api/market', { method: 'POST' });
+  const C = JSON.parse(kv('congress'));
+  assert.ok(asked >= 1);
+  assert.equal(C.people.length, 2);
+  assert.equal(C.people[0].name, 'Nancy Pelosi');
+  assert.deepEqual(C.people[0].names, ['Nancy Pelosi']);
+  assert.equal(C.people[0].items.length, 1, 'alleen transactiemeldingen (P), geen jaaropgave');
+  assert.equal(C.people[0].items[0].url, 'https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/' + y + '/20030001.pdf');
+  assert.equal(C.people[1].items[0].state, 'CA17');
+  assert.equal(C.latest[0].name, 'Marjorie Taylor Greene', 'nieuwste eerst');
+  // Andere namen volgen: opnieuw gefilterd zonder iets op te halen
+  asked = 0;
+  await req('/api/settings', { method: 'POST', body: { prefs: { volgPersonen: ['Greene'] } } });
+  const C2 = JSON.parse(kv('congress'));
+  assert.equal(asked, 0);
+  assert.equal(C2.people[0].name, 'Marjorie Taylor Greene');
+  // Het zit in de gegevens voor de site
+  const extra = await jsonOf(await req('/api/data?part=extra'));
+  assert.equal(extra.ext2.congress.people[0].items.length, 1);
+  // XML-variant van de index
+  const xml = '<FinancialDisclosure><Member><Prefix>Hon.</Prefix><Last>Pelosi</Last><First>Nancy</First><Suffix /><FilingType>P</FilingType><StateDst>CA11</StateDst><Year>2026</Year><FilingDate>11/20/2026</FilingDate><DocID>20031234</DocID></Member></FinancialDisclosure>';
+  assert.deepEqual(WM._test.congressParse(xml).map((x) => x.date + ' ' + x.docId), ['2026-11-20 20031234']);
+  assert.equal(WM._test.congressParse('iets anders'), null);
+  // Geweigerd (403): melding onder Koppelingen, vorige stand blijft, en vandaag niet nog eens
+  setKv('congress', JSON.stringify(Object.assign({}, C2, { checked: '2000-01-01' })));
+  routes = [[/disclosures-clerk/, () => { asked++; return reply('nee', 403); }]];
+  asked = 0;
+  setKv('mkt_queue', ['congress']);
+  await req('/api/market', { method: 'POST' });
+  assert.equal(asked, 1, 'één poging, geen herhaling');
+  assert.match(JSON.parse(kv('ext_errors')).house.msg, /403/);
+  assert.equal(JSON.parse(kv('congress')).people[0].name, 'Marjorie Taylor Greene');
+  await req('/api/market', { method: 'POST' });
+  assert.equal(asked, 1, 'bron staat in de pauze');
+  setKv('src_health', {});
+});
+
 await test('koershistorie: FMP geeft 402, dan Twelve Data', async () => {
   const e2 = Object.assign({}, env, { FMP_KEY: 'fmp', TWELVEDATA_KEY: 'td' });
   setKv('src_health', {});

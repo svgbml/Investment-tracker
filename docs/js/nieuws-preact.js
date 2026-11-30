@@ -290,14 +290,14 @@ function NewsPage({ stamp }) {
         <${Sec} id="flash" title="Officieel en geruchten" sub="Persberichten, deponeringen en niet bevestigde berichten"><div class="grid wide"><${Legacy} markup=${officialTile()} /></div><//>
         <${Sec} id="set" title="Nieuws instellen" sub="Bronnen, aandelen en woorden dempen"><div class="grid wide"><${Legacy} markup=${newsToolsTile()} /></div><//>` : null}
       ${seg === 'an' ? html`<div class="grid wide"><${Legacy} markup=${suggestTile()} /><${AnalystTable} rows=${rows} /><${OpinionTile} stamp=${stamp} /><${Legacy} markup=${earnSeasonTile()} /><${Legacy} markup=${analystScoreTile()} /><${Legacy} markup=${reliabilityTile()} /></div>` : null}
-      ${seg === 'ins' ? html`<div class="grid wide"><${Legacy} markup=${insiderTile()} /></div>` : null}`;
+      ${seg === 'ins' ? html`<div class="grid wide"><${Legacy} markup=${insiderTile()} /><${Legacy} markup=${congressTile()} /></div>` : null}`;
   }
   return html`<${Front} stamp=${stamp} />
     <${Sec} id="all" title="Alle berichten" sub="Per aandeel, volglijst of de markt, nieuwste eerst"><div class="grid wide">${list}</div><//>
     <${Sec} id="map" title="Stemmingskaart" sub="Analisten tegenover het nieuws, klik op een stip om de berichten van dat aandeel te zien"><div class="grid wide">${map}</div><//>
     <${Sec} id="flash" title="Officieel en geruchten" sub="Persberichten, deponeringen en niet bevestigde berichten"><div class="grid wide"><${Legacy} markup=${officialTile()} /></div><//>
     <${Sec} id="an" title="Analisten" sub="Aanbevelingen, koersdoelen en hoe betrouwbaar ze zijn"><div class="grid wide"><${Legacy} markup=${suggestTile()} /><${AnalystTable} rows=${rows} /><${Legacy} markup=${reliabilityTile()} /><${OpinionTile} stamp=${stamp} /><${Legacy} markup=${earnSeasonTile()} /><${Legacy} markup=${analystScoreTile()} /></div><//>
-    <${Sec} id="ins" title="Insiders" sub="Kopen en verkopen bestuurders zelf?"><div class="grid wide"><${Legacy} markup=${insiderTile()} /></div><//>
+    <${Sec} id="ins" title="Insiders en politici" sub="Kopen en verkopen bestuurders en Amerikaanse politici zelf?"><div class="grid wide"><${Legacy} markup=${insiderTile()} /><${Legacy} markup=${congressTile()} /></div><//>
     <${Sec} id="set" title="Nieuws instellen" sub="Bronnen, aandelen en woorden dempen, en de ochtendmelding"><div class="grid wide"><${Legacy} markup=${newsToolsTile()} /></div><//>`;
 }
 

@@ -39,7 +39,7 @@ const CALL_HOSTS = [
   [/financialmodelingprep/, 'fmp'], [/finnhub/, 'finnhub'], [/alphavantage/, 'alphavantage'], [/twelvedata/, 'twelvedata'],
   [/tiingo\.com/, 'tiingo'], [/massive\.com|polygon\.io/, 'polygon'], [/marketaux\.com/, 'marketaux'], [/openfigi\.com/, 'openfigi'], [/gdeltproject\.org/, 'gdelt'],
   [/sec\.gov/, 'sec'], [/stlouisfed/, 'fred'], [/frankfurter|ecb\.europa/, 'ecb'], [/eurostat/, 'eurostat'], [/trading212/, 't212'],
-  [/ishares|blackrock/, 'ishares'], [/resend/, 'resend'],
+  [/ishares|blackrock/, 'ishares'], [/resend/, 'resend'], [/house\.gov/, 'house'],
 ];
 function fetch(input, init) {
   try {
@@ -675,7 +675,7 @@ async function saveKey(env, name, value) {
 }
 
 // weeklyMail staat standaard uit: het weekoverzicht per e-mail is optioneel
-const FEATURE_DEFAULTS = { fx: true, inflation: true, sec: true, etfAuto: true, indices: true, weeklyMail: false, trading: false, openfigi: true, gdelt: true };
+const FEATURE_DEFAULTS = { fx: true, inflation: true, sec: true, etfAuto: true, indices: true, weeklyMail: false, trading: false, openfigi: true, gdelt: true, congress: true };
 async function featureFlags(env) {
   const s = await getSettings(env);
   return Object.assign({}, FEATURE_DEFAULTS, (s && s.features) || {});
@@ -2167,6 +2167,8 @@ async function saveSettings(env, body) {
   }
   const next = Object.assign({}, cur, clean, { updated: isoLocal(Date.now()) });
   await setKv(env, 'settings', JSON.stringify(next));
+  // Andere namen om te volgen: de meldingen die de Worker al heeft opnieuw filteren (zonder iets op te halen)
+  if (JSON.stringify(followNames(cur)) !== JSON.stringify(followNames(next))) await congressRefilter(env, next).catch((e) => console.error('politici', e));
   await saveDataCache(env, await buildData(env));
   return next;
 }
@@ -2265,7 +2267,7 @@ async function extraData(env) {
   // Deponeringen, 13F, economische agenda, pies en kwartaalcijferdata
   out.ext2 = {};
   try {
-    const { results: e2 } = await env.DB.prepare("SELECT key, value FROM kv WHERE key IN ('filings', 'f13', 'econ', 'pies', 'earn_hist', 'interest_csv')").all();
+    const { results: e2 } = await env.DB.prepare("SELECT key, value FROM kv WHERE key IN ('filings', 'f13', 'econ', 'pies', 'earn_hist', 'interest_csv', 'congress')").all();
     e2.forEach((r) => { try { out.ext2[r.key === 'earn_hist' ? 'earnHist' : r.key === 'interest_csv' ? 'interest' : r.key] = JSON.parse(r.value); } catch (e) { /* overslaan */ } });
   } catch (e) { /* leeg */ }
   const { results: ext } = await env.DB.prepare("SELECT key, value FROM kv WHERE key LIKE 'rs\\_%' ESCAPE '\\' OR key LIKE 'fin\\_%' ESCAPE '\\' OR key IN ('fx', 'hicp', 'idx', 'market_news')").all();
@@ -2404,6 +2406,7 @@ async function externalTask(env, kind, arg) {
   }
   if (kind === 'filings') return secFilings(env);
   if (kind === 'f13') return fetch13F(env);
+  if (kind === 'congress') return fetchCongress(env);
   if (kind === 'econ') return econCalendar(env);
   if (kind === 'pies') return fetchPies(env);
   if (kind === 'instr') return fetchInstruments(env);
@@ -3547,6 +3550,11 @@ async function planMarket(env) {
     try { f13 = JSON.parse((await getKv(env, 'f13')) || 'null'); } catch (e) { f13 = null; }
     if (!f13 || (f13.updated || '') < new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)) tasks.push('f13');
   }
+  // Transactiemeldingen van leden van het Amerikaanse Huis (geen sleutel), één keer per dag
+  if ((await featureFlags(env)).congress) {
+    let cg = null; try { cg = JSON.parse((await getKv(env, 'congress')) || 'null'); } catch (e) { cg = null; }
+    if (!cg || (cg.checked || '') < parts(new Date()).day) tasks.push('congress');
+  }
   // Economische agenda (FRED, met sleutel) en Trading 212-pies, één keer per dag
   if (env.FRED_KEY) tasks.push('econ');
   if (env.T212_KEY && env.T212_SECRET) tasks.push('pies');
@@ -3691,7 +3699,7 @@ async function marketStep(env) {
     const ci = task.indexOf(':');
     const kind = ci < 0 ? task : task.slice(0, ci), arg = ci < 0 ? '' : task.slice(ci + 1);
     try {
-      if (kind === 'fx' || kind === 'hicp' || kind === 'idx' || kind === 'fh' || kind === 'fhhist' || kind === 'fhnews' || kind === 'sec' || kind === 'av' || kind === 'alt' || kind === 'companies' || kind === 'filings' || kind === 'f13' || kind === 'econ' || kind === 'pies' || kind === 'instr' || kind === 'figi') {
+      if (kind === 'fx' || kind === 'hicp' || kind === 'idx' || kind === 'fh' || kind === 'fhhist' || kind === 'fhnews' || kind === 'sec' || kind === 'av' || kind === 'alt' || kind === 'companies' || kind === 'filings' || kind === 'f13' || kind === 'congress' || kind === 'econ' || kind === 'pies' || kind === 'instr' || kind === 'figi') {
         calls += await externalTask(env, kind, arg);
       } else if (kind === 'eod2' || (kind === 'eod' && (!env.FMP_KEY || fmpDown))) {
         // Reserve voor koershistorie: Twelve Data (hoogstens 6 per stap), Tiingo, Polygon, en als laatste Alpha Vantage
@@ -3999,7 +4007,7 @@ function isDst(localIso) {
   return t >= start.getTime() + 2 * HOUR_MS && t < end.getTime() + 3 * HOUR_MS;
 }
 
-export const _test = { parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
+export const _test = { congressParse, unzipEntry, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
   tradingDay, usTradingDay, shiftDay, weekdayOf, srcPause, srcFail, srcOk, srcState, srcHistState, checkPositions, splitRatio,
   planResearch, uniqTasks, dbWatch, testKey, r2Backup, r2Info, r2Preview, healthInfo, budgetInfo, buildData, bumpMarket, ensureMarketTables, ensureIndexes, countingDb, flushCalls, srcFail, searchCompanies, checkPriceAlerts, saveMode, buildAllowed, seriesRows, todayState, seriesFull, newsKind, newsBreaking, flashMerge, newsWatch, marketDataCached, marketData, invalidateSeries, cfTrend, setBig, getBig, invalidateOrders,
   housekeeping, lastRows, ledgerCheck, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
@@ -5445,6 +5453,136 @@ function parse13F(txt) {
   });
   return [...by.values()].sort((a, b) => b.value - a.value);
 }
+// ---------- Politici volgen: transactiemeldingen van leden van het Amerikaanse Huis ----------
+// Leden van het Huis melden aandelentransacties binnen 45 dagen in een Periodic Transaction Report (PTR).
+// De griffie (Clerk of the House) publiceert per jaar een zip met een index van alle meldingen (naam, district,
+// datum, documentnummer); de transacties zelf staan in de PDF van elke melding. Geen sleutel, één verzoek per dag
+// (in januari ook het vorige jaar). Weigert de griffie, dan stopt de Worker voor die dag en meldt het onder Koppelingen.
+const CONGRESS_ZIP = (y) => 'https://disclosures-clerk.house.gov/public_disc/financial-pdfs/' + y + 'FD.zip';
+const congressPdf = (y, id) => 'https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/' + y + '/' + id + '.pdf';
+const CONGRESS_FOLLOW_MAX = 20;
+const followNames = (s) => [...new Set(((s && s.prefs && Array.isArray(s.prefs.volgPersonen)) ? s.prefs.volgPersonen : [])
+  .map((x) => String(x || '').replace(/[^\p{L} .'-]/gu, ' ').replace(/\s+/g, ' ').trim()).filter((x) => x.length >= 2))].slice(0, CONGRESS_FOLLOW_MAX);
+// "pelosi" en "Nancy Pelosi" passen allebei bij Nancy Pelosi
+const congressHit = (q, p) => { const full = (p.first + ' ' + p.last).toLowerCase(); return q.toLowerCase().split(' ').every((w) => full.includes(w)); };
+// Eén bestand uit een zip halen (alleen opgeslagen of deflate, zoals in het jaarbestand van de griffie)
+async function unzipEntry(buf, nameRe) {
+  const b = new Uint8Array(buf), v = new DataView(buf);
+  let eocd = -1;
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('geen geldige zip');
+  const count = v.getUint16(eocd + 10, true);
+  let at = v.getUint32(eocd + 16, true);
+  const dec = new TextDecoder();
+  for (let n = 0; n < count && at + 46 <= b.length; n++) {
+    if (v.getUint32(at, true) !== 0x02014b50) throw new Error('zip-inhoud onleesbaar');
+    const method = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true);
+    const nl = v.getUint16(at + 28, true), xl = v.getUint16(at + 30, true), cl = v.getUint16(at + 32, true), local = v.getUint32(at + 42, true);
+    const name = dec.decode(b.subarray(at + 46, at + 46 + nl));
+    at += 46 + nl + xl + cl;
+    if (!nameRe.test(name)) continue;
+    const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+    const data = b.subarray(start, start + size);
+    if (method === 0) return dec.decode(data);
+    if (method !== 8) throw new Error('onbekende zip-compressie ' + method);
+    const out = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    return dec.decode(out);
+  }
+  return null;
+}
+// De index lezen: tekstbestand met tabs (kop: Prefix Last First Suffix FilingType StateDst Year FilingDate DocID)
+// of XML met dezelfde velden. Alleen transactiemeldingen (FilingType P).
+function congressParse(text) {
+  const out = [];
+  const isoOf = (d) => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(d || '').trim()); return m ? m[3] + '-' + m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0') : null; };
+  const add = (o) => {
+    if (String(o.FilingType || '').trim() !== 'P') return;
+    const docId = String(o.DocID || '').trim(), date = isoOf(o.FilingDate), year = String(o.Year || '').trim();
+    if (!/^\d{5,12}$/.test(docId) || !date || !/^\d{4}$/.test(year)) return;
+    out.push({ first: String(o.First || '').trim().slice(0, 40), last: String(o.Last || '').trim().slice(0, 40), state: String(o.StateDst || '').trim().slice(0, 6), date, year, docId });
+  };
+  const t = String(text || '').replace(/^﻿/, '');
+  if (/<Member>/i.test(t)) {
+    const tag = (blk, k) => { const m = new RegExp('<' + k + '>([^<]*)</' + k + '>', 'i').exec(blk); return m ? m[1].replace(/&amp;/g, '&').replace(/&apos;|&#39;/g, "'") : ''; };
+    for (const m of t.matchAll(/<Member>([\s\S]*?)<\/Member>/gi)) {
+      const o = {}; ['Last', 'First', 'FilingType', 'StateDst', 'Year', 'FilingDate', 'DocID'].forEach((k) => { o[k] = tag(m[1], k); }); add(o);
+    }
+    return out;
+  }
+  const lines = t.split(/\r?\n/).filter((l) => l.trim());
+  const head = (lines.shift() || '').split('\t').map((x) => x.trim());
+  if (!head.includes('DocID') || !head.includes('FilingType')) return null;
+  lines.forEach((l) => { const c = l.split('\t'); const o = {}; head.forEach((k, i) => { o[k] = c[i]; }); add(o); });
+  return out;
+}
+// Uit alle meldingen: die van de mensen die je volgt (laatste 12 maanden) en de nieuwste van iedereen
+function congressView(all, names) {
+  const since = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+  const withUrl = (p) => ({ name: (p.first + ' ' + p.last).trim(), state: p.state, date: p.date, docId: p.docId, url: congressPdf(p.year, p.docId) });
+  const sorted = all.slice().sort((a, b) => b.date.localeCompare(a.date) || b.docId.localeCompare(a.docId));
+  const people = names.map((q) => {
+    const hits = sorted.filter((p) => congressHit(q, p));
+    const who = [...new Set(hits.map((p) => (p.first + ' ' + p.last).trim()))];
+    return { q, name: who.length ? who.slice(0, 3).join(', ') + (who.length > 3 ? ' en ' + (who.length - 3) + ' anderen' : '') : null, names: who.slice(0, 10), count: hits.filter((p) => p.date >= since).length, items: hits.filter((p) => p.date >= since).slice(0, 12).map(withUrl) };
+  });
+  return { people, latest: sorted.slice(0, 15).map(withUrl), total: all.length };
+}
+async function congressRefilter(env, s) {
+  let all = [];
+  try { all = JSON.parse((await getBig(env, 'congress_all')) || '[]'); } catch (e) { all = []; }
+  let cur = {};
+  try { cur = JSON.parse((await getKv(env, 'congress')) || '{}'); } catch (e) { cur = {}; }
+  await setKv(env, 'congress', JSON.stringify(Object.assign({}, cur, congressView(all, followNames(s)))));
+}
+async function fetchCongress(env) {
+  if (await srcDown(env, 'house')) return 0;
+  const now = new Date(), y = now.getUTCFullYear();
+  let prev = {}, prevAll = [];
+  try { prev = JSON.parse((await getKv(env, 'congress')) || '{}'); } catch (e) { prev = {}; }
+  try { prevAll = JSON.parse((await getBig(env, 'congress_all')) || '[]'); } catch (e) { prevAll = []; }
+  // Het vorige jaar ook in januari (meldingen van december komen dan nog binnen) en als het nog ontbreekt
+  const years = now.getUTCMonth() === 0 || !prevAll.some((p) => Number(p.year) === y - 1) ? [y - 1, y] : [y];
+  let all = prevAll.filter((p) => !years.includes(Number(p.year)) && p.date >= ymdUTC(Date.now() - 400 * 864e5));
+  let used = 0, ok = false;
+  for (const yr of years) {
+    used++;
+    let res;
+    try { res = await fetch(CONGRESS_ZIP(yr), { headers: { 'User-Agent': 'investment-tracker (persoonlijke tracker)', Accept: 'application/zip' } }); }
+    catch (e) { await srcFail(env, 'house', 'Griffie niet bereikbaar: ' + String(e && e.message || e)); break; }
+    if (!res.ok) {
+      const msg = 'Griffie van het Huis gaf ' + res.status + (res.status === 403 || res.status === 429 ? ' (geweigerd; morgen opnieuw)' : '');
+      await srcFail(env, 'house', msg, res.status === 403 || res.status === 429);
+      await noteExtError(env, 'house', msg);
+      break;
+    }
+    try {
+      const buf = await res.arrayBuffer();
+      const txt = (await unzipEntry(buf, /FD\.txt$/i)) || (await unzipEntry(buf, /FD\.xml$/i));
+      const list = txt == null ? null : congressParse(txt);
+      if (!list) throw new Error('index niet gevonden of onbekend formaat');
+      all = all.filter((p) => Number(p.year) !== yr).concat(list);
+      ok = true;
+    } catch (e) { await noteExtError(env, 'house', 'Jaarbestand ' + yr + ': ' + String(e && e.message || e)); }
+  }
+  const today = parts(now).day;
+  if (!ok) { await setKv(env, 'congress', JSON.stringify(Object.assign({}, prev, { checked: today }))); return used; }
+  await srcOk(env, 'house');
+  await noteExtError(env, 'house', null);
+  if (JSON.stringify(all) !== JSON.stringify(prevAll)) await setBig(env, 'congress_all', JSON.stringify(all));
+  const s = await getSettings(env);
+  const view = congressView(all, followNames(s));
+  // Melding bij een nieuwe melding van iemand die je volgt (niet bij de eerste keer ophalen)
+  if (prev.updated && (await pushSubs(env)).length && (await alertRules(env)).insider) {
+    const seen = new Set(prevAll.map((p) => p.docId));
+    for (const P of view.people) for (const it of P.items) {
+      if (seen.has(it.docId)) continue;
+      await alertOnce(env, 'congress|' + it.docId, { title: it.name + ' meldt transacties', body: it.name + ' (' + it.state + ') heeft op ' + it.date + ' een transactiemelding ingediend bij het Huis. De aandelen staan in de PDF.', url: '#nieuws', tag: 'congress-' + it.docId });
+    }
+  }
+  await setKv(env, 'congress', JSON.stringify(Object.assign({ updated: isoLocal(Date.now()), checked: today, source: 'Clerk of the U.S. House' }, view)));
+  return used;
+}
+
 async function fetch13F(env) {
   if (!env.SEC_CONTACT) return 0;
   const H = { 'User-Agent': 'investment-tracker (' + env.SEC_CONTACT + ')', Accept: 'application/json' };

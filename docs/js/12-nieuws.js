@@ -247,7 +247,7 @@ function renderNews() {
     nkSec('all', 'Alle berichten', 'Per aandeel, volglijst of de markt, nieuwste eerst', '<div class="grid wide">' + newsListTile() + '</div>') +
     nkSec('flash', 'Officieel en geruchten', 'Persberichten, deponeringen en niet bevestigde berichten', '<div class="grid wide">' + officialTile() + '</div>') +
     nkSec('an', 'Analisten', 'Aanbevelingen, koersdoelen en hoe betrouwbaar ze zijn', '<div class="grid wide">' + suggestTile() + analystTableTile() + reliabilityTile() + opinionTile() + earnSeasonTile() + analystScoreTile() + '</div>') +
-    nkSec('ins', 'Insiders', 'Kopen en verkopen bestuurders zelf?', '<div class="grid wide">' + insiderTile() + '</div>') +
+    nkSec('ins', 'Insiders en politici', 'Kopen en verkopen bestuurders en Amerikaanse politici zelf?', '<div class="grid wide">' + insiderTile() + congressTile() + '</div>') +
     nkSec('set', 'Nieuws instellen', 'Bronnen, aandelen en woorden dempen, en de ochtendmelding', '<div class="grid wide">' + newsToolsTile() + '</div>');
 }
 
@@ -355,4 +355,72 @@ document.addEventListener('change', async (e) => {
     } catch (err) { st.textContent = foutTekst('Het CSV-bestand kon niet worden ingelezen', err, 'Exporteer de posities opnieuw bij je broker en kies het onbewerkte CSV-bestand.'); st.className = 'small plan-status acct-st loss'; }
     el.value = '';
   }
+});
+
+// ---------- Politici volgen: transactiemeldingen van leden van het Amerikaanse Huis ----------
+// De Worker haalt één keer per dag de jaarindex van de griffie op (zie fetchCongress) en filtert op de namen in
+// settings.prefs.volgPersonen. In de demo staan fictieve namen in ext2.congress.demoAll en filtert de site zelf.
+const CG_MAX = 20;
+const cgDate = (iso) => { const d = new Date(String(iso) + 'T12:00:00'); return isNaN(d.getTime()) ? String(iso || '') : fDM.format(d) + ' ' + d.getFullYear(); };
+const cgNames = () => (Array.isArray(userPrefs().volgPersonen) ? userPrefs().volgPersonen : []).map(String).filter(Boolean);
+function cgView() {
+  const C = data.ext2 && data.ext2.congress;
+  if (!C || !Array.isArray(C.demoAll)) return C || null;
+  // Demo: hetzelfde filter als de Worker (alle woorden van de naam moeten voorkomen)
+  const all = C.demoAll.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const hit = (q, p) => q.toLowerCase().split(/\s+/).every((w) => p.name.toLowerCase().includes(w));
+  return Object.assign({}, C, { latest: all.slice(0, 15), total: all.length,
+    people: cgNames().map((q) => { const h = all.filter((p) => hit(q, p)); const who = [...new Set(h.map((p) => p.name))]; return { q, name: who.length ? who.join(', ') : null, names: who, count: h.length, items: h.slice(0, 12) }; }) });
+}
+function congressTile() {
+  const F = FEAT();
+  if (F.flags && F.flags.congress === false) return offTile('Politici volgen', 'Staat uit bij Instellingen, Koppelingen (griffie van het Amerikaanse Huis).', null);
+  const C = cgView(), names = cgNames();
+  const err = F.errors && F.errors.house;
+  // Wie je al volgt: de ingevulde namen en iedereen die daarbij past
+  const following = new Set(names.map((n) => n.toLowerCase()).concat(((C && C.people) || []).flatMap((P) => P.names || []).map((n) => String(n).toLowerCase())));
+  const row = (it, follow) => tpl`<div class="tx"><span class="tag">${it.state || ''}</span><span class="tx-m"><b>${it.name}</b><span class="sub">melding van ${cgDate(it.date)}</span></span>
+    <span class="tx-v">${it.url ? tpl`<a href="${it.url}" target="_blank" rel="noopener">PDF</a>` : ''}${follow && !following.has(it.name.toLowerCase()) ? tpl` <button type="button" class="btn ghost" data-cg="add" data-k="${it.name}">Volgen</button>` : ''}</span></div>`;
+  const person = (P) => tpl`<div class="cg-p"><div class="plan-head"><h4>${P.name || P.q}</h4><button type="button" class="btn ghost" data-cg="rm" data-k="${P.q}" aria-label="${'Niet meer volgen: ' + (P.name || P.q)}">Niet meer volgen</button></div>
+    ${P.items && P.items.length ? tpl`<p class="small muted">${P.count} ${P.count === 1 ? 'melding' : 'meldingen'} in de afgelopen 12 maanden</p><div class="tx-list">${P.items.slice(0, 5).map((it) => row(it, false))}</div>`
+      : tpl`<p class="small muted">${P.name ? 'Geen transactiemeldingen in de afgelopen 12 maanden.' : 'Geen lid van het Huis gevonden met de naam "' + P.q + '". Controleer de spelling; senatoren staan niet in deze bron.'}</p>`}</div>`;
+  return String(tpl`<section class="tile pad full cg-tile"><h3>Politici volgen</h3>
+    <p class="small muted">Leden van het Amerikaanse Huis van Afgevaardigden moeten hun aandelentransacties binnen 45 dagen melden. Hier zie je wanneer iemand die je volgt zo'n melding indient. Welke aandelen het zijn en voor welk bedrag (in ruime klassen) staat in de PDF van de griffie.</p>
+    <form class="cg-form" data-cg-form><label class="small">Naam van een lid van het Huis<input type="text" name="cg" autocomplete="off" spellcheck="false" maxlength="60" placeholder="bijv. achternaam"></label>
+      <button type="submit" class="btn primary"${names.length >= CG_MAX ? raw(' disabled') : null}>Volgen</button></form>
+    <p class="small cg-status" role="status" aria-live="polite"></p>
+    ${err ? tpl`<p class="small loss">${err.msg}</p>` : null}
+    ${!C ? tpl`<p class="muted">Nog niets opgehaald. De Worker haalt de lijst één keer per dag op bij de griffie; de eerste keer kan tot de volgende marktstap duren.</p>`
+      : tpl`${(C.people || []).length ? tpl`<div class="cg-people">${C.people.map(person)}</div>` : tpl`<p class="muted">Je volgt nog niemand. Vul hierboven een naam in, of kies iemand uit de nieuwste meldingen.</p>`}
+        <h4 style="margin-top:14px">Nieuwste meldingen van alle leden</h4>
+        ${(C.latest || []).length ? tpl`<div class="tx-list">${C.latest.slice(0, 8).map((it) => row(it, true))}</div>` : tpl`<p class="muted small">Nog geen transactiemeldingen dit jaar.</p>`}`}
+    <p class="sub" style="margin-top:8px">Bron: Clerk of the U.S. House (openbare jaarindex, één keer per dag). Senatoren staan niet in deze bron. Meldingen komen tot 45 dagen na de transactie; wie ze volgt koopt dus later dan de politicus. Dit is geen beleggingsadvies.</p></section>`);
+}
+async function congressSave(list, st) {
+  const say = (t, cls) => { if (st) { st.textContent = t; st.className = 'small cg-status ' + (cls || ''); } };
+  say('Bezig met opslaan…');
+  try {
+    await savePrefs({ volgPersonen: list.slice(0, CG_MAX) });
+    // De Worker filtert de meldingen opnieuw; daarna de gegevens verversen
+    if (!demo) await load(); else refresh('news');
+    toastOk('Je lijst met politici is bijgewerkt.');
+  } catch (err) { const t = foutTekst('Opslaan lukte niet', err, 'Je lijst staat in je Worker; controleer je verbinding en probeer het opnieuw.'); say(t, 'loss'); toastErr(t); }
+}
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest && e.target.closest('[data-cg-form]');
+  if (!f) return;
+  e.preventDefault();
+  const v = String(new FormData(/** @type {HTMLFormElement} */ (f)).get('cg') || '').replace(/\s+/g, ' ').trim();
+  const st = f.parentElement.querySelector('.cg-status');
+  if (v.length < 2) { if (st) { st.textContent = 'Vul een naam in van minstens twee letters.'; st.className = 'small cg-status loss'; } return; }
+  const cur = cgNames();
+  if (cur.some((x) => x.toLowerCase() === v.toLowerCase())) { if (st) { st.textContent = 'Die naam volg je al.'; st.className = 'small cg-status'; } return; }
+  congressSave(cur.concat([v]), st);
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-cg]');
+  if (!b) return;
+  const k = b.dataset.k, cur = cgNames(), st = b.closest('.cg-tile') && b.closest('.cg-tile').querySelector('.cg-status');
+  if (b.dataset.cg === 'add' && !cur.some((x) => x.toLowerCase() === k.toLowerCase())) congressSave(cur.concat([k]), st);
+  if (b.dataset.cg === 'rm') congressSave(cur.filter((x) => x !== k), st);
 });

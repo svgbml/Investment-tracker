@@ -384,7 +384,7 @@ function makeDemoData() {
     fx: { updated: iso(now), source: 'Voorbeeld', rates: fxRates },
     hicp: { updated: iso(now), source: 'Voorbeeld', series: { NL: hser(0.034, 101.9), U2: hser(0.026, 101.3) } },
     idx: { updated: iso(now), source: 'Voorbeeld', series: { SP500: idxSer(6100, 0.0004, 0.009), NASDAQ100: idxSer(21000, 0.0005, 0.012) } },
-    features: { flags: { fx: true, inflation: true, sec: true, etfAuto: true, openfigi: true, gdelt: true }, has: { fmp: true, finnhub: true, sec: true, tiingo: true, polygon: true, t212: true } },
+    features: { flags: { fx: true, inflation: true, sec: true, etfAuto: true, openfigi: true, gdelt: true, congress: true }, has: { fmp: true, finnhub: true, sec: true, tiingo: true, polygon: true, t212: true } },
   };
 
   // Marktoverzicht, maatstaven, deponeringen, 13F, economische agenda, pies, cijferdata en rente (voorbeelden)
@@ -408,6 +408,10 @@ function makeDemoData() {
       { id: 2, name: 'Chips', invested: 1700, value: 1873.1, result: 173.1, resultPct: 0.1018, cash: 0, divGained: 0.6, progress: null, goal: null, instruments: [{ tk: 'NVDA', target: 0.6, share: 0.61 }, { tk: 'AVGO', target: 0.3, share: 0.31 }, { tk: 'AMD', target: 0.1, share: 0.08 }] }] },
     earnHist: Object.fromEntries(demoSyms.slice(0, 6).map((tk, i) => [tk, [dIn(-12 - i * 2), dIn(-102 - i * 2), dIn(-193 - i * 2), dIn(-284 - i * 2)]])),
     interest: Array.from({ length: 10 }, (_, k) => ({ date: dIn(-30 * k - 2), amount: +(0.08 + rnd() * 0.12).toFixed(2) })).reverse(),
+    // Politici volgen: verzonnen namen (geen echte personen); de site filtert in de demo zelf op de gevolgde namen
+    congress: { updated: iso(now), checked: dIn(0), source: 'Voorbeeld', demoAll: [['Anna Voorbeeld', 'CA11', -4], ['Bram Proef', 'TX02', -2], ['Anna Voorbeeld', 'CA11', -31], ['Carla Testpersoon', 'NY14', -6],
+      ['Daan Proef', 'FL07', -9], ['Anna Voorbeeld', 'CA11', -77], ['Bram Proef', 'TX02', -40], ['Eva Voorbeeld', 'OH03', -12], ['Carla Testpersoon', 'NY14', -55]].map(([name, state, d], k) =>
+      ({ name, state, date: dIn(d), docId: String(20039000 + k), url: 'https://disclosures-clerk.house.gov/FinancialDisclosure' })) },
   };
 
   // Aankoopdagboek en andere rekeningen (voorbeelden)
