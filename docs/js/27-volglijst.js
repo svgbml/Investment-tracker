@@ -27,9 +27,31 @@ const BIG_COMPANIES = [
   ['RIO', 'Rio Tinto'], ['BABA', 'Alibaba'], ['ARM', 'Arm'], ['SPOT', 'Spotify'], ['MELI', 'MercadoLibre'], ['ABNB', 'Airbnb'], ['PYPL', 'PayPal'],
   ['COIN', 'Coinbase'], ['BP', 'BP'], ['GSK', 'GSK'], ['SNY', 'Sanofi'], ['DEO', 'Diageo'], ['BTI', 'British American Tobacco'], ['ING', 'ING'],
   ['PHG', 'Philips'], ['NU', 'Nu Holdings'], ['SNOW', 'Snowflake'],
+  // Chips en hardware
+  ['LRCX', 'Lam Research'], ['KLAC', 'KLA'], ['MRVL', 'Marvell'], ['ADI', 'Analog Devices'], ['NXPI', 'NXP Semiconductors'], ['ON', 'ON Semiconductor'],
+  ['MCHP', 'Microchip'], ['SNPS', 'Synopsys'], ['CDNS', 'Cadence'], ['SMCI', 'Super Micro Computer'], ['DELL', 'Dell'], ['HPE', 'Hewlett Packard Enterprise'],
+  ['WDC', 'Western Digital'], ['STX', 'Seagate'], ['VRT', 'Vertiv'],
+  // Software en internet
+  ['DDOG', 'Datadog'], ['NET', 'Cloudflare'], ['ZS', 'Zscaler'], ['OKTA', 'Okta'], ['MDB', 'MongoDB'], ['TEAM', 'Atlassian'], ['WDAY', 'Workday'],
+  ['HUBS', 'HubSpot'], ['TTD', 'The Trade Desk'], ['ROKU', 'Roku'], ['RBLX', 'Roblox'], ['DASH', 'DoorDash'], ['APP', 'AppLovin'], ['FTNT', 'Fortinet'],
+  ['EBAY', 'eBay'], ['ETSY', 'Etsy'], ['PDD', 'PDD Holdings'], ['JD', 'JD.com'], ['BIDU', 'Baidu'], ['SE', 'Sea'], ['CPNG', 'Coupang'], ['GRAB', 'Grab'],
+  // Fintech en crypto
+  ['XYZ', 'Block'], ['SOFI', 'SoFi'], ['HOOD', 'Robinhood'], ['AFRM', 'Affirm'], ['MSTR', 'Strategy'], ['ICE', 'Intercontinental Exchange'], ['CME', 'CME Group'],
+  // Energie, schone energie en grondstoffen
+  ['COP', 'ConocoPhillips'], ['OXY', 'Occidental'], ['SLB', 'SLB'], ['CEG', 'Constellation Energy'], ['VST', 'Vistra'], ['CCJ', 'Cameco'], ['FSLR', 'First Solar'],
+  ['ENPH', 'Enphase'], ['PLUG', 'Plug Power'], ['BE', 'Bloom Energy'], ['OKLO', 'Oklo'], ['SMR', 'NuScale'], ['FCX', 'Freeport-McMoRan'], ['NEM', 'Newmont'],
+  // Auto, ruimtevaart en defensie
+  ['F', 'Ford'], ['GM', 'General Motors'], ['RIVN', 'Rivian'], ['NIO', 'NIO'], ['RACE', 'Ferrari'], ['NOC', 'Northrop Grumman'], ['GD', 'General Dynamics'],
+  ['LHX', 'L3Harris'], ['AXON', 'Axon'], ['RKLB', 'Rocket Lab'], ['ASTS', 'AST SpaceMobile'], ['IONQ', 'IonQ'], ['RGTI', 'Rigetti'],
+  // Zorg
+  ['VRTX', 'Vertex'], ['REGN', 'Regeneron'], ['BSX', 'Boston Scientific'], ['SYK', 'Stryker'], ['DHR', 'Danaher'], ['ZTS', 'Zoetis'], ['DXCM', 'Dexcom'],
+  ['MRNA', 'Moderna'], ['BNTX', 'BioNTech'], ['HIMS', 'Hims & Hers'],
+  // Consument
+  ['CMG', 'Chipotle'], ['LULU', 'Lululemon'], ['TGT', 'Target'], ['MNST', 'Monster Beverage'], ['CELH', 'Celsius'], ['ELF', 'e.l.f. Beauty'], ['MAR', 'Marriott'],
+  ['TCEHY', 'Tencent (ADR)'],
 ];
 // Bedrijven van buiten de VS krijgen een eigen reden bij de suggestie
-const BIG_WHY = Object.fromEntries(['TSM', 'ASML', 'NVO', 'SAP', 'TM', 'AZN', 'NVS', 'SHEL', 'SONY', 'UL', 'TTE', 'HSBC', 'BHP', 'RIO', 'BABA', 'ARM', 'SPOT', 'MELI', 'BP', 'GSK', 'SNY', 'DEO', 'BTI', 'ING', 'PHG', 'NU', 'SHOP'].map((s) => [s, 'groot bedrijf van buiten de VS, met een notering in New York']));
+const BIG_WHY = Object.fromEntries(['TSM', 'ASML', 'NVO', 'SAP', 'TM', 'AZN', 'NVS', 'SHEL', 'SONY', 'UL', 'TTE', 'HSBC', 'BHP', 'RIO', 'BABA', 'ARM', 'SPOT', 'MELI', 'BP', 'GSK', 'SNY', 'DEO', 'BTI', 'ING', 'PHG', 'NU', 'SHOP', 'PDD', 'JD', 'BIDU', 'SE', 'CPNG', 'GRAB', 'CCJ', 'NIO', 'RACE', 'BNTX', 'TCEHY'].map((s) => [s, 'groot bedrijf van buiten de VS, met een notering in New York']));
 
 // ---------- Volgorde van de volglijst ----------
 // De volglijst staat in de volgorde van settings.watchlist. Met 'Volgorde wijzigen' toont renderWatch rijen met

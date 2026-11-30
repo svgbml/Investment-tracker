@@ -959,3 +959,22 @@ body.fast-open #detail { overflow: hidden; }
     #form-settings[data-view] .set-nav { display: grid; }
   }
 }
+
+/* Politici volgen (Nieuws, Insiders en politici) */
+@media screen {
+  .cg-form { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px; }
+  .cg-form label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; }
+  .cg-people { display: grid; gap: 14px; margin-top: 10px; }
+  .cg-p { border-top: 1px solid var(--rule); padding-top: 10px; }
+  .cg-p .plan-head h4 { margin: 0; }
+  .cg-senate { margin: 10px 0; border-top: 1px solid var(--rule); padding-top: 8px; }
+  .cg-senate summary { cursor: pointer; font-weight: 600; }
+  .cg-tx { list-style: none; margin: 0 0 10px; padding: 0 0 0 12px; border-left: 2px solid var(--rule); display: grid; gap: 6px; }
+  .cg-tx li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+  .cg-tx li.mine { border-left: 3px solid var(--accent); margin-left: -14px; padding-left: 11px; }
+  .cg-tx .cg-tx-v { margin-left: auto; text-align: right; }
+  .cg-mine { color: var(--accent); font-weight: 600; }
+  .cg-tx-wait { margin: 0 0 8px 12px; }
+  .cg-tile .tx-v { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 10px; align-items: center; justify-content: flex-end; white-space: nowrap; }
+  .cg-form input { min-height: 40px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+}

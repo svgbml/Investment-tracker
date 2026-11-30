@@ -247,7 +247,7 @@ function renderNews() {
     nkSec('all', 'Alle berichten', 'Per aandeel, volglijst of de markt, nieuwste eerst', '<div class="grid wide">' + newsListTile() + '</div>') +
     nkSec('flash', 'Officieel en geruchten', 'Persberichten, deponeringen en niet bevestigde berichten', '<div class="grid wide">' + officialTile() + '</div>') +
     nkSec('an', 'Analisten', 'Aanbevelingen, koersdoelen en hoe betrouwbaar ze zijn', '<div class="grid wide">' + suggestTile() + analystTableTile() + reliabilityTile() + opinionTile() + earnSeasonTile() + analystScoreTile() + '</div>') +
-    nkSec('ins', 'Insiders', 'Kopen en verkopen bestuurders zelf?', '<div class="grid wide">' + insiderTile() + '</div>') +
+    nkSec('ins', 'Insiders en politici', 'Kopen en verkopen bestuurders en Amerikaanse politici zelf?', '<div class="grid wide">' + insiderTile() + congressTile() + '</div>') +
     nkSec('set', 'Nieuws instellen', 'Bronnen, aandelen en woorden dempen, en de ochtendmelding', '<div class="grid wide">' + newsToolsTile() + '</div>');
 }
 
@@ -282,7 +282,7 @@ function watchSuggestTile() {
       <span class="plan-actions">${all.length > n ? tpl`<button type="button" class="btn ghost" data-xa="watch-next">Andere suggesties</button>` : null}
       ${all.length > 10 ? tpl`<button type="button" class="btn ghost" data-xa="watch-more">${n === 30 ? 'Minder tonen' : 'Meer tonen'}</button>` : null}</span></div>
     <p class="small muted">${L.length} van ${all.length} suggesties</p><p class="small watch-status" role="status" aria-live="polite"></p><div class="alt-list">${L.map(item)}</div>
-    <p class="sub" style="margin-top:8px">Vergelijkbare bedrijven van je posities (FMP), de grootste bedrijven in je indexfondsen die je nog niet los volgt en ruim honderd grote beursbedrijven. Zoek je iets anders, gebruik dan het zoekveld van je volglijst. Je kunt tot ${WATCH_MAX} aandelen volgen; volgen is gratis en verandert niets aan je portefeuille.</p></section>`);
+    <p class="sub" style="margin-top:8px">Vergelijkbare bedrijven van je posities (FMP), de grootste bedrijven in je indexfondsen die je nog niet los volgt en ruim tweehonderd grote beursbedrijven. Zoek je iets anders, gebruik dan het zoekveld van je volglijst. Je kunt tot ${WATCH_MAX} aandelen volgen; volgen is gratis en verandert niets aan je portefeuille.</p></section>`);
 }
 
 // ---------- Klikken en invoer voor de uitbreidingen ----------
@@ -355,4 +355,101 @@ document.addEventListener('change', async (e) => {
     } catch (err) { st.textContent = foutTekst('Het CSV-bestand kon niet worden ingelezen', err, 'Exporteer de posities opnieuw bij je broker en kies het onbewerkte CSV-bestand.'); st.className = 'small plan-status acct-st loss'; }
     el.value = '';
   }
+});
+
+// ---------- Politici volgen: transactiemeldingen van leden van het Amerikaanse Huis ----------
+// De Worker haalt één keer per dag de jaarindex van de griffie op (zie fetchCongress) en filtert op de namen in
+// settings.prefs.volgPersonen. In de demo staan fictieve namen in ext2.congress.demoAll en filtert de site zelf.
+const CG_MAX = 20;
+const cgDate = (iso) => { const d = new Date(String(iso) + 'T12:00:00'); return isNaN(d.getTime()) ? String(iso || '') : fDM.format(d) + ' ' + d.getFullYear(); };
+const cgNames = () => (Array.isArray(userPrefs().volgPersonen) ? userPrefs().volgPersonen : []).map(String).filter(Boolean);
+function cgView() {
+  const C = data.ext2 && data.ext2.congress;
+  if (!C || !Array.isArray(C.demoAll)) return C || null;
+  // Demo: hetzelfde filter als de Worker (alle woorden van de naam moeten voorkomen)
+  const all = C.demoAll.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const hit = (q, p) => q.toLowerCase().split(/\s+/).every((w) => p.name.toLowerCase().includes(w));
+  return Object.assign({}, C, { latest: all.slice(0, 15), total: all.length,
+    people: cgNames().map((q) => { const h = all.filter((p) => hit(q, p)); const who = [...new Set(h.map((p) => p.name))]; return { q, name: who.length ? who.join(', ') : null, names: who, count: h.length, items: h.slice(0, 12) }; }) });
+}
+// Transacties uit de PDF van een melding (de Worker leest ze uit); aandelen die je hebt of volgt vallen op
+function cgTrades(it) {
+  if (!it.tx) return tpl`<p class="small muted cg-tx-wait">Aandelen worden nog uit de PDF gelezen.</p>`;
+  if (!it.tx.length) return tpl`<p class="small muted cg-tx-wait">${it.why || 'Geen transacties herkend; open de PDF.'}</p>`;
+  const own = new Set([...M.byTk.keys()].map(normTk).concat(watchSyms()));
+  return tpl`<ul class="cg-tx">${it.tx.map((r) => {
+    const mine = own.has(r.tk);
+    return tpl`<li class="${mine ? 'mine' : ''}"><span class="tag ${/^P/.test(r.type) ? 'gain' : /^S/.test(r.type) ? 'loss' : ''}">${r.what}</span>
+      <b>${r.tk}</b> <span class="muted">${r.asset}${r.kind === 'OP' ? ' (optie)' : ''}</span>
+      <span class="cg-tx-v">${r.amount}<span class="small muted"> · ${cgDate(r.date)}${r.owner === 'SP' ? ' · partner' : r.owner === 'JT' ? ' · samen' : r.owner === 'DC' ? ' · kind' : ''}</span>${mine ? tpl` <span class="small cg-mine">${M.byTk.has(r.tk) ? 'in je portefeuille' : 'op je volglijst'}</span>` : ''}</span></li>`;
+  })}${it.more ? tpl`<li class="muted small">en ${it.more} meer in de PDF</li>` : ''}</ul>`;
+}
+// Senaat (eFD): alleen met jouw verklaring; de Worker volgt robots.txt van de Senaat
+function cgSenateBox(C) {
+  const on = userPrefs().senaatAkkoord === true, S = (C && C.senate) || {};
+  const errS = FEAT().errors && FEAT().errors.senate;
+  return tpl`<details class="cg-senate"${on ? null : raw(' open')}><summary>Senaat ${on ? '(aan)' : '(uit)'}</summary>
+    <p class="small muted">Meldingen van senatoren staan op efdsearch.senate.gov. Die site vraagt bij elk bezoek te verklaren dat je de meldingen niet gebruikt voor een onwettig doel, voor een commercieel doel (behalve nieuwsmedia), om iemands kredietwaardigheid te bepalen of om geld in te zamelen. Misbruik kan tot een civiele zaak leiden. Zet je dit aan, dan bevestigt je Worker die verklaring namens jou, één keer per dag. Hij controleert eerst robots.txt van de Senaat en haalt niets op als die het verbiedt.</p>
+    <label class="check small"><input type="checkbox" data-cg-senate${on ? raw(' checked') : null}> Ik verklaar dat ik de meldingen van de Senaat alleen voor mezelf gebruik en niet voor de genoemde verboden doelen</label>
+    ${on ? tpl`<p class="small ${S.why || errS ? 'loss' : 'muted'}">${S.why || (errS && errS.msg) || (S.updated ? 'Laatst opgehaald: ' + String(S.updated).slice(0, 16).replace('T', ' ') : 'Nog niet opgehaald; de Worker doet dit bij de volgende marktstap.')}</p>` : null}</details>`;
+}
+function congressTile() {
+  const F = FEAT();
+  if (F.flags && F.flags.congress === false) return offTile('Politici volgen', 'Staat uit bij Instellingen, Koppelingen (griffie van het Amerikaanse Huis).', null);
+  const C = cgView(), names = cgNames();
+  const err = F.errors && F.errors.house;
+  // Wie je al volgt: de ingevulde namen en iedereen die daarbij past
+  const following = new Set(names.map((n) => n.toLowerCase()).concat(((C && C.people) || []).flatMap((P) => P.names || []).map((n) => String(n).toLowerCase())));
+  const row = (it, follow) => tpl`<div class="tx"><span class="tag">${it.state || ''}</span><span class="tx-m"><b>${it.name}</b><span class="sub">melding van ${cgDate(it.date)}</span></span>
+    <span class="tx-v">${it.url ? tpl`<a href="${it.url}" target="_blank" rel="noopener">${it.chamber === 'S' || it.state === 'Senaat' ? 'Melding' : 'PDF'}</a>` : ''}${follow && !following.has(it.name.toLowerCase()) ? tpl` <button type="button" class="btn ghost" data-cg="add" data-k="${it.name}">Volgen</button>` : ''}</span></div>`;
+  const person = (P) => tpl`<div class="cg-p"><div class="plan-head"><h4>${P.name || P.q}</h4><button type="button" class="btn ghost" data-cg="rm" data-k="${P.q}" aria-label="${'Niet meer volgen: ' + (P.name || P.q)}">Niet meer volgen</button></div>
+    ${P.items && P.items.length ? tpl`<p class="small muted">${P.count} ${P.count === 1 ? 'melding' : 'meldingen'} in de afgelopen 12 maanden</p><div class="tx-list">${P.items.slice(0, 5).map((it) => tpl`${row(it, false)}${cgTrades(it)}`)}</div>`
+      : tpl`<p class="small muted">${P.name ? 'Geen transactiemeldingen in de afgelopen 12 maanden.' : 'Niemand gevonden met de naam "' + P.q + '". Controleer de spelling' + (userPrefs().senaatAkkoord === true ? '.' : '; voor senatoren zet je hieronder de Senaat aan.')}</p>`}</div>`;
+  return String(tpl`<section class="tile pad full cg-tile"><h3>Politici volgen</h3>
+    <p class="small muted">Leden van het Amerikaanse Huis van Afgevaardigden en de Senaat moeten hun aandelentransacties binnen 45 dagen melden. Hier zie je wanneer iemand die je volgt zo'n melding indient en welke aandelen erin staan, met het bedrag in de ruime klassen van het formulier. De tracker leest die uit de melding zelf; bij een melding op papier (scan) staat alleen de link.</p>
+    <form class="cg-form" data-cg-form><label class="small">Naam van een lid van het Huis of de Senaat<input type="text" name="cg" autocomplete="off" spellcheck="false" maxlength="60" placeholder="bijv. achternaam"></label>
+      <button type="submit" class="btn primary"${names.length >= CG_MAX ? raw(' disabled') : null}>Volgen</button></form>
+    <p class="small cg-status" role="status" aria-live="polite"></p>
+    ${err ? tpl`<p class="small loss">${err.msg}</p>` : null}
+    ${cgSenateBox(C)}
+    ${!C ? tpl`<p class="muted">Nog niets opgehaald. De Worker haalt de lijst één keer per dag op bij de griffie; de eerste keer kan tot de volgende marktstap duren.</p>`
+      : tpl`${(C.people || []).length ? tpl`<div class="cg-people">${C.people.map(person)}</div>` : tpl`<p class="muted">Je volgt nog niemand. Vul hierboven een naam in, of kies iemand uit de nieuwste meldingen.</p>`}
+        <h4 style="margin-top:14px">Nieuwste meldingen van alle leden</h4>
+        ${(C.latest || []).length ? tpl`<div class="tx-list">${C.latest.slice(0, 8).map((it) => row(it, true))}</div>` : tpl`<p class="muted small">Nog geen transactiemeldingen dit jaar.</p>`}`}
+    <p class="sub" style="margin-top:8px">Bronnen: Clerk of the U.S. House (openbare jaarindex, één keer per dag) en, als je het aanzet, de Senaat (eFD). Meldingen komen tot 45 dagen na de transactie; wie ze volgt koopt dus later dan de politicus. Dit is geen beleggingsadvies.</p></section>`);
+}
+async function congressSave(list, st) {
+  const say = (t, cls) => { if (st) { st.textContent = t; st.className = 'small cg-status ' + (cls || ''); } };
+  say('Bezig met opslaan…');
+  try {
+    await savePrefs({ volgPersonen: list.slice(0, CG_MAX) });
+    // De Worker filtert de meldingen opnieuw; daarna de gegevens verversen
+    if (!demo) await load(); else refresh('news');
+    toastOk('Je lijst met politici is bijgewerkt.');
+  } catch (err) { const t = foutTekst('Opslaan lukte niet', err, 'Je lijst staat in je Worker; controleer je verbinding en probeer het opnieuw.'); say(t, 'loss'); toastErr(t); }
+}
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest && e.target.closest('[data-cg-form]');
+  if (!f) return;
+  e.preventDefault();
+  const v = String(new FormData(/** @type {HTMLFormElement} */ (f)).get('cg') || '').replace(/\s+/g, ' ').trim();
+  const st = f.parentElement.querySelector('.cg-status');
+  if (v.length < 2) { if (st) { st.textContent = 'Vul een naam in van minstens twee letters.'; st.className = 'small cg-status loss'; } return; }
+  const cur = cgNames();
+  if (cur.some((x) => x.toLowerCase() === v.toLowerCase())) { if (st) { st.textContent = 'Die naam volg je al.'; st.className = 'small cg-status'; } return; }
+  congressSave(cur.concat([v]), st);
+});
+document.addEventListener('change', async (e) => {
+  const el = /** @type {HTMLInputElement} */ (e.target);
+  if (!el.matches || !el.matches('[data-cg-senate]')) return;
+  const st = el.closest('.cg-tile') && el.closest('.cg-tile').querySelector('.cg-status');
+  try { await savePrefs({ senaatAkkoord: el.checked }); if (!demo) await load(); else refresh('news'); toastOk(el.checked ? 'De Senaat staat aan.' : 'De Senaat staat uit.'); }
+  catch (err) { el.checked = !el.checked; const t = foutTekst('Opslaan lukte niet', err, 'Probeer het opnieuw.'); if (st) { st.textContent = t; st.className = 'small cg-status loss'; } toastErr(t); }
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-cg]');
+  if (!b) return;
+  const k = b.dataset.k, cur = cgNames(), st = b.closest('.cg-tile') && b.closest('.cg-tile').querySelector('.cg-status');
+  if (b.dataset.cg === 'add' && !cur.some((x) => x.toLowerCase() === k.toLowerCase())) congressSave(cur.concat([k]), st);
+  if (b.dataset.cg === 'rm') congressSave(cur.filter((x) => x !== k), st);
 });

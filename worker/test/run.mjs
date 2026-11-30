@@ -65,6 +65,14 @@ const req = (path, opts = {}) => W.fetch(new Request('https://worker.test' + pat
 }, opts.method ? { method: opts.method } : {}, opts.body ? { body: JSON.stringify(opts.body) } : {})), opts.env || env);
 const jsonOf = async (r) => JSON.parse(await r.text());
 
+// Een cron-ronde draaien en wachten tot alles wat de Worker via waitUntil op de achtergrond doet klaar is
+// (een vaste pauze is op een tragere buildmachine, zoals die van Cloudflare, te kort).
+async function cronRun(event, e = env) {
+  const pending = [];
+  await W.scheduled(event, e, { waitUntil: (x) => { pending.push(x); } });
+  while (pending.length) await Promise.allSettled(pending.splice(0));
+}
+
 let failed = 0, passed = 0;
 async function test(name, fn) {
   routes = []; calls = []; WM._test.kvMemoClear();
@@ -306,9 +314,9 @@ await test('melding bij een grote koersbeweging, één keer per dag', async () =
   DB.db.prepare("INSERT OR REPLACE INTO days (day, ticker, name, open, close, low, high, avg, range, range_pct, n, close_price) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").run(y, 'VUAG', 'Vanguard', 518, 518, 515, 520, 517, 5, 0.01, 80, 9000);
   const pushes = [];
   routes = t212Routes().concat([[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]]);
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: now.getTime() }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: now.getTime() });
   await new Promise((r) => setTimeout(r, 50));
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: now.getTime() + 600000 }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: now.getTime() + 600000 });
   await new Promise((r) => setTimeout(r, 50));
   const aapl = pushes.filter((p) => /AAPL/.test(p.title));
   assert.equal(aapl.length, 1, 'één melding voor AAPL: ' + JSON.stringify(pushes));
@@ -330,7 +338,7 @@ await test('bijkopen is geen koersbeweging: geen melding, en het aantal stuks ga
   ins.run(yTs, 'TOTAAL', 'Totaal', 878, 0, null, null);
   const pushes = [];
   routes = t212Routes().concat([[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]]);
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: now.getTime() }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: now.getTime() });
   await new Promise((r) => setTimeout(r, 50));
   assert.ok(!pushes.some((p) => /AAPL/.test(p.title)), 'bijkopen gaf toch een melding: ' + JSON.stringify(pushes));
   assert.ok(!pushes.some((p) => /portefeuille/i.test(p.title)), 'ook het totaal telt de aankoop niet: ' + JSON.stringify(pushes));
@@ -373,7 +381,7 @@ await test('dagelijkse opruiming: uurregels ouder dan 60 dagen weg, recente blij
   ins.run(recent, 'AAPL', 'Apple', 1, 1, 1, 1, 1, 6, 1);
   setKv('cleanup_day', '');
   routes = t212Routes();
-  await W.scheduled({ cron: '17 5 * * *', scheduledTime: Date.now() }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '17 5 * * *', scheduledTime: Date.now() });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM hours WHERE hour = ?').get(old).n, 0);
   assert.equal(DB.db.prepare('SELECT COUNT(*) AS n FROM hours WHERE hour = ?').get(recent).n, 1, '40 dagen oud blijft staan');
@@ -426,11 +434,11 @@ await test('waakhond: melding na drie mislukte metingen tijdens de meettijden', 
   const pushes = [];
   routes = [[/t212\.test/, reply({ code: 'x' }, 401)], [/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]];
   const at = new Date('2026-11-18T10:00:00Z').getTime();
-  for (let i = 0; i < 3; i++) { await W.scheduled({ cron: '*/10 * * * *', scheduledTime: at + i * 600000 }, env, { waitUntil: async (p) => p }); await new Promise((r) => setTimeout(r, 30)); }
+  for (let i = 0; i < 3; i++) { await cronRun({ cron: '*/10 * * * *', scheduledTime: at + i * 600000 }); await new Promise((r) => setTimeout(r, 30)); }
   assert.equal(pushes.length, 1, JSON.stringify(pushes));
   assert.match(pushes[0].body, /Trading 212-sleutel/);
   routes = t212Routes();
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: at + 4 * 600000 }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: at + 4 * 600000 });
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(kv('tick_fail'), '0', 'weer goed');
 });
@@ -439,7 +447,7 @@ await test('koersalarm gaat af en zet zichzelf uit', async () => {
   await req('/api/settings', { method: 'POST', body: { priceAlerts: [{ sym: 'AAPL', op: 'above', price: 220, on: true }, { sym: 'AAPL', op: 'below', price: 100, on: true }] } });
   const pushes = [];
   routes = t212Routes().concat([[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]]);
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: new Date('2026-11-19T10:00:00Z').getTime() }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: new Date('2026-11-19T10:00:00Z').getTime() });
   await new Promise((r) => setTimeout(r, 30));
   const pa = pushes.filter((p) => /boven 220/.test(p.title));
   assert.equal(pa.length, 1, JSON.stringify(pushes));
@@ -463,6 +471,165 @@ await test('zoeken: bedrijvenlijst van de SEC en Finnhub', async () => {
   assert.ok(r2.some((x) => x.sym === 'BRK.B'));
   const r3 = (await jsonOf(await req('/api/search?q=asml', { env: e2 }))).results;
   assert.ok(r3.some((x) => x.sym === 'ASML.AS') && !r3.some((x) => x.sym === 'XYZ'), JSON.stringify(r3));
+});
+
+await test('zoeken: vaste Europese lijst, ook zonder Finnhub en SEC', async () => {
+  routes = [];
+  const r1 = (await jsonOf(await req('/api/search?q=heineken'))).results;
+  assert.ok(r1.some((x) => x.sym === 'HEIA.AS' && x.exchange === 'Amsterdam'), JSON.stringify(r1));
+  const r2 = (await jsonOf(await req('/api/search?q=NOVO'))).results;
+  assert.ok(r2.some((x) => x.sym === 'NOVO-B.CO'), JSON.stringify(r2));
+  const r3 = (await jsonOf(await req('/api/search?q=AD'))).results;
+  assert.ok(r3.some((x) => x.sym === 'AD.AS'), JSON.stringify(r3));
+});
+
+await test('politici volgen: jaarindex van de griffie (zip), filter op naam, 403 zonder herhaling', async () => {
+  const zlib = await import('node:zlib');
+  // Een kleine zip bouwen zoals het jaarbestand van de griffie: <jaar>FD.txt (tabs), met deflate
+  const zipOf = (name, text) => {
+    const raw = Buffer.from(text, 'utf8'), data = zlib.deflateRawSync(raw), nm = Buffer.from(name);
+    const loc = Buffer.alloc(30); loc.writeUInt32LE(0x04034b50, 0); loc.writeUInt16LE(8, 8); loc.writeUInt32LE(data.length, 18); loc.writeUInt32LE(raw.length, 22); loc.writeUInt16LE(nm.length, 26);
+    const cen = Buffer.alloc(46); cen.writeUInt32LE(0x02014b50, 0); cen.writeUInt16LE(8, 10); cen.writeUInt32LE(data.length, 20); cen.writeUInt32LE(raw.length, 24); cen.writeUInt16LE(nm.length, 28); cen.writeUInt32LE(0, 42);
+    const cdStart = loc.length + nm.length + data.length, cdLen = cen.length + nm.length;
+    const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(cdLen, 12); end.writeUInt32LE(cdStart, 16);
+    return Buffer.concat([loc, nm, data, cen, nm, end]);
+  };
+  const y = new Date().getUTCFullYear();
+  const d = (n) => { const x = new Date(Date.now() - n * 864e5); return (x.getUTCMonth() + 1) + '/' + x.getUTCDate() + '/' + x.getUTCFullYear(); };
+  const txt = (extra) => ['Prefix\tLast\tFirst\tSuffix\tFilingType\tStateDst\tYear\tFilingDate\tDocID',
+    'Hon.\tPelosi\tNancy\t\tP\tCA11\t' + y + '\t' + d(10) + '\t20030001',
+    'Hon.\tPelosi\tNancy\t\tO\tCA11\t' + y + '\t' + d(40) + '\t10060001',
+    'Hon.\tGreene\tMarjorie Taylor\t\tP\tGA14\t' + y + '\t' + d(3) + '\t20030002',
+    'Hon.\tKhanna\tRo\t\tP\tCA17\t' + y + '\t' + d(5) + '\t20030003'].concat(extra || []).join('\r\n');
+  let zip = zipOf(y + 'FD.txt', txt()), asked = 0;
+  setKv('src_health', {});
+  setKv('congress', '');
+  setKv('congress_all', '');
+  await req('/api/settings', { method: 'POST', body: { prefs: { volgPersonen: ['pelosi', 'Ro Khanna'] } } });
+  routes = [[/disclosures-clerk\.house\.gov\/public_disc\/financial-pdfs\/(\d{4})FD\.zip/, (u) => { asked++; return new Response(u.includes(y + 'FD') ? zip : zipOf((y - 1) + 'FD.txt', txt().split('\r\n')[0]), { status: 200 }); }]];
+  setKv('mkt_queue', ['congress']);
+  await req('/api/market', { method: 'POST' });
+  const C = JSON.parse(kv('congress'));
+  assert.ok(asked >= 1);
+  assert.equal(C.people.length, 2);
+  assert.equal(C.people[0].name, 'Nancy Pelosi');
+  assert.deepEqual(C.people[0].names, ['Nancy Pelosi']);
+  assert.equal(C.people[0].items.length, 1, 'alleen transactiemeldingen (P), geen jaaropgave');
+  assert.equal(C.people[0].items[0].url, 'https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/' + y + '/20030001.pdf');
+  assert.equal(C.people[1].items[0].state, 'CA17');
+  assert.equal(C.latest[0].name, 'Marjorie Taylor Greene', 'nieuwste eerst');
+  // Andere namen volgen: opnieuw gefilterd zonder iets op te halen
+  asked = 0;
+  await req('/api/settings', { method: 'POST', body: { prefs: { volgPersonen: ['Greene'] } } });
+  const C2 = JSON.parse(kv('congress'));
+  assert.equal(asked, 0);
+  assert.equal(C2.people[0].name, 'Marjorie Taylor Greene');
+  // Het zit in de gegevens voor de site
+  const extra = await jsonOf(await req('/api/data?part=extra'));
+  assert.equal(extra.ext2.congress.people[0].items.length, 1);
+  // XML-variant van de index
+  const xml = '<FinancialDisclosure><Member><Prefix>Hon.</Prefix><Last>Pelosi</Last><First>Nancy</First><Suffix /><FilingType>P</FilingType><StateDst>CA11</StateDst><Year>2026</Year><FilingDate>11/20/2026</FilingDate><DocID>20031234</DocID></Member></FinancialDisclosure>';
+  assert.deepEqual(WM._test.congressParse(xml).map((x) => x.date + ' ' + x.docId), ['2026-11-20 20031234']);
+  assert.equal(WM._test.congressParse('iets anders'), null);
+  // Geweigerd (403): melding onder Koppelingen, vorige stand blijft, en vandaag niet nog eens
+  setKv('congress', JSON.stringify(Object.assign({}, C2, { checked: '2000-01-01' })));
+  routes = [[/disclosures-clerk/, () => { asked++; return reply('nee', 403); }]];
+  asked = 0;
+  setKv('mkt_queue', ['congress']);
+  await req('/api/market', { method: 'POST' });
+  assert.equal(asked, 1, 'één poging, geen herhaling');
+  assert.match(JSON.parse(kv('ext_errors')).house.msg, /403/);
+  assert.equal(JSON.parse(kv('congress')).people[0].name, 'Marjorie Taylor Greene');
+  await req('/api/market', { method: 'POST' });
+  assert.equal(asked, 1, 'bron staat in de pauze');
+  setKv('src_health', {});
+});
+
+await test('politici volgen: transacties uit de PDF (tekst), en een scan zonder tekst', async () => {
+  const fs = await import('node:fs');
+  const pdf = fs.readFileSync(new URL('./fixtures/ptr-voorbeeld.pdf', import.meta.url));
+  const scan = '%PDF-1.4\n1 0 obj << /Type /Page /Contents 2 0 R >> endobj\n2 0 obj << /Length 0 >>\nstream\n\nendstream\nendobj\n%%EOF';
+  const y = new Date().getUTCFullYear(), dt = new Date().toISOString().slice(0, 10);
+  const it = (id, name) => ({ name, state: 'CA11', date: dt, docId: id, url: 'https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/' + y + '/' + id + '.pdf' });
+  setKv('congress', JSON.stringify({ checked: dt, people: [{ q: 'voorbeeld', name: 'Anna Voorbeeld', names: ['Anna Voorbeeld'], count: 2, items: [it('20039001', 'Anna Voorbeeld'), it('80039002', 'Anna Voorbeeld')] }], latest: [] }));
+  setKv('congress_tx', '');
+  setKv('congress_all', JSON.stringify([{ first: 'Anna', last: 'Voorbeeld', state: 'CA11', date: dt, year: String(y), docId: '20039001' }, { first: 'Anna', last: 'Voorbeeld', state: 'CA11', date: dt, year: String(y), docId: '80039002' }]));
+  await req('/api/settings', { method: 'POST', body: { prefs: { volgPersonen: ['voorbeeld'] } } });
+  let asked = 0;
+  routes = [[/ptr-pdfs\/\d{4}\/(\d+)\.pdf/, (u) => { asked++; return new Response(u.includes('20039001') ? pdf : scan, { status: 200 }); }]];
+  setKv('mkt_queue', ['congresspdf']);
+  await req('/api/market', { method: 'POST' });
+  assert.equal(asked, 2);
+  const C = JSON.parse(kv('congress'));
+  const a = C.people[0].items.find((x) => x.docId === '20039001'), b = C.people[0].items.find((x) => x.docId === '80039002');
+  assert.deepEqual(a.tx.map((r) => r.tk + ' ' + r.type + ' ' + r.date + ' ' + r.amount), ['NVDA P 2026-11-03 $1,000,001 - $5,000,000', 'AAPL S (partial) 2026-10-28 $250,001 - $500,000', 'MSFT P 2026-10-15 $15,001 - $50,000']);
+  assert.equal(a.tx[0].owner, 'SP');
+  assert.equal(a.tx[0].asset, 'Voorbeeld Chips Corp - Common Stock');
+  assert.equal(a.tx[1].what, 'deels verkocht');
+  assert.equal(b.tx.length, 0);
+  assert.match(b.why, /papier/);
+  // Al uitgelezen: niet nog eens ophalen
+  asked = 0;
+  setKv('mkt_queue', ['congresspdf']);
+  await req('/api/market', { method: 'POST' });
+  assert.equal(asked, 0);
+});
+
+await test('politici volgen: Senaat alleen met verklaring, robots.txt gerespecteerd, transacties uit de tabel', async () => {
+  const dt = new Date(Date.now() - 2 * 864e5), mdY = String(dt.getUTCMonth() + 1).padStart(2, '0') + '/' + String(dt.getUTCDate()).padStart(2, '0') + '/' + dt.getUTCFullYear();
+  const uuid = '1a2b3c4d-0000-4000-8000-00000000abcd';
+  const calls2 = [];
+  let robots = 'User-agent: *\nDisallow: /admin/\n';
+  const ptr = '<table><thead><tr><th>#</th><th>Transaction Date</th><th>Owner</th><th>Ticker</th><th>Asset Name</th><th>Asset Type</th><th>Type</th><th>Amount</th><th>Comment</th></tr></thead><tbody>' +
+    '<tr><td>1</td><td>11/20/2026</td><td>Spouse</td><td><a href="https://finance.yahoo.com/q?s=NVDA">NVDA</a></td><td>Voorbeeld Chips Corp</td><td>Stock</td><td>Purchase</td><td>$15,001 - $50,000</td><td>--</td></tr>' +
+    '<tr><td>2</td><td>11/18/2026</td><td>Self</td><td>--</td><td>Voorbeeld Obligatie 2030</td><td>Corporate Bond</td><td>Sale (Partial)</td><td>$1,001 - $15,000</td><td>--</td></tr></tbody></table>';
+  routes = [
+    [/efdsearch\.senate\.gov\/robots\.txt/, () => { calls2.push('robots'); return reply(robots); }],
+    [/efdsearch\.senate\.gov\/search\/home\//, (u, init) => {
+      if (init && init.method === 'POST') { calls2.push('akkoord:' + /prohibition_agreement=1/.test(init.body) + ':' + /csrftoken=abc/.test(init.headers.Cookie)); return new Response('', { status: 302, headers: { 'Set-Cookie': 'sessionid=s1; Path=/', Location: '/search/' } }); }
+      calls2.push('home'); return new Response('<form><input type="hidden" name="csrfmiddlewaretoken" value="tok1"><input type="checkbox" name="prohibition_agreement"></form>', { status: 200, headers: { 'Set-Cookie': 'csrftoken=abc; Path=/' } });
+    }],
+    [/efdsearch\.senate\.gov\/search\/report\/data\//, (u, init) => { calls2.push('zoek:' + init.headers['X-CSRFToken'] + ':' + /sessionid=s1/.test(init.headers.Cookie) + ':' + /report_types=%5B11%5D/.test(init.body));
+      return reply({ data: [['Bea', 'Voorbeeldsenator', 'Voorbeeldsenator, Bea (Senator)', '<a href="/search/view/ptr/' + uuid + '/" target="_blank">Periodic Transaction Report for ' + mdY + '</a>', mdY],
+        ['Cees', 'Papier', 'Papier, Cees (Senator)', '<a href="/search/view/paper/9f8e7d6c-0000-4000-8000-000000000001/">Periodic Transaction Report</a>', mdY]] }); }],
+    [/efdsearch\.senate\.gov\/search\/view\/ptr\//, () => { calls2.push('ptr'); return reply(ptr); }],
+  ];
+  setKv('src_health', {}); setKv('senate', ''); setKv('senate_all', ''); setKv('efd_robots', ''); setKv('congress_tx', '');
+  // Zonder verklaring: niets bij de Senaat
+  await req('/api/settings', { method: 'POST', body: { prefs: { volgPersonen: ['Voorbeeldsenator', 'Papier'] } } });
+  setKv('mkt_queue', ['senate']);
+  await req('/api/market', { method: 'POST' });
+  assert.deepEqual(calls2, []);
+  // Met verklaring
+  await req('/api/settings', { method: 'POST', body: { prefs: { volgPersonen: ['Voorbeeldsenator', 'Papier'], senaatAkkoord: true } } });
+  setKv('mkt_queue', ['senate']);
+  await req('/api/market', { method: 'POST' });
+  assert.deepEqual(calls2, ['robots', 'home', 'akkoord:true:true', 'zoek:abc:true:true']);
+  let C = JSON.parse(kv('congress'));
+  assert.equal(C.senate.on, true);
+  assert.equal(C.people[0].name, 'Bea Voorbeeldsenator');
+  assert.equal(C.people[0].items[0].chamber, 'S');
+  assert.match(C.people[0].items[0].url, /\/search\/view\/ptr\//);
+  // Transacties uit de tabel; de scan krijgt alleen de reden
+  setKv('mkt_queue', ['congresspdf']);
+  await req('/api/market', { method: 'POST' });
+  C = JSON.parse(kv('congress'));
+  const tx = C.people[0].items[0].tx;
+  assert.deepEqual(tx.map((r) => [r.tk, r.type, r.what, r.owner, r.date, r.amount].join(' ')), ['NVDA P koop SP 2026-11-20 $15,001 - $50,000', ' S (partial) deels verkocht  2026-11-18 $1,001 - $15,000']);
+  assert.match(C.people[1].items[0].why, /papier/);
+  assert.equal(calls2.filter((x) => x === 'ptr').length, 1);
+  // robots.txt verbiedt het zoeken: de volgende dag niets meer bij de Senaat
+  robots = 'User-agent: *\nDisallow: /search/\n';
+  setKv('efd_robots', ''); setKv('senate', JSON.stringify({ checked: '2000-01-01' }));
+  calls2.length = 0;
+  setKv('mkt_queue', ['senate']);
+  await req('/api/market', { method: 'POST' });
+  assert.deepEqual(calls2, ['robots']);
+  assert.match(JSON.parse(kv('congress')).senate.why, /robots\.txt/);
+  assert.equal(WM._test.robotsAllows('User-agent: *\nDisallow: /search/\nAllow: /search/home/', ['/search/home/']), true);
+  assert.equal(WM._test.robotsAllows('User-agent: Googlebot\nDisallow: /\n', ['/search/home/']), true);
+  await req('/api/settings', { method: 'POST', body: { prefs: {} } });
+  setKv('src_health', {});
 });
 
 await test('koershistorie: FMP geeft 402, dan Twelve Data', async () => {
@@ -1565,7 +1732,7 @@ await test('stille uren: melding in de wachtrij, daarna gebundeld verstuurd', as
   DB.db.prepare("INSERT OR REPLACE INTO days (day, ticker, name, open, close, low, high, avg, range, range_pct, n, close_price) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").run(y, 'AAPL', 'Apple', 360, 360, 355, 362, 359, 7, 0.02, 80, 200);
   const pushes = [];
   routes = t212Routes().concat([[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]]);
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-17T14:00:00Z') }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-17T14:00:00Z') });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(pushes.length, 0, 'tijdens de stille uren gaat er niets uit: ' + JSON.stringify(pushes));
   const a1 = await jsonOf(await req('/api/alerts'));
@@ -1573,7 +1740,7 @@ await test('stille uren: melding in de wachtrij, daarna gebundeld verstuurd', as
   assert.equal(a1.log[0].mode, 'stille uren');
   assert.match(a1.log[0].title, /AAPL/);
   // Na de stille uren (17:30 UTC = 18:30 plaatselijk) gaat de wachtrij in één melding
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-17T17:30:00Z') }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-17T17:30:00Z') });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(pushes.length, 1, 'één gebundelde melding: ' + JSON.stringify(pushes));
   assert.match(pushes[0].title, /AAPL/);
@@ -1595,17 +1762,17 @@ await test('dagbundel: alles samen, één keer per dag vanaf het gekozen uur', a
   const pushes = [];
   routes = t212Routes().concat([[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]]);
   // 14:00 UTC = 15:00 plaatselijk: nog voor het bundeluur
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-19T14:00:00Z') }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-19T14:00:00Z') });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(pushes.length, 0, 'voor het bundeluur gaat er niets uit: ' + JSON.stringify(pushes));
   assert.equal((await jsonOf(await req('/api/alerts'))).queue.length, 1);
   // 19:10 UTC = 20:10 plaatselijk
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-19T19:10:00Z') }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-19T19:10:00Z') });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(pushes.length, 1, 'de dagbundel gaat één keer uit');
   // Nog een melding op dezelfde dag wacht tot morgen
   setKv('alerts_sent', '{}');
-  await W.scheduled({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-19T19:40:00Z') }, env, { waitUntil: async (p) => p });
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-19T19:40:00Z') });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(pushes.length, 1, 'niet twee bundels op één dag');
   assert.equal((await jsonOf(await req('/api/alerts'))).queue.length, 1, 'de nieuwe melding wacht');
