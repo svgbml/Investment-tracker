@@ -282,7 +282,7 @@ function watchSuggestTile() {
       <span class="plan-actions">${all.length > n ? tpl`<button type="button" class="btn ghost" data-xa="watch-next">Andere suggesties</button>` : null}
       ${all.length > 10 ? tpl`<button type="button" class="btn ghost" data-xa="watch-more">${n === 30 ? 'Minder tonen' : 'Meer tonen'}</button>` : null}</span></div>
     <p class="small muted">${L.length} van ${all.length} suggesties</p><p class="small watch-status" role="status" aria-live="polite"></p><div class="alt-list">${L.map(item)}</div>
-    <p class="sub" style="margin-top:8px">Vergelijkbare bedrijven van je posities (FMP), de grootste bedrijven in je indexfondsen die je nog niet los volgt en ruim honderd grote beursbedrijven. Zoek je iets anders, gebruik dan het zoekveld van je volglijst. Je kunt tot ${WATCH_MAX} aandelen volgen; volgen is gratis en verandert niets aan je portefeuille.</p></section>`);
+    <p class="sub" style="margin-top:8px">Vergelijkbare bedrijven van je posities (FMP), de grootste bedrijven in je indexfondsen die je nog niet los volgt en ruim tweehonderd grote beursbedrijven. Zoek je iets anders, gebruik dan het zoekveld van je volglijst. Je kunt tot ${WATCH_MAX} aandelen volgen; volgen is gratis en verandert niets aan je portefeuille.</p></section>`);
 }
 
 // ---------- Klikken en invoer voor de uitbreidingen ----------

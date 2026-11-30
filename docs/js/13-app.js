@@ -865,7 +865,7 @@ async function searchCompaniesSite(q) {
   if (!demo && isWorker() && getToken()) {
     try { return (await workerCall('/api/search?q=' + encodeURIComponent(q.trim()), { method: 'GET' })).results || []; } catch (e) { /* oudere Worker: hieronder lokaal zoeken */ }
   }
-  const list = DEMO_COMPANIES.slice();
+  const list = DEMO_COMPANIES.concat(BIG_COMPANIES);
   if (M && M.mk.ok) Object.values((data.market && data.market.profiles) || {}).forEach((p) => list.push([p.symbol, p.name || '']));
   Object.values(data.etf || {}).forEach((E) => (E.rows || []).forEach((r) => list.push([normTk(String(r[0])), String(r[1] || '')])));
   const seen = new Set();

@@ -465,6 +465,16 @@ await test('zoeken: bedrijvenlijst van de SEC en Finnhub', async () => {
   assert.ok(r3.some((x) => x.sym === 'ASML.AS') && !r3.some((x) => x.sym === 'XYZ'), JSON.stringify(r3));
 });
 
+await test('zoeken: vaste Europese lijst, ook zonder Finnhub en SEC', async () => {
+  routes = [];
+  const r1 = (await jsonOf(await req('/api/search?q=heineken'))).results;
+  assert.ok(r1.some((x) => x.sym === 'HEIA.AS' && x.exchange === 'Amsterdam'), JSON.stringify(r1));
+  const r2 = (await jsonOf(await req('/api/search?q=NOVO'))).results;
+  assert.ok(r2.some((x) => x.sym === 'NOVO-B.CO'), JSON.stringify(r2));
+  const r3 = (await jsonOf(await req('/api/search?q=AD'))).results;
+  assert.ok(r3.some((x) => x.sym === 'AD.AS'), JSON.stringify(r3));
+});
+
 await test('koershistorie: FMP geeft 402, dan Twelve Data', async () => {
   const e2 = Object.assign({}, env, { FMP_KEY: 'fmp', TWELVEDATA_KEY: 'td' });
   setKv('src_health', {});
