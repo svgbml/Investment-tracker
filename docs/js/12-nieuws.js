@@ -372,6 +372,18 @@ function cgView() {
   return Object.assign({}, C, { latest: all.slice(0, 15), total: all.length,
     people: cgNames().map((q) => { const h = all.filter((p) => hit(q, p)); const who = [...new Set(h.map((p) => p.name))]; return { q, name: who.length ? who.join(', ') : null, names: who, count: h.length, items: h.slice(0, 12) }; }) });
 }
+// Transacties uit de PDF van een melding (de Worker leest ze uit); aandelen die je hebt of volgt vallen op
+function cgTrades(it) {
+  if (!it.tx) return tpl`<p class="small muted cg-tx-wait">Aandelen worden nog uit de PDF gelezen.</p>`;
+  if (!it.tx.length) return tpl`<p class="small muted cg-tx-wait">${it.why || 'Geen transacties herkend; open de PDF.'}</p>`;
+  const own = new Set([...M.byTk.keys()].map(normTk).concat(watchSyms()));
+  return tpl`<ul class="cg-tx">${it.tx.map((r) => {
+    const mine = own.has(r.tk);
+    return tpl`<li class="${mine ? 'mine' : ''}"><span class="tag ${/^P/.test(r.type) ? 'gain' : /^S/.test(r.type) ? 'loss' : ''}">${r.what}</span>
+      <b>${r.tk}</b> <span class="muted">${r.asset}${r.kind === 'OP' ? ' (optie)' : ''}</span>
+      <span class="cg-tx-v">${r.amount}<span class="small muted"> · ${cgDate(r.date)}${r.owner === 'SP' ? ' · partner' : r.owner === 'JT' ? ' · samen' : r.owner === 'DC' ? ' · kind' : ''}</span>${mine ? tpl` <span class="small cg-mine">${M.byTk.has(r.tk) ? 'in je portefeuille' : 'op je volglijst'}</span>` : ''}</span></li>`;
+  })}${it.more ? tpl`<li class="muted small">en ${it.more} meer in de PDF</li>` : ''}</ul>`;
+}
 function congressTile() {
   const F = FEAT();
   if (F.flags && F.flags.congress === false) return offTile('Politici volgen', 'Staat uit bij Instellingen, Koppelingen (griffie van het Amerikaanse Huis).', null);
@@ -382,10 +394,10 @@ function congressTile() {
   const row = (it, follow) => tpl`<div class="tx"><span class="tag">${it.state || ''}</span><span class="tx-m"><b>${it.name}</b><span class="sub">melding van ${cgDate(it.date)}</span></span>
     <span class="tx-v">${it.url ? tpl`<a href="${it.url}" target="_blank" rel="noopener">PDF</a>` : ''}${follow && !following.has(it.name.toLowerCase()) ? tpl` <button type="button" class="btn ghost" data-cg="add" data-k="${it.name}">Volgen</button>` : ''}</span></div>`;
   const person = (P) => tpl`<div class="cg-p"><div class="plan-head"><h4>${P.name || P.q}</h4><button type="button" class="btn ghost" data-cg="rm" data-k="${P.q}" aria-label="${'Niet meer volgen: ' + (P.name || P.q)}">Niet meer volgen</button></div>
-    ${P.items && P.items.length ? tpl`<p class="small muted">${P.count} ${P.count === 1 ? 'melding' : 'meldingen'} in de afgelopen 12 maanden</p><div class="tx-list">${P.items.slice(0, 5).map((it) => row(it, false))}</div>`
+    ${P.items && P.items.length ? tpl`<p class="small muted">${P.count} ${P.count === 1 ? 'melding' : 'meldingen'} in de afgelopen 12 maanden</p><div class="tx-list">${P.items.slice(0, 5).map((it) => tpl`${row(it, false)}${cgTrades(it)}`)}</div>`
       : tpl`<p class="small muted">${P.name ? 'Geen transactiemeldingen in de afgelopen 12 maanden.' : 'Geen lid van het Huis gevonden met de naam "' + P.q + '". Controleer de spelling; senatoren staan niet in deze bron.'}</p>`}</div>`;
   return String(tpl`<section class="tile pad full cg-tile"><h3>Politici volgen</h3>
-    <p class="small muted">Leden van het Amerikaanse Huis van Afgevaardigden moeten hun aandelentransacties binnen 45 dagen melden. Hier zie je wanneer iemand die je volgt zo'n melding indient. Welke aandelen het zijn en voor welk bedrag (in ruime klassen) staat in de PDF van de griffie.</p>
+    <p class="small muted">Leden van het Amerikaanse Huis van Afgevaardigden moeten hun aandelentransacties binnen 45 dagen melden. Hier zie je wanneer iemand die je volgt zo'n melding indient en welke aandelen erin staan, met het bedrag in de ruime klassen van het formulier. De tracker leest die uit de PDF van de griffie; bij een melding op papier (scan) staat alleen de link.</p>
     <form class="cg-form" data-cg-form><label class="small">Naam van een lid van het Huis<input type="text" name="cg" autocomplete="off" spellcheck="false" maxlength="60" placeholder="bijv. achternaam"></label>
       <button type="submit" class="btn primary"${names.length >= CG_MAX ? raw(' disabled') : null}>Volgen</button></form>
     <p class="small cg-status" role="status" aria-live="polite"></p>

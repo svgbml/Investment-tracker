@@ -967,6 +967,12 @@ body.fast-open #detail { overflow: hidden; }
   .cg-people { display: grid; gap: 14px; margin-top: 10px; }
   .cg-p { border-top: 1px solid var(--rule); padding-top: 10px; }
   .cg-p .plan-head h4 { margin: 0; }
+  .cg-tx { list-style: none; margin: 0 0 10px; padding: 0 0 0 12px; border-left: 2px solid var(--rule); display: grid; gap: 6px; }
+  .cg-tx li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+  .cg-tx li.mine { border-left: 3px solid var(--accent); margin-left: -14px; padding-left: 11px; }
+  .cg-tx .cg-tx-v { margin-left: auto; text-align: right; }
+  .cg-mine { color: var(--accent); font-weight: 600; }
+  .cg-tx-wait { margin: 0 0 8px 12px; }
   .cg-tile .tx-v { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 10px; align-items: center; justify-content: flex-end; white-space: nowrap; }
   .cg-form input { min-height: 40px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
 }

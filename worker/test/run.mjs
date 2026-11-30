@@ -545,6 +545,36 @@ await test('politici volgen: jaarindex van de griffie (zip), filter op naam, 403
   setKv('src_health', {});
 });
 
+await test('politici volgen: transacties uit de PDF (tekst), en een scan zonder tekst', async () => {
+  const fs = await import('node:fs');
+  const pdf = fs.readFileSync(new URL('./fixtures/ptr-voorbeeld.pdf', import.meta.url));
+  const scan = '%PDF-1.4\n1 0 obj << /Type /Page /Contents 2 0 R >> endobj\n2 0 obj << /Length 0 >>\nstream\n\nendstream\nendobj\n%%EOF';
+  const y = new Date().getUTCFullYear(), dt = new Date().toISOString().slice(0, 10);
+  const it = (id, name) => ({ name, state: 'CA11', date: dt, docId: id, url: 'https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/' + y + '/' + id + '.pdf' });
+  setKv('congress', JSON.stringify({ checked: dt, people: [{ q: 'voorbeeld', name: 'Anna Voorbeeld', names: ['Anna Voorbeeld'], count: 2, items: [it('20039001', 'Anna Voorbeeld'), it('80039002', 'Anna Voorbeeld')] }], latest: [] }));
+  setKv('congress_tx', '');
+  setKv('congress_all', JSON.stringify([{ first: 'Anna', last: 'Voorbeeld', state: 'CA11', date: dt, year: String(y), docId: '20039001' }, { first: 'Anna', last: 'Voorbeeld', state: 'CA11', date: dt, year: String(y), docId: '80039002' }]));
+  await req('/api/settings', { method: 'POST', body: { prefs: { volgPersonen: ['voorbeeld'] } } });
+  let asked = 0;
+  routes = [[/ptr-pdfs\/\d{4}\/(\d+)\.pdf/, (u) => { asked++; return new Response(u.includes('20039001') ? pdf : scan, { status: 200 }); }]];
+  setKv('mkt_queue', ['congresspdf']);
+  await req('/api/market', { method: 'POST' });
+  assert.equal(asked, 2);
+  const C = JSON.parse(kv('congress'));
+  const a = C.people[0].items.find((x) => x.docId === '20039001'), b = C.people[0].items.find((x) => x.docId === '80039002');
+  assert.deepEqual(a.tx.map((r) => r.tk + ' ' + r.type + ' ' + r.date + ' ' + r.amount), ['NVDA P 2026-11-03 $1,000,001 - $5,000,000', 'AAPL S (partial) 2026-10-28 $250,001 - $500,000', 'MSFT P 2026-10-15 $15,001 - $50,000']);
+  assert.equal(a.tx[0].owner, 'SP');
+  assert.equal(a.tx[0].asset, 'Voorbeeld Chips Corp - Common Stock');
+  assert.equal(a.tx[1].what, 'deels verkocht');
+  assert.equal(b.tx.length, 0);
+  assert.match(b.why, /papier/);
+  // Al uitgelezen: niet nog eens ophalen
+  asked = 0;
+  setKv('mkt_queue', ['congresspdf']);
+  await req('/api/market', { method: 'POST' });
+  assert.equal(asked, 0);
+});
+
 await test('koershistorie: FMP geeft 402, dan Twelve Data', async () => {
   const e2 = Object.assign({}, env, { FMP_KEY: 'fmp', TWELVEDATA_KEY: 'td' });
   setKv('src_health', {});
