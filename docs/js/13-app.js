@@ -248,7 +248,7 @@ const FR = {
 Object.assign(EN, {
   'Analyse': 'Analysis', 'Dit jaar': 'This year', '1 jaar': '1 year', 'Doelen': 'Goals', 'Vooruit rekenen': 'Projections', 'Belasting, herbalanceren en rente': 'Tax, rebalancing and interest', 'Markt en onderzoek': 'Market and research',
   'Transacties en begrippen': 'Transactions and terms', 'Echt rendement': 'Actual return', 'Jij tegenover je maatstaf': 'You versus your benchmark', 'Risico en rendement': 'Risk and return', 'Grootste daling': 'Largest drop',
-  'Wie dreef je resultaat?': 'What drove your result?', 'Concentratie': 'Concentration', 'Twee periodes vergelijken': 'Compare two periods', 'Wisselkosten': 'Currency fees', 'Je pies': 'Your pies', 'Marktoverzicht': 'Market overview',
+  'Wie dreef je resultaat?': 'What drove your result?', 'Concentratie': 'Concentration', 'Twee periodes vergelijken': 'Compare two periods', 'Wisselkosten': 'Currency fees', 'Je pies': 'Your pies', 'Marktoverzicht': 'Market overview', 'Jouw pies': 'Your pies', 'Bekende pies': 'Well-known pies', 'Nieuwe pie': 'New pie', 'Herbalanceren': 'Rebalance', 'Gewichten aanpassen': 'Edit weights', 'Overnemen': 'Adopt', 'Backtest, afgelopen jaar': 'Backtest, past year', 'Laatste acties': 'Recent actions', 'Gemiddelde ook voor je volglijst': 'Moving average for your watchlist too', 'Fonds toevoegen': 'Add a fund', 'Tegenover de bron': 'Compared with the source', 'Elke maand inleggen': 'Invest every month', 'Drie manieren, zelfde verdeling': 'Three ways, same allocation',
   'Economische agenda': 'Economic calendar', 'Screener': 'Screener', 'ETF-zoeker': 'ETF finder', 'Deponeringen bij de SEC': 'SEC filings', 'Wat grote beleggers bezitten': 'What big investors hold', 'Insiders die samen kopen': 'Insiders buying together',
   'Koersreactie op kwartaalcijfers': 'Price reaction to earnings', 'Alle transacties': 'All transactions', 'Begrippen': 'Terms', 'Kans om je doelen te halen': 'Chance of reaching your goals', 'Financieel onafhankelijk (FIRE)': 'Financial independence (FIRE)',
   'Elke maand inleggen, teruggerekend': 'Monthly investing, back-tested', 'Had je je dividend herbelegd?': 'Had you reinvested your dividends?', 'Herbalanceren met verkopen': 'Rebalancing with selling', 'Rente over je vrije saldo': 'Interest on your free cash',
@@ -538,13 +538,26 @@ async function renderPush(msg) {
       '<label class="check small"><input type="checkbox" data-rule="earnings"' + (R.earnings !== false ? ' checked' : '') + '> Kwartaalcijfers van morgen</label>' +
       '<label class="check small"><input type="checkbox" data-rule="insider"' + (R.insider !== false ? ' checked' : '') + '> Bestuurders en grote beleggers die kopen of verkopen</label>' +
       '<label class="check small"><input type="checkbox" data-rule="ratings"' + (R.ratings !== false ? ' checked' : '') + '> Analisten die van mening veranderen</label>' +
+      '<label class="small">Koers kruist het gemiddelde van<select data-rule="ma">' + [[0, 'uit'], [50, '50 dagen'], [100, '100 dagen'], [200, '200 dagen']].map(([k, l]) => '<option value="' + k + '"' + (Number(R.ma != null ? R.ma : 200) === k ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>' +
+      '<label class="check small"><input type="checkbox" data-rule="maWatch"' + (R.maWatch !== false ? ' checked' : '') + '> Gemiddelde ook voor je volglijst</label>' +
+      '<label class="check small"><input type="checkbox" data-rule="breakeven"' + (R.breakeven !== false ? ' checked' : '') + '> Positie weer boven je aankoopprijs (break-even)</label>' +
+      '<label class="small">Dip: onder het hoogste punt van het jaar vanaf<span class="eur-in"><input type="number" min="0" max="90" step="1" data-rule="dip" value="' + esc(R.dip != null ? R.dip : 15) + '">%</span></label>' +
+      '<label class="check small"><input type="checkbox" data-rule="top"' + (R.top !== false ? ' checked' : '') + '> Op het hoogste punt van het jaar</label>' +
+      '<label class="check small"><input type="checkbox" data-rule="rsi"' + (R.rsi === true ? ' checked' : '') + '> RSI (14 dagen) onder 30 of boven 70</label>' +
+      '<label class="small">Trailing stop: daling vanaf het hoogste punt sinds aankoop<span class="eur-in"><input type="number" min="0" max="90" step="1" data-rule="trail" value="' + esc(R.trail || 0) + '">%</span></label>' +
+      '<label class="small">Winstdoel: boven je inleg vanaf<span class="eur-in"><input type="number" min="0" max="1000" step="5" data-rule="gain" value="' + esc(R.gain || 0) + '">%</span></label>' +
+      '<label class="small">Eén aandeel groter dan<span class="eur-in"><input type="number" min="0" max="100" step="5" data-rule="conc" value="' + esc(R.conc || 0) + '">%</span></label>' +
+      '<label class="small">Geld staat stil langer dan<span class="eur-in"><input type="number" min="0" max="365" step="1" data-rule="cashIdle" value="' + esc(R.cashIdle || 0) + '">dagen</span></label>' +
+      '<label class="small">Pie wijkt af vanaf<span class="eur-in"><input type="number" min="0" max="50" step="0.5" data-rule="pieDrift" value="' + esc(R.pieDrift != null ? R.pieDrift : 5) + '">pp</span></label>' +
+      '<label class="check small"><input type="checkbox" data-rule="pieBuy"' + (R.pieBuy !== false ? ' checked' : '') + '> Op je inlegdag: inleggen in je pies</label>' +
+      '<label class="check small"><input type="checkbox" data-rule="pieSrc"' + (R.pieSrc !== false ? ' checked' : '') + '> Nieuwe opgave of melding van de bron van een pie</label>' +
       '<label class="small">Breaking nieuws over je aandelen<select data-rule="news">' + [['all', 'officieel, geruchten en ander nieuws'], ['official', 'alleen officiële berichten'], ['off', 'uit']].map(([k, l]) => '<option value="' + k + '"' + ((R.news || 'all') === k ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>' +
     '</div>' +
     '<div class="dlg-actions" style="justify-content:flex-start;margin-top:8px">' +
       (sub ? '<button type="button" class="btn ghost" data-push="off">Uitzetten op dit apparaat</button><button type="button" class="btn ghost" data-push="test">Testmelding</button>'
         : '<button type="button" class="btn primary" data-push="on"' + (blocked ? ' disabled' : '') + '>Meldingen aanzetten</button>') +
       '<button type="button" class="btn ghost" data-push="rules">Regels opslaan</button></div>' +
-    '<p class="muted small" style="margin-top:6px">Koersbewegingen tegenover het slot van de vorige handelsdag, tijdens de meettijden; het totaal van je portefeuille vanaf de helft van de drempel. Elke melding komt hoogstens één keer per dag.</p>');
+    '<p class="muted small" style="margin-top:6px">Koersbewegingen tegenover het slot van de vorige handelsdag, tijdens de meettijden; het totaal van je portefeuille vanaf de helft van de drempel. Elke melding komt hoogstens één keer per dag. Het gemiddelde, de dip, het hoogste punt en de RSI rekenen met slotkoersen (geen fondsen), één keer per handelsdag en alleen als de toestand verandert. Break-even meldt zich als een positie eerst minstens 2% onder je inleg stond; de trailing stop telt vanaf het hoogste punt dat de tracker mat en verkoopt niets. 0 is uit. Rekensignalen, geen advies.</p>');
 }
 document.addEventListener('click', async (e) => {
   const b = e.target.closest && e.target.closest('[data-push]');
@@ -569,7 +582,11 @@ document.addEventListener('click', async (e) => {
       await renderPush(r.sent ? 'Testmelding verstuurd naar ' + r.sent + (r.sent === 1 ? ' apparaat.' : ' apparaten.') : 'Er ging geen melding uit; zet meldingen opnieuw aan.');
     } else if (act === 'rules') {
       const v = (k) => /** @type {HTMLInputElement} */ (document.querySelector('#push-body [data-rule="' + k + '"]'));
-      await saveSettings({ alerts: { move: Number(v('move').value) || 0, drift: Number(v('drift').value) || 0, earnings: v('earnings').checked, insider: v('insider').checked, ratings: v('ratings').checked, news: v('news').value } });
+      // De rest van de regels (stille uren, dagbundel) blijft zoals die was
+      await saveSettings({ alerts: Object.assign({}, (pushInfo && pushInfo.rules) || {}, { move: Number(v('move').value) || 0, drift: Number(v('drift').value) || 0, earnings: v('earnings').checked, insider: v('insider').checked, ratings: v('ratings').checked, news: v('news').value,
+        ma: Number(v('ma').value) || 0, maWatch: v('maWatch').checked, breakeven: v('breakeven').checked,
+        dip: Number(v('dip').value) || 0, top: v('top').checked, rsi: v('rsi').checked, trail: Number(v('trail').value) || 0, gain: Number(v('gain').value) || 0,
+        conc: Number(v('conc').value) || 0, cashIdle: Number(v('cashIdle').value) || 0, pieDrift: Number(v('pieDrift').value) || 0, pieBuy: v('pieBuy').checked, pieSrc: v('pieSrc').checked }) });
       await renderPush('Regels opgeslagen.');
     }
   } catch (err) { await renderPush(foutTekst('Meldingen aanzetten is niet gelukt', err, 'Sta meldingen toe in de site-instellingen van je browser en probeer het opnieuw.')); }

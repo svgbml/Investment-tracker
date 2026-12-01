@@ -242,8 +242,10 @@ button.ds-c:hover b { color: var(--accent); }
   #page-home #hero-chart .chart-hover { z-index: 1; }
   #page-home #hero-chart > .chart-alt-btn { top: 24px; left: auto; right: max(40px, calc((100% - 1240px) / 2)); }
   #page-home #hero-chart > .zoom-reset { top: 24px; right: calc(max(40px, calc((100% - 1240px) / 2)) + 72px); }
-  #page-home #hero-x { grid-area: 2 / 2; align-self: start; padding: 14px 0 0; font-size: 13px; color: var(--ink-2); }
-  #page-home .hero-ctrl { grid-area: 2 / 3 / 4 / 4; align-self: start; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 12px; padding: 8px 0 0; }
+  /* De labels over de volle breedte van de grafiek, elk onder zijn eigen punt; de knoppen eronder */
+  #page-home #hero-x { grid-area: 2 / 1 / 3 / 5; align-self: start; padding: 0; min-height: 34px; font-size: 13px; color: var(--ink-2); }
+  #page-home #hero-x > .xp { top: 10px; }
+  #page-home .hero-ctrl { grid-area: 3 / 3 / 4 / 4; align-self: start; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 12px; padding: 8px 0 0; }
   #page-home .hero-ctrl .seg button { min-height: 40px; padding: 0 14px; }
   #page-home #hero-note { grid-area: 4 / 2 / 5 / 4; padding: 4px 0 18px; }
   #page-home #hero-note:empty { padding: 0 0 18px; }
@@ -977,4 +979,37 @@ body.fast-open #detail { overflow: hidden; }
   .cg-tx-wait { margin: 0 0 8px 12px; }
   .cg-tile .tx-v { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 10px; align-items: center; justify-content: flex-end; white-space: nowrap; }
   .cg-form input { min-height: 40px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+}
+
+/* ---------- Pies (js/34-pies.js): eigen pies en bekende pies op Plannen ---------- */
+.pie-list { display: grid; margin-top: 6px; }
+.pie-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(80px, 1fr) auto; align-items: center; gap: 14px; width: 100%; padding: 12px 0; border: 0; border-top: 1px solid var(--rule); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pie-row:first-child { border-top: 0; }
+.pie-row.on .pie-nm b { color: var(--accent); }
+.pie-nm, .pie-v { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pie-nm span, .pie-v span { font-size: 13px; color: var(--ink-2); }
+.pie-v { text-align: right; }
+.pie-v span.gain { color: var(--gain); }
+.pie-v span.loss { color: var(--loss); }
+.pie-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--rule); gap: 1px; }
+.pie-bar i { display: block; height: 100%; background: var(--accent); }
+.pie-detail { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.pie-k { margin-top: 10px; }
+.pie-acts { flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.pie-note { margin-bottom: 10px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--accent-tint); }
+.pie-bt { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: center; margin-top: 6px; }
+.pie-bt-svg { width: 100%; height: 120px; display: block; }
+.pie-srcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 24px; }
+.pie-src { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; border-top: 1px solid var(--rule); }
+.pie-src-h { display: flex; justify-content: space-between; gap: 12px; }
+.pie-chips { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; color: var(--ink-2); }
+.pie-h4 { margin: 12px 0 4px; font-size: 14px; color: var(--ink-2); font-weight: 600; }
+.pie-chips .pie-x { min-height: 0; padding: 0 6px; margin-left: 2px; line-height: 1.4; }
+.pie-edit { display: grid; gap: 6px; margin: 10px 0 6px; }
+.pie-edit-r { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; }
+.pie-edit-r input[type="text"] { width: 100%; }
+@media (max-width: 640px) {
+  .pie-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .pie-row .pie-bar { grid-column: 1 / -1; grid-row: 2; }
+  .pie-bt { grid-template-columns: 1fr; }
 }

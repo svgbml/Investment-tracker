@@ -11,12 +11,14 @@ function plExtra(title, i) {
   const s = all.find((x) => x.title === title);
   return s ? (i == null ? s.tiles : [s.tiles[i]]) : [];
 }
-// De zes hoofdstukken: id, titel, uitleg en de tegels (als HTML). De componentenversie vervangt de eerste drie
+// De hoofdstukken: id, titel, uitleg en de tegels (als HTML). De componentenversie vervangt de eerste drie
 // tegels (streefverdeling, inleg, vooruitblik) door haar eigen componenten; zie 'own'.
 function plChapters() {
   return [
     { id: 'pl-inleg', title: 'Inleg en doelen', sub: 'Streefverdeling, wat je met nieuwe inleg koopt, je doelen en mijlpalen', own: ['target', 'inleg'],
       tiles: () => [goalsTile(), depositTile(), milestoneTile()].concat(plExtra('Doelen en terugkijken', 0)) },
+    { id: 'pl-pies', title: 'Pies', sub: 'Vaste verdelingen over aandelen als gewone posities: kopen, verkopen, herbalanceren en bekende pies met backtest', own: [],
+      tiles: () => (typeof pieOwnTile === 'function' ? [pieOwnTile(), pieFamousTile()] : []) },
     { id: 'pl-vooruit', title: 'Vooruitblik', sub: 'Waar je naartoe groeit, met kansen, financiële onafhankelijkheid en twee plannen naast elkaar', own: ['forecast'],
       tiles: () => plExtra('Vooruit rekenen').concat(plExtra('Plannen vergelijken'), plExtra('Doelen en terugkijken', 1)) },
     { id: 'pl-watals', title: 'Wat als', sub: 'Je portefeuille bij tegenvallers en tegenover de index', own: [],
@@ -152,7 +154,7 @@ function plOpener(i, c, count, K) {
   const head = tpl`<div class="an-oh"><span class="an-big" aria-hidden="true">${anNo(i)}</span><h2>${c.title}</h2>${isNum(count) ? tpl`<p class="an-cnt">${count + (count === 1 ? ' onderdeel' : ' onderdelen')}</p>` : ''}</div>`;
   const fig = (k, v, cls) => tpl`<div><span class="k">${k}</span><b class="${cls || ''}">${v}</b></div>`;
   let lead = c.sub, figs = null;
-  if (K && i === 0) {
+  if (K && c.id === 'pl-inleg') {
     const open = K.goals.filter((x) => !x.done), done = K.goals.filter((x) => x.done);
     const bits = [K.dep > 0 ? 'Je legde deze maand ' + eur(K.dep) + ' in, bij een plan van ' + eur(K.P.monthly) + ' per maand.' : 'Je plan is ' + eur(K.P.monthly) + ' per maand; deze maand is er nog niets gestort.'];
     if (done.length) bits.push((done.length === 1 ? 'Je doel ' + done[0].g.name + ' is gehaald' : done.length + ' doelen zijn gehaald') + (open.length ? ',' : '.'));
@@ -161,7 +163,12 @@ function plOpener(i, c, count, K) {
     figs = [fig('Inleg deze maand', eur(K.dep) + ' van ' + eur(K.P.monthly)), fig('Doelen', K.goals.length ? done.length + ' van ' + K.goals.length + ' gehaald' : 'nog geen', done.length ? 'gain' : ''),
       fig('Streefverdeling', !K.hasTargets ? 'niet ingesteld' : K.D ? K.D.big.length + ' te ver af' : 'binnen ' + K.lim + ' pp', K.D ? 'loss' : K.hasTargets ? 'gain' : ''),
       fig('Dividend 12 mnd', eur(K.F.total), K.F.total ? 'gain' : '')];
-  } else if (K && i === 1) {
+  } else if (K && c.id === 'pl-pies' && typeof pieList === 'function' && pieList().length) {
+    const S = pieList().map((P) => pieState(P));
+    const val = sum(S.map((x) => x.value)), cost = sum(S.map((x) => x.cost)), off = S.filter((x) => x.value > 0 && x.drift >= 5).length;
+    lead = 'Je hebt ' + S.length + (S.length === 1 ? ' pie' : ' pies') + ' met samen ' + eur(val) + (cost > 0 ? ', ' + seur(val - cost) + ' ten opzichte van wat je erin stak' : '') + '.' + (off ? ' ' + off + (off === 1 ? ' pie wijkt' : ' pies wijken') + ' 5 pp of meer af van de doelgewichten.' : '');
+    figs = [fig('Pies', String(S.length)), fig('Waarde', eur(val)), fig('Resultaat', cost > 0 ? seur(val - cost) : '–', tone(val - cost)), fig('Te herbalanceren', String(off), off ? 'loss' : 'gain')];
+  } else if (K && c.id === 'pl-vooruit') {
     const g = K.P.sets.find((s) => s.label === 'Gemiddeld'), v = K.P.sets.find((s) => s.label === 'Voorzichtig'), b = K.P.sets.find((s) => s.label === 'Gunstig');
     if (g && v) {
       lead = 'Met ' + eur(K.P.monthly) + ' per maand en ' + PCT0.format(g.r) + ' per jaar sta je na ' + K.P.years + ' jaar rond ' + eur(g.end) + '; voorzichtig gerekend (' + PCT0.format(v.r) + ') rond ' + eur(v.end) + '. Rekenvoorbeeld, geen belofte.';

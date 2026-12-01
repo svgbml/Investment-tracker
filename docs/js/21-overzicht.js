@@ -579,3 +579,86 @@ function demoHourArch(m) {
   });
   return out;
 }
+
+// ---------- Teruggerekende waarde vóór de eerste meting (1 jaar, dit jaar, alles) ----------
+// Per dag: hoeveel stuks je had (je huidige aantal, terug langs je orders) maal de slotkoers van die dag uit de
+// marktgegevens, omgerekend naar euro met de koers van die dag. Per aandeel wordt de uitkomst op de eerste gemeten
+// dag gelijkgezet aan wat Trading 212 die dag gaf. Geen koers bekend (bijvoorbeeld een aandeel dat je al verkocht
+// hebt), dan telt de aankoopprijs. Vóór je eerste aankoop is de waarde 0. Alles in de browser: geen extra rijen in D1.
+function heroHistory() {
+  if (M._hist !== undefined) return M._hist;
+  M._hist = null;
+  const real = seriesOf(TOTAL).daily;
+  if (!real.length || !M.tx || !M.tx.has) return null;
+  const t0 = real[0].t;
+  const trades = M.tx.trades.filter((x) => isNum(x.qty) && x.qty > 0 && isNum(x.t));
+  if (!trades.length || trades[0].t >= t0) return null;
+  const tks = new Set(trades.map((x) => x.tk));
+  M.companies.forEach((c) => { if (c.qty > 0) tks.add(c.tk); });
+  const start = Math.max(dayStart(trades[0].t), t0 - 400 * DAY);
+  const per = [];
+  tks.forEach((tk) => {
+    const c = M.byTk.get(tk);
+    const list = trades.filter((x) => x.tk === tk);
+    // Stuks aan het eind van elke dag, van nu terug langs de orders
+    let q = c && c.qty > 0 ? c.qty : 0;
+    const steps = [];   // [tijd van de order, stuks vóór die order]
+    for (let i = list.length - 1; i >= 0; i--) {
+      const x = list[i];
+      q = Math.max(0, q + (x.side === 'SELL' ? x.qty : -x.qty));
+      steps.push([x.t, q]);
+    }
+    steps.reverse();
+    const qtyAt = (t) => { let v = c && c.qty > 0 ? c.qty : 0; for (let i = steps.length - 1; i >= 0 && steps[i][0] >= t; i--) v = steps[i][1]; return v; };
+    // Koers in euro: uit de marktgegevens, anders de laatste aankoopprijs tot dan
+    const sym = M.mk.ok ? M.mk.sym(tk) : null;
+    const prof = sym ? M.mk.prof(sym) : null;
+    const pxs = sym ? M.mk.prices(sym) : [];
+    const pcur = (prof && prof.currency) || (c && c.cur) || curOfTk(tk);
+    const pxMap = new Map(pxs.map((p) => [p.t, p.v]));
+    const buyEur = (t) => {
+      const b = list.filter((x) => x.side === 'BUY' && x.t <= t + DAY && isNum(x.net) && x.net > 0).pop() || list.find((x) => x.side === 'BUY' && isNum(x.net) && x.net > 0);
+      return b ? b.net / b.qty : null;
+    };
+    per.push({ tk, qtyAt, pxMap, pcur, buyEur, firstPx: pxs.length ? pxs[0].t : Infinity, k: 1, last: null });
+  });
+  // Gelijkzetten op de eerste gemeten dag (andere beurs of munt in de marktgegevens dan bij Trading 212)
+  const realFirst = new Map();
+  M.companies.forEach((c) => { const d = seriesOf(c.tk).daily.find((x) => x.t >= t0); if (d && isNum(d.close) && d.close > 0) realFirst.set(c.tk, d); });
+  per.forEach((P) => {
+    const d = realFirst.get(P.tk);
+    if (!d) return;
+    let px = null;
+    for (let t = d.t; t >= d.t - 7 * DAY && px == null; t -= DAY) px = P.pxMap.get(dayStart(t));
+    const fx = fxOn(P.pcur, d.t);
+    const q = P.qtyAt(d.t + DAY - 1);
+    if (isNum(px) && fx && q > 0) { const k = d.close / (q * px / fx); if (k > 0.005 && k < 200) P.k = k; }
+  });
+  const out = [];
+  let fallback = false;
+  // Tot en met de eerste gemeten dag: die laatste dag dient om de hele schatting op de meting te laten aansluiten
+  for (let t = dayStart(start); t <= t0; t = dayStart(t + DAY + 2 * HOUR)) {
+    const wd = new Date(t).getDay();
+    if ((wd === 0 || wd === 6) && t < t0) continue;
+    let v = 0;
+    per.forEach((P) => {
+      const q = P.qtyAt(t + DAY - 1);
+      const px = P.pxMap.get(t);
+      if (isNum(px)) P.last = px;
+      if (!(q > 0)) return;
+      const fx = fxOn(P.pcur, t);
+      if (isNum(P.last) && fx && t >= P.firstPx) v += q * P.last / fx * P.k;
+      else { const b = P.buyEur(t); if (isNum(b)) { v += q * b; fallback = true; } }
+    });
+    out.push({ t, v: Math.round(v * 100) / 100, est: true });
+  }
+  // Aansluiten op de eerste meting: de schatting voor die dag tegenover wat Trading 212 gaf
+  const join = out.pop();
+  const f = join && join.v > 0 ? real[0].close / join.v : 1;
+  if (f > 0.5 && f < 2) out.forEach((p) => { p.v = Math.round(p.v * f * 100) / 100; });
+  // Begin bij de eerste dag met een waarde (één dag 0 ervoor: daar begon je)
+  const i = out.findIndex((p) => p.v > 0);
+  if (i < 0) return null;
+  M._hist = { pts: out.slice(Math.max(0, i - 1)), fallback };
+  return M._hist;
+}
