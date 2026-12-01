@@ -457,8 +457,11 @@ function makeDemoData() {
     pies: (() => {
       const part = (tk) => { const p = positions.find((x) => x.ticker === tk); return p ? { q: +(p.quantity * 0.3).toFixed(4), c: p.cost * 0.3 } : { q: 0, c: 0 }; };
       const sl = [['NVDA', 40], ['MSFT', 35], ['AAPL', 25]].map(([s2, w]) => Object.assign({ s: s2, w }, part(s2)));
-      return [{ id: 'demo-pie1', name: 'Voorbeeld: techniek', src: { kind: 'own' }, made: dIn(-90).slice(0, 10), cost: +sum(sl.map((x) => x.c)).toFixed(2),
-        slices: sl.map((x) => ({ s: x.s, w: x.w, q: x.q })), log: [{ t: dIn(-90).slice(0, 16), what: 'Koop', k: 'BUY', n: 3, fail: 0, eur: +sum(sl.map((x) => x.c)).toFixed(2) }] }];
+      return [{ id: 'demo-pie1', name: 'Voorbeeld: techniek', src: { kind: 'own' }, auto: { eur: 75 }, made: dIn(-90).slice(0, 10), cost: +sum(sl.map((x) => x.c)).toFixed(2),
+        slices: sl.map((x) => ({ s: x.s, w: x.w, q: x.q })), log: [{ t: dIn(-90).slice(0, 16), what: 'Koop', k: 'BUY', n: 3, fail: 0, eur: +sum(sl.map((x) => x.c)).toFixed(2) }] },
+        // Overgenomen van een politicus (fictief, ext2.congress.demoAll); de gewichten wijken iets af, dus de site stelt nieuwe voor
+        { id: 'demo-pie2', name: 'Voorbeeld: Anna Voorbeeld', src: { kind: 'pol', key: 'pol:anna voorbeeld' }, made: dIn(-40).slice(0, 10), cost: 0, log: [],
+          slices: [{ s: 'NVDA', w: 70, q: 0 }, { s: 'AVGO', w: 30, q: 0 }] }];
     })(),
   };
   // Hoe vaak een bedrijfspagina is geopend (normaal per apparaat bijgehouden; hier een voorbeeld)
@@ -487,7 +490,7 @@ function makeDemoData() {
   // Privacy en veiligheid: voorbeelden voor het meldingslogboek, het logboek, de apparaten en de vergelijking
   const demoPriv = {
     alerts: {
-      rules: { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 23, quietTo: 7, digest: false, digestHour: 18, ma: 200, maWatch: true, breakeven: true },
+      rules: { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 23, quietTo: 7, digest: false, digestHour: 18, ma: 200, maWatch: true, breakeven: true, dip: 15, top: true, rsi: false, trail: 15, gain: 25, conc: 30, cashIdle: 14, pieDrift: 5, pieBuy: true, pieSrc: true },
       queue: [{ at: dIn(0), title: 'Voorbeeld: PLTR +6,1% vandaag' }],
       log: [
         { at: dIn(0), title: 'Voorbeeld: PLTR +6,1% vandaag', body: 'Palantir stijgt +6,1% sinds het slot van de vorige handelsdag.', mode: 'stille uren', devices: 0 },

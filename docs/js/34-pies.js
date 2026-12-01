@@ -9,7 +9,7 @@
 'use strict';
 
 const PIE_MAX = 8, PIE_SLICE_MAX = 30, PIE_MIN_EUR = 1, PIE_GAP_MS = 1500;
-const pieUi = { open: null, src: 'all', msg: '', cls: '' };
+const pieUi = { open: null, src: 'all', msg: '', cls: '', pending: null };
 const pieList = () => (Array.isArray(userPrefs().pies) ? userPrefs().pies : []).filter((p) => p && Array.isArray(p.slices));
 const pieById = (id) => pieList().find((p) => p.id === id) || null;
 const pieSym = (s) => String(s || '').trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, '').slice(0, 12);
@@ -186,7 +186,9 @@ function pieSeriesEur(s) {
 }
 function pieBacktest(slices, days) {
   const from = Date.now() - days * DAY;
-  const ser = slices.map((x) => ({ x, pts: pieSeriesEur(x.s).filter((p) => p.t >= from - 7 * DAY) })).filter((o) => o.pts.length >= 40);
+  // Minstens 40 koersen, of (bij een korte periode) ongeveer de helft van de dagen
+  const need = Math.min(40, Math.max(10, Math.floor(days * 0.5)));
+  const ser = slices.map((x) => ({ x, pts: pieSeriesEur(x.s).filter((p) => p.t >= from - 7 * DAY) })).filter((o) => o.pts.length >= need);
   const covered = sum(ser.map((o) => o.x.w));
   if (!ser.length || covered < 50) return { ok: false, covered, missing: slices.filter((x) => !ser.some((o) => o.x.s === x.s)).map((x) => x.s) };
   const t0 = Math.max(from, ...ser.map((o) => o.pts[0].t));
@@ -217,6 +219,7 @@ function pieBtSvg(B) {
 }
 function pieBtHtml(slices) {
   const B = pieBacktest(slices, 365);
+  const V = B.ok ? pieBtVariants(slices, B) : null;
   if (!B.ok) {
     return '<p class="small muted">Nog geen backtest: er zijn koersen van ' + esc(PCT0.format((B.covered || 0) / 100)) + ' van de verdeling (minstens de helft nodig).' +
       (B.missing && B.missing.length ? ' Zonder koersen: ' + esc(B.missing.slice(0, 8).join(', ')) + '.' : '') + ' Neem de pie over (ook zonder te kopen); de Worker haalt dan dagelijks de koersen op.</p>';
@@ -228,8 +231,70 @@ function pieBtHtml(slices) {
       ['Grootste daling', spct1(B.dd), B.dd < 0 ? 'loss' : ''],
       ['Schommeling per jaar', isNum(B.vol) ? PCT0.format(B.vol) : '–'],
     ].filter(Boolean)) + '</div></div>' +
+    (V ? '<h4 class="pie-h4">Drie manieren, zelfde verdeling</h4>' + kvList([
+      ['Kopen en vasthouden', spct1(B.ret), tone(B.ret)],
+      ['Elk kwartaal herbalanceren', isNum(V.q) ? spct1(V.q) : '–', tone(V.q)],
+      ['Elke maand ' + eur(V.step) + ' inleggen', isNum(V.dca) ? spct1(V.dca) + ' op ' + eur(V.dcaIn) + ' inleg' : '–', tone(V.dca)],
+    ]) : '') +
     '<p class="sub">Backtest: op ' + esc(fD.format(B.t0)) + ' gekocht in deze verdeling en vastgehouden, slotkoersen omgerekend naar euro, zonder kosten en dividend.' +
       (B.missing.length ? ' Zonder koersen (weggelaten): ' + esc(B.missing.slice(0, 8).join(', ')) + '.' : '') + ' Wat het verleden deed, zegt niets over de toekomst.</p>';
+}
+
+// Varianten op dezelfde koersen: elk kwartaal terug naar de doelgewichten, en elke maand een vast bedrag inleggen
+// (zonder herbalanceren, elke inleg volgens de doelgewichten). Rendement van maandelijks inleggen: eindwaarde tegenover de inleg.
+function pieBtVariants(slices, B) {
+  const from = B.t0;
+  const ser = slices.map((x) => ({ x, pts: pieSeriesEur(x.s).filter((p) => p.t >= from - 7 * DAY) })).filter((o) => o.pts.length >= 10 && priceOn(o.pts, from));
+  const tot = sum(ser.map((o) => o.x.w));
+  if (!ser.length || !(tot > 0)) return null;
+  const grid = B.pts.map((p) => p.t);
+  const px = (o, t) => { const p = priceOn(o.pts, t); return p ? p.v : null; };
+  const quarter = (t) => { const d = new Date(t); return d.getFullYear() * 4 + Math.floor(d.getMonth() / 3); };
+  const month = (t) => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); };
+  // Elk kwartaal herbalanceren
+  let units = ser.map((o) => o.x.w / tot * 100 / px(o, grid[0]));
+  let q0 = quarter(grid[0]), val = 100;
+  grid.forEach((t) => {
+    val = sum(ser.map((o, i) => units[i] * (px(o, t) || 0)));
+    if (quarter(t) !== q0) { q0 = quarter(t); units = ser.map((o) => { const p = px(o, t); return p ? val * o.x.w / tot / p : 0; }); }
+  });
+  // Elke maand een vast bedrag (100 euro, of je eigen maandbedrag van de pie)
+  const step = 100;
+  let u2 = ser.map(() => 0), m0 = null, put = 0;
+  grid.forEach((t) => {
+    if (month(t) !== m0) { m0 = month(t); put += step; ser.forEach((o, i) => { const p = px(o, t); if (p) u2[i] += step * o.x.w / tot / p; }); }
+  });
+  const end = grid[grid.length - 1];
+  const dcaVal = sum(ser.map((o, i) => u2[i] * (px(o, end) || 0)));
+  return { q: val / 100 - 1, dca: put > 0 ? dcaVal / put - 1 : null, dcaIn: put, step };
+}
+// Je pie tegenover de bron: hoe ver de gewichten nu uit elkaar liggen, en je eigen resultaat tegenover wat de
+// verdeling van de bron deed sinds je de pie maakte
+function pieVsSource(P, src, S) {
+  const mine = new Map(S.rows.map((r) => [r.s, S.value > 0 ? r.now : r.w]));
+  const keys = new Set([...mine.keys(), ...src.slices.map((x) => x.s)]);
+  const theirs = new Map(src.slices.map((x) => [x.s, x.w]));
+  const gap = sum([...keys].map((k) => Math.abs((mine.get(k) || 0) - (theirs.get(k) || 0)))) / 2;
+  const made = P.made ? ymd(P.made) : null;
+  const days = made ? Math.max(30, Math.round((Date.now() - made) / DAY)) : 365;
+  const B = pieBacktest(src.slices, days);
+  const myRet = S.cost > 0 ? S.result / S.cost : null;
+  return '<h3 style="margin-top:14px">Tegenover de bron</h3>' + kvList([
+    ['Verschil in verdeling', N1.format(gap) + ' procentpunt' + (gap < 0.5 ? ' (gelijk)' : ''), gap >= 10 ? 'loss' : ''],
+    ['Jouw pie sinds aankoop', isNum(myRet) ? spct1(myRet) : 'nog niets gekocht', tone(myRet)],
+    [src.name + (made ? ' sinds ' + fD.format(made) : ', 1 jaar'), B.ok ? spct1(B.ret) : 'nog geen koersen', B.ok ? tone(B.ret) : ''],
+  ]) + '<p class="sub">Het verschil in verdeling is de helft van de som van alle verschillen: hoeveel procent van je pie anders verdeeld is dan de bron nu. Jouw resultaat telt met je echte aankopen (kosten en tijdstip); de bron rekent met de huidige gewichten vanaf de dag dat je de pie maakte. ' +
+    (src.kind === 'pol' || src.kind === 'f13' ? 'De bron zelf loopt tot 45 dagen achter en de bedragen zijn geschat.' : '') + '</p>';
+}
+// Maandelijks inleggen: op je inlegdag een pushmelding die het orderscherm opent (de Worker, alertPies)
+function pieAutoHtml(P) {
+  const eurNow = Number(P.auto && P.auto.eur) || 0;
+  const day = typeof plInlegDag === 'function' ? plInlegDag() : null;
+  return '<h3 style="margin-top:14px">Elke maand inleggen</h3>' +
+    '<div class="plan-inputs"><label>Bedrag per maand<span class="eur-in">€<input type="number" min="0" step="10" data-pie-auto="' + esc(P.id) + '" value="' + (eurNow || '') + '" placeholder="0"></span></label>' +
+    '<button type="button" class="btn ghost" data-pie="auto" data-id="' + esc(P.id) + '">Opslaan</button></div>' +
+    '<p class="sub">' + (day ? 'Op de ' + day + 'e van de maand (je inlegdag, in de geldagenda bovenaan Plannen)' : 'Op je inlegdag (stel die in bij de geldagenda bovenaan Plannen)') +
+    ' krijg je een melding; tikken opent het orderoverzicht met dit bedrag. Er wordt nooit iets gekocht zonder dat je zelf bevestigt. 0 of leeg: geen melding.</p>';
 }
 
 // ---------- Tegels ----------
@@ -240,6 +305,20 @@ function pieBar(rows) {
 function pieOwnTile() {
   if (sharedView) return '';
   const list = pieList();
+  // Uit een melding (#plannen/pie/<id>[/koop], js/10-navigatie.js): de pie openen en zo nodig het kopen
+  const pend = pieUi.pending;
+  if (pend && M) {
+    pieUi.pending = null;
+    const P = pieById(pend.id);
+    if (P) {
+      pieUi.open = P.id;
+      setTimeout(() => {
+        const el = /** @type {HTMLElement[]} */ ([...document.querySelectorAll('.pie-tile')]).find((x) => x.offsetParent);
+        if (el) el.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' });
+        if (pend.koop && (tradingOn() || paperOn())) pieOrderDialog(P, 'buy', Number(P.auto && P.auto.eur) || null);
+      }, 300);
+    }
+  }
   const can = tradingOn() || paperOn();
   const head = '<div class="plan-head"><h3>Jouw pies</h3><span class="plan-actions"><button type="button" class="btn ghost" data-pie="new"' + (list.length >= PIE_MAX ? ' disabled' : '') + '>Nieuwe pie</button></span></div>';
   if (!list.length) {
@@ -283,6 +362,7 @@ function pieDetail(P, can) {
       '<button type="button" class="btn ghost danger" data-pie="del" data-id="' + esc(P.id) + '">Verwijderen</button></div>' +
     (can ? '' : '<p class="small muted">Kopen en verkopen staat uit. Zet het aan bij Instellingen, Koppelingen, of gebruik de oefenmodus op Analyse.</p>') +
     (src ? '<p class="sub">' + esc(src.note) + '</p>' : '') +
+    pieAutoHtml(P) + (src ? pieVsSource(P, src, S) : '') +
     '<h3 style="margin-top:14px">Backtest, afgelopen jaar</h3>' + pieBtHtml(P.slices.filter((x) => x.w > 0)) +
     ((P.log || []).length ? '<h3 style="margin-top:14px">Laatste acties</h3><div class="tx-list">' + P.log.slice(-6).reverse().map((l) =>
       '<div class="tx"><span class="tag ' + (l.k === 'SELL' ? 'loss' : 'gain') + '">' + esc(l.what) + '</span><span class="tx-m"><b>' + esc(l.n + (l.n === 1 ? ' order' : ' orders') + (l.fail ? ', ' + l.fail + ' mislukt' : '')) + '</b><span class="sub">' + esc(String(l.t).replace('T', ' ') + (l.paper ? ' · oefening' : '')) + '</span></span><span class="tx-v">' + esc(eur(l.eur)) + '</span></div>').join('') + '</div>' : '') +
@@ -307,7 +387,21 @@ function pieFamousTile() {
     '<div class="seg light" role="group" aria-label="Soort pie">' + kinds.map(([k, l]) => '<button type="button" data-pie-src="' + k + '" aria-pressed="' + (pieUi.src === k) + '">' + esc(l) + '</button>').join('') + '</div></div>' +
     (list.length ? '<div class="pie-srcs">' + list.map(card).join('') + '</div>'
       : '<p class="sub">' + esc(all.length ? 'Geen pies van deze soort.' : 'Nog geen bronnen. Je Trading 212-pies komen één keer per dag binnen; fondsen via de 13F-opgaven (met het SEC-contactadres bij Koppelingen); politici die je volgt op Nieuws.') + '</p>') +
+    pieFundForm() +
     '<p class="sub" style="margin-top:8px">Overnemen maakt een eigen pie met deze gewichten; er wordt nog niets gekocht. Daarna haalt de Worker de koersen op voor de backtest. Bronnen lopen achter op de werkelijkheid (fondsen en politici tot 45 dagen). Geen beleggingsadvies.</p></section>';
+}
+
+// Eigen fondsen volgen (settings.prefs.fondsen, hoogstens 3): het SEC-nummer (CIK) staat op sec.gov bij het fonds
+const PIE_FUND_MAX = 3;
+const pieFunds = () => (Array.isArray(userPrefs().fondsen) ? userPrefs().fondsen : []).filter((x) => x && x.cik);
+function pieFundForm() {
+  const list = pieFunds();
+  return '<h3 style="margin-top:14px">Fonds toevoegen</h3>' +
+    (list.length ? '<p class="small pie-chips">' + list.map((x) => '<span>' + esc((x.label || 'CIK ' + x.cik)) + ' <button type="button" class="btn ghost pie-x" data-pie="unfund" data-cik="' + esc(x.cik) + '" aria-label="' + esc('Niet meer volgen: ' + (x.label || x.cik)) + '">×</button></span>').join('') + '</p>' : '') +
+    '<div class="plan-inputs"><label>SEC-nummer (CIK)<input type="text" inputmode="numeric" maxlength="10" data-pie-cik placeholder="bijv. 1697748"></label>' +
+    '<label>Naam (mag leeg)<input type="text" maxlength="60" data-pie-cikname placeholder="naam van het fonds"></label>' +
+    '<button type="button" class="btn ghost" data-pie="fund"' + (list.length >= PIE_FUND_MAX ? ' disabled' : '') + '>Volgen</button></div>' +
+    '<p class="sub">Hoogstens ' + PIE_FUND_MAX + ' eigen fondsen naast de vaste vier; elk fonds kost de Worker drie verzoeken per dag bij de SEC. Het nummer vind je op sec.gov (EDGAR, zoeken op de naam van het fonds). De eerste opgave komt bij de volgende dagelijkse ronde.</p>';
 }
 
 // ---------- Nieuwe pie, overnemen en gewichten aanpassen ----------
@@ -395,18 +489,21 @@ async function pieT212(o) {
   if (!hit) throw new Error('niet gevonden bij Trading 212');
   return hit.ticker;
 }
-function pieOrderDialog(P, kind) {
+function pieOrderDialog(P, kind, amount) {
   const dlg = document.createElement('div');
   dlg.className = 'overlay-dlg trade-dlg pie-dlg' + (paperOn() ? ' paper' : '');
   document.body.appendChild(dlg);
   const L = tradeLimitsNow();
-  const st = { kind, raw: kind === 'buy' ? '100' : '', all: kind === 'sell', plan: null, sure: false, busy: false, done: false, msg: '', cls: '' };
+  const st = { kind, raw: kind === 'buy' ? String(amount > 0 ? amount : 100) : '', all: kind === 'sell', plan: null, sure: false, busy: false, done: false, msg: '', cls: '' };
   const close = () => { if (!st.busy) dlg.remove(); };
   const calc = () => { st.plan = piePlan(pieById(P.id) || P, kind === 'buy' && st.top ? 'topup' : kind, st.all ? 'all' : numIn(st.raw)); };
   const titles = { buy: 'Pie kopen', sell: 'Pie verkopen', rebalance: 'Herbalanceren' };
   const html = () => {
     const O = st.plan.orders;
     const tot = sum(O.map((o) => (o.side === 'SELL' ? -o.eur : o.eur)));
+    // Wisselkosten: Trading 212 rekent FX_FEE (0,15%) bij elke order in een andere munt dan de euro
+    const fee = sum(O.map((o) => (o.px && o.px.cur && o.px.cur !== 'EUR' ? o.eur * FX_FEE : 0)));
+    const nFx = O.filter((o) => o.px && o.px.cur && o.px.cur !== 'EUR').length;
     const big = !paperOn() && O.some((o) => o.eur > L.perOrder);
     const day = !paperOn() && sum(O.map((o) => o.eur)) > L.perDay;
     const ok = O.length && !big && !st.done;
@@ -423,6 +520,7 @@ function pieOrderDialog(P, kind) {
         : '<p class="small muted">' + esc(kind === 'rebalance' ? 'De pie staat al op zijn doelgewichten; er is niets te doen.' : 'Vul een bedrag in.') + '</p>') +
       (st.plan.skipped.length ? '<p class="small loss">Zonder koers, overgeslagen: ' + esc(st.plan.skipped.join(', ')) + '.</p>' : '') +
       '<dl class="kv">' + '<div><dt>Netto</dt><dd>' + esc(tot >= 0 ? eur(tot) + ' kopen' : eur(-tot) + ' vrij na verkoop') + '</dd></div>' +
+        '<div><dt>Wisselkosten</dt><dd>' + (nFx ? esc('± ' + eur(fee) + ' (' + N2.format(FX_FEE * 100) + '% op ' + nFx + (nFx === 1 ? ' order' : ' orders') + ' in een andere munt)') : '<span class="muted">geen, alles in euro</span>') + '</dd></div>' +
         '<div><dt>Jouw grenzen</dt><dd>' + (paperOn() ? '<span class="muted">gelden niet in de oefenmodus</span>' : esc(eur(L.perOrder) + ' per order, ' + eur(L.perDay) + ' per dag')) + '</dd></div></dl>' +
       (big ? '<p class="small loss">Een of meer orders zijn groter dan je grens per order. Maak het bedrag kleiner of verhoog de grens bij Koppelingen.</p>' : '') +
       (day ? '<p class="small loss">Samen boven je grens per dag: de orders na die grens weigert de Worker. Je kunt de rest morgen opnieuw versturen.</p>' : '') +
@@ -532,7 +630,24 @@ document.addEventListener('click', async (e) => {
     if (act === 'new') pieEditDialog(null);
     else if (act === 'edit' && P) pieEditDialog(P);
     else if (act === 'adopt') await pieAdopt(b.dataset.key);
-    else if (act === 'sync') await pieSync(b.dataset.id);
+    else if (act === 'auto' && P) {
+      const el = /** @type {HTMLInputElement} */ (b.parentElement.querySelector('[data-pie-auto]'));
+      const v = Math.max(0, Math.round((Number(el && el.value) || 0) * 100) / 100);
+      pieUi.msg = v ? 'Elke maand ' + eur(v) + ': op je inlegdag krijg je een melding.' : 'Geen maandelijkse melding meer voor deze pie.'; pieUi.cls = 'gain';
+      await pieSaveOne(Object.assign({}, P, { auto: v ? { eur: v } : undefined }));
+    } else if (act === 'fund') {
+      const box = b.closest('.plan-inputs');
+      const cik = Math.floor(Number(String(/** @type {HTMLInputElement} */ (box.querySelector('[data-pie-cik]')).value).replace(/\D/g, '')));
+      const label = String(/** @type {HTMLInputElement} */ (box.querySelector('[data-pie-cikname]')).value || '').trim().slice(0, 60);
+      if (!(cik > 0)) { pieUi.msg = 'Vul het SEC-nummer (CIK) van het fonds in.'; pieUi.cls = 'loss'; refresh('plan'); return; }
+      if (pieFunds().some((x) => Number(x.cik) === cik)) return;
+      await savePrefsSafe({ fondsen: pieFunds().concat([{ cik, label }]).slice(0, PIE_FUND_MAX) });
+      pieUi.msg = 'Fonds toegevoegd. De opgave komt bij de volgende dagelijkse ronde van de Worker.'; pieUi.cls = 'gain';
+      refresh('plan');
+    } else if (act === 'unfund') {
+      await savePrefsSafe({ fondsen: pieFunds().filter((x) => String(x.cik) !== b.dataset.cik) });
+      refresh('plan');
+    } else if (act === 'sync') await pieSync(b.dataset.id);
     else if ((act === 'buy' || act === 'sell' || act === 'rebalance') && P) pieOrderDialog(P, act);
     else if (act === 'del' && P) {
       const S = pieState(P);

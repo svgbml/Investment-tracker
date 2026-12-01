@@ -1003,6 +1003,8 @@ body.fast-open #detail { overflow: hidden; }
 .pie-src { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; border-top: 1px solid var(--rule); }
 .pie-src-h { display: flex; justify-content: space-between; gap: 12px; }
 .pie-chips { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; color: var(--ink-2); }
+.pie-h4 { margin: 12px 0 4px; font-size: 14px; color: var(--ink-2); font-weight: 600; }
+.pie-chips .pie-x { min-height: 0; padding: 0 6px; margin-left: 2px; line-height: 1.4; }
 .pie-edit { display: grid; gap: 6px; margin: 10px 0 6px; }
 .pie-edit-r { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; }
 .pie-edit-r input[type="text"] { width: 100%; }

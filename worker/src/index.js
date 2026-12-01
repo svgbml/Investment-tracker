@@ -1122,6 +1122,7 @@ async function tick(env, now, force) {
       try { const m = await alertMoves(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('meldingen', e); }
       try { const m = await checkPriceAlerts(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('koersalarm', e); }
       try { const m = await alertBreakEven(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('break-even', e); }
+      try { const m = await alertHoldings(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('posities', e); }
       try { const m = await depositReminder(env, now); if (m) msgs.push(m); } catch (e) { console.error('inleg', e); }
     }
   }
@@ -2128,7 +2129,12 @@ async function saveSettings(env, body) {
     clean.alerts = { move: num2(a.move, 0, 50), earnings: !!a.earnings, insider: !!a.insider, drift: num2(a.drift, 0, 50),
       quietFrom: hr(a.quietFrom), quietTo: hr(a.quietTo), digest: !!a.digest, digestHour: a.digestHour === undefined ? 18 : hr(a.digestHour), ratings: a.ratings !== false,
       news: ['all', 'official', 'off'].includes(a.news) ? a.news : 'all',
-      ma: [0, 50, 100, 200].includes(Number(a.ma)) ? Number(a.ma) : ALERT_DEFAULTS.ma, maWatch: a.maWatch !== false, breakeven: a.breakeven !== false };
+      ma: [0, 50, 100, 200].includes(Number(a.ma)) ? Number(a.ma) : ALERT_DEFAULTS.ma, maWatch: a.maWatch !== false, breakeven: a.breakeven !== false,
+      // 0 = uit; een ontbrekend veld krijgt de standaard (oudere sites sturen het nog niet mee)
+      dip: a.dip === undefined ? ALERT_DEFAULTS.dip : num2(a.dip, 0, 90) || 0, top: a.top !== false, rsi: a.rsi === true,
+      trail: a.trail === undefined ? ALERT_DEFAULTS.trail : num2(a.trail, 0, 90) || 0, gain: a.gain === undefined ? ALERT_DEFAULTS.gain : num2(a.gain, 0, 1000) || 0,
+      conc: a.conc === undefined ? ALERT_DEFAULTS.conc : num2(a.conc, 0, 100) || 0, cashIdle: a.cashIdle === undefined ? ALERT_DEFAULTS.cashIdle : num2(a.cashIdle, 0, 365) || 0,
+      pieDrift: a.pieDrift === undefined ? ALERT_DEFAULTS.pieDrift : num2(a.pieDrift, 0, 50) || 0, pieBuy: a.pieBuy !== false, pieSrc: a.pieSrc !== false };
   }
   if (body && typeof body.mailAmounts === 'boolean') clean.mailAmounts = body.mailAmounts;
   if (body && typeof body.depositReminder === 'boolean') clean.depositReminder = body.depositReminder;
@@ -4056,7 +4062,7 @@ function isDst(localIso) {
   return t >= start.getTime() + 2 * HOUR_MS && t < end.getTime() + 3 * HOUR_MS;
 }
 
-export const _test = { maCross, piePrefSyms, figiTask, congressParse, unzipEntry, pdfText, ptrRows, robotsAllows, senateIndex, senatePtrRows, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
+export const _test = { alertHoldings, maCross, rsiLast, yearRange, isoWeek, f13Extra, piePrefSyms, figiTask, congressParse, unzipEntry, pdfText, ptrRows, robotsAllows, senateIndex, senatePtrRows, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
   tradingDay, usTradingDay, shiftDay, weekdayOf, srcPause, srcFail, srcOk, srcState, srcHistState, checkPositions, splitRatio,
   planResearch, uniqTasks, dbWatch, testKey, r2Backup, r2Info, r2Preview, healthInfo, budgetInfo, buildData, bumpMarket, ensureMarketTables, ensureIndexes, countingDb, flushCalls, srcFail, searchCompanies, checkPriceAlerts, saveMode, buildAllowed, seriesRows, todayState, seriesFull, newsKind, newsBreaking, flashMerge, newsWatch, marketDataCached, marketData, invalidateSeries, cfTrend, setBig, getBig, invalidateOrders,
   housekeeping, lastRows, ledgerCheck, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
@@ -4144,7 +4150,8 @@ async function sendPush(env, msg) {
 }
 
 // Stille uren staan uit (quietFrom gelijk aan quietTo) en meldingen gaan los, niet gebundeld
-const ALERT_DEFAULTS = { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 0, quietTo: 0, digest: false, digestHour: 18, ratings: true, news: 'all', ma: 200, maWatch: true, breakeven: true };
+const ALERT_DEFAULTS = { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 0, quietTo: 0, digest: false, digestHour: 18, ratings: true, news: 'all', ma: 200, maWatch: true, breakeven: true,
+  dip: 15, top: true, rsi: false, trail: 0, gain: 0, conc: 0, cashIdle: 0, pieDrift: 5, pieBuy: true, pieSrc: true };
 async function alertRules(env) { const s = await getSettings(env); return Object.assign({}, ALERT_DEFAULTS, (s && s.alerts) || {}); }
 
 // Eén keer per sleutel (bijvoorbeeld "move|2026-11-17|AAPL"); de laatste 400 sleutels worden onthouden.
@@ -4920,32 +4927,197 @@ function maCross(pts, n) {
   if (before > 0 && now < 0) return { dir: 'down', day: pts[L][0], price: c[L], ma: avg(L) };
   return null;
 }
+// RSI over n dagen (Wilder), voor de laatste en de voorlaatste dag
+function rsiLast(pts, n) {
+  if (!Array.isArray(pts) || pts.length < n + 3) return null;
+  const c = pts.map((p) => Number(p[1]));
+  let up = 0, dn = 0;
+  for (let i = 1; i <= n; i++) { const d = c[i] - c[i - 1]; if (d > 0) up += d; else dn -= d; }
+  up /= n; dn /= n;
+  const val = () => (dn === 0 ? 100 : 100 - 100 / (1 + up / dn));
+  let prev = null, cur = val();
+  for (let i = n + 1; i < c.length; i++) {
+    const d = c[i] - c[i - 1];
+    up = (up * (n - 1) + Math.max(0, d)) / n; dn = (dn * (n - 1) + Math.max(0, -d)) / n;
+    prev = cur; cur = val();
+  }
+  return isFinite(cur) && isFinite(prev) ? { now: cur, before: prev, day: pts[pts.length - 1][0] } : null;
+}
+// Hoogste en laagste slot van de laatste 252 handelsdagen (ongeveer een jaar), en waar de laatste slot staat
+function yearRange(pts) {
+  if (!Array.isArray(pts) || pts.length < 60) return null;
+  const c = pts.slice(-252).map((p) => Number(p[1])).filter((v) => isFinite(v) && v > 0);
+  if (c.length < 60) return null;
+  const hi = Math.max(...c), lo = Math.min(...c), last = c[c.length - 1];
+  return { hi, lo, last, fromHi: last / hi - 1, day: pts[pts.length - 1][0] };
+}
+// Koerssignalen uit de dagkoersen (gemiddelde, dip en top, RSI). Eén keer per nieuwe koersdag (kv ma_checked);
+// dip en top alleen bij het binnenkomen van die toestand (kv hl_state), zodat een lange daling niet elke dag meldt.
 async function alertMa(env, market, now) {
   if (!market || !market.prices) return '';
   const rules = await alertRules(env);
-  const n = Number(rules.ma);
-  if (!(n > 0)) return '';
+  const n = Number(rules.ma), dip = Number(rules.dip) || 0;
+  if (!(n > 0) && !(dip > 0) && !rules.top && !rules.rsi) return '';
   const held = Object.entries(market.symbols || {}).map(([tk, sym]) => ({ tk, sym, own: true }));
-  // Alleen je eigen volglijst (market.watch bevat ook de maatstaf)
+  // Alleen je eigen volglijst (market.watch bevat ook de maatstaf en de aandelen uit je pies)
   const wl = new Set(((await getSettings(env)).watchlist || []).map(String));
   const watch = rules.maWatch ? (market.watch || []).filter((x) => wl.has(x) && !held.some((h) => h.sym === x)).map((x) => ({ tk: x, sym: x, own: false })) : [];
-  const last = [...held, ...watch].map((h) => { const p = market.prices[h.sym]; return p && p.length ? p[p.length - 1][0] : ''; }).sort().pop() || '';
-  if (!last || (await getKv(env, 'ma_checked')) === last + '|' + n) return '';
-  await setKv(env, 'ma_checked', last + '|' + n);
+  const list = [...held, ...watch];
+  const last = list.map((h) => { const p = market.prices[h.sym]; return p && p.length ? p[p.length - 1][0] : ''; }).sort().pop() || '';
+  const sig = last + '|' + n + '|' + dip + '|' + (rules.top ? 1 : 0) + '|' + (rules.rsi ? 1 : 0);
+  if (!last || (await getKv(env, 'ma_checked')) === sig) return '';
+  await setKv(env, 'ma_checked', sig);
   if (!(await pushSubs(env)).length) return '';
+  let hl = {};
+  try { hl = JSON.parse((await getKv(env, 'hl_state')) || '{}'); } catch (e) { hl = {}; }
+  const hl2 = {};
   let sent = 0;
-  for (const h of [...held, ...watch]) {
-    const x = maCross(market.prices[h.sym], n);
-    if (!x || x.day !== last || sent >= 5) continue;
-    sent++;
-    const f = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
-    await alertOnce(env, 'ma|' + h.sym + '|' + x.day + '|' + x.dir, {
-      title: h.tk + (x.dir === 'up' ? ' boven' : ' onder') + ' het ' + n + '-daags gemiddelde',
-      body: 'Slotkoers ' + f(x.price) + ', gemiddelde van de laatste ' + n + ' handelsdagen ' + f(x.ma) + (h.own ? '' : ' (volglijst)') + '. Een rekensignaal, geen advies.',
-      url: h.own ? '#bedrijf/' + encodeURIComponent(h.tk) : '#volg/' + encodeURIComponent(h.sym), tag: 'ma-' + h.sym,
-    }, now);
+  const f = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+  const pc = (v) => (v * 100).toFixed(1).replace('.', ',') + '%';
+  const send = async (key, msg) => { if (sent >= 8) return; sent++; await alertOnce(env, key, msg, now); };
+  for (const h of list) {
+    const pts = market.prices[h.sym];
+    const where = h.own ? '' : ' (volglijst)';
+    const url = h.own ? '#bedrijf/' + encodeURIComponent(h.tk) : '#volg/' + encodeURIComponent(h.sym);
+    if (n > 0) {
+      const x = maCross(pts, n);
+      if (x && x.day === last) {
+        await send('ma|' + h.sym + '|' + x.day + '|' + x.dir, { title: h.tk + (x.dir === 'up' ? ' boven' : ' onder') + ' het ' + n + '-daags gemiddelde',
+          body: 'Slotkoers ' + f(x.price) + ', gemiddelde van de laatste ' + n + ' handelsdagen ' + f(x.ma) + where + '. Een rekensignaal, geen advies.', url, tag: 'ma-' + h.sym });
+      }
+    }
+    const R = yearRange(pts);
+    if (R) {
+      const st = dip > 0 && R.fromHi <= -dip / 100 ? 'dip' : rules.top && R.last >= R.hi * 0.99 ? 'top' : '';
+      if (st) hl2[h.sym] = st;
+      if (st && hl[h.sym] !== st && R.day === last) {
+        await send('hl|' + h.sym + '|' + st + '|' + R.day, st === 'dip'
+          ? { title: h.tk + ' ' + pc(-R.fromHi) + ' onder het hoogste punt van het jaar', body: 'Slotkoers ' + f(R.last) + ', hoogste slot in een jaar ' + f(R.hi) + where + '. Een daling zegt niet dat het aandeel goedkoop is; geen advies.', url, tag: 'hl-' + h.sym }
+          : { title: h.tk + ' op het hoogste punt van het jaar', body: 'Slotkoers ' + f(R.last) + ', hoogste slot in een jaar ' + f(R.hi) + where + '. Geen advies om te verkopen of bij te kopen.', url, tag: 'hl-' + h.sym });
+      }
+    }
+    if (rules.rsi) {
+      const r = rsiLast(pts, 14);
+      if (r && r.day === last && ((r.before >= 30 && r.now < 30) || (r.before <= 70 && r.now > 70))) {
+        const low = r.now < 30;
+        await send('rsi|' + h.sym + '|' + r.day, { title: h.tk + ': RSI ' + Math.round(r.now) + (low ? ' (onder 30)' : ' (boven 70)'),
+          body: 'De RSI over 14 dagen ' + (low ? 'zakte onder 30: de koers daalde de laatste weken sterk' : 'kwam boven 70: de koers steeg de laatste weken sterk') + where + '. Een rekensignaal, geen advies.', url, tag: 'rsi-' + h.sym });
+      }
+    }
   }
-  return sent ? sent + ' meldingen over het gemiddelde.' : '';
+  if (JSON.stringify(hl2) !== JSON.stringify(hl)) await setKv(env, 'hl_state', JSON.stringify(hl2));
+  return sent ? sent + ' meldingen over koerssignalen.' : '';
+}
+
+// ---------- Na een meting: winstdoel, trailing stop, concentratie, stilstaand geld en je pies ----------
+// Toestand in kv hold_state: { gain: {tk: 1}, trail: {tk: {hi, done}} , q: {tk: aantal} }; alleen schrijven als die verandert.
+async function alertHoldings(env, rows, now) {
+  if (!(await pushSubs(env)).length) return '';
+  const rules = await alertRules(env);
+  let st = {};
+  try { st = JSON.parse((await getKv(env, 'hold_state')) || '{}'); } catch (e) { st = {}; }
+  const next = { gain: {}, trail: {} };
+  const day = parts(now).day;
+  const pos = rows.filter((r) => r.ticker !== TOTAL && r.value > 0);
+  const total = pos.reduce((a, r) => a + r.value, 0);
+  let n = 0;
+  const pc = (v) => (v * 100).toFixed(1).replace('.', ',') + '%';
+  for (const r of pos) {
+    const url = '#bedrijf/' + encodeURIComponent(r.ticker);
+    // Winstdoel: één keer als de positie het doel haalt; opnieuw pas na een terugval van 5 procentpunt
+    const cost = r.unrealized != null ? r.value - r.unrealized : null;
+    if (rules.gain > 0 && cost > 0) {
+      const g = r.unrealized / cost;
+      const was = (st.gain || {})[r.ticker];
+      if (g >= rules.gain / 100) {
+        next.gain[r.ticker] = 1;
+        if (!was) { n++; await alertOnce(env, 'gain|' + r.ticker + '|' + day, { title: r.ticker + ' ' + pc(g) + ' boven je inleg', body: (r.name || r.ticker) + ' haalde je winstdoel van ' + rules.gain + '%. Geen advies om te verkopen.', url, tag: 'gain-' + r.ticker }, now); }
+      } else if (was && g >= rules.gain / 100 - 0.05) next.gain[r.ticker] = 1;
+    }
+    // Trailing stop: hoogste koers sinds je de positie hebt (per stuk, in de munt van het aandeel); één melding per daling
+    if (rules.trail > 0 && r.price > 0) {
+      const t = (st.trail || {})[r.ticker] || null;
+      const hi = t && t.hi > 0 ? Math.max(t.hi, r.price) : r.price;
+      const done = !!(t && t.done) && r.price < hi;
+      const o = { hi, done };
+      if (!done && r.price <= hi * (1 - rules.trail / 100)) {
+        o.done = true; n++;
+        await alertOnce(env, 'trail|' + r.ticker + '|' + day, { title: r.ticker + ' ' + pc(1 - r.price / hi) + ' onder het hoogste punt sinds aankoop',
+          body: (r.name || r.ticker) + ' daalde meer dan ' + rules.trail + '% vanaf de hoogste koers die de tracker sinds je aankoop mat. Alleen een melding: er wordt niets verkocht.', url, tag: 'trail-' + r.ticker }, now);
+      }
+      next.trail[r.ticker] = o;
+    }
+    // Concentratie: hoogstens één melding per positie per week
+    if (rules.conc > 0 && total > 0 && pos.length > 1 && r.value / total >= rules.conc / 100) {
+      n++;
+      await alertOnce(env, 'conc|' + r.ticker + '|' + isoWeek(now), { title: r.ticker + ' is ' + pc(r.value / total) + ' van je beleggingen',
+        body: 'Meer dan je grens van ' + rules.conc + '% in één aandeel. Spreiding vind je op Analyse; geen advies.', url, tag: 'conc-' + r.ticker }, now);
+    }
+  }
+  // Geld dat stilstaat (cash_now.idle, bijgehouden bij elke meting)
+  if (rules.cashIdle > 0) {
+    const c = await cashNowOf(env);
+    const idle = c && c.idle;
+    if (idle && idle.since && (now.getTime() - Date.parse(idle.since)) >= rules.cashIdle * 864e5) {
+      n++;
+      await alertOnce(env, 'cash|' + idle.since, { title: 'Er staat al ' + rules.cashIdle + ' dagen geld stil', body: 'Sinds ' + String(idle.since).slice(0, 10) + ' staat er minstens ' + nlEur(idle.low) + ' vrij op je rekening (nu ' + nlEur(c.cash) + ').', url: '#plannen', tag: 'cash' }, now);
+    }
+  }
+  n += await alertPies(env, rows, rules, now);
+  if (JSON.stringify(next) !== JSON.stringify({ gain: st.gain || {}, trail: st.trail || {} })) await setKv(env, 'hold_state', JSON.stringify(next));
+  return n ? n + ' meldingen over je posities.' : '';
+}
+// Weeknummer (ISO) als sleutel voor meldingen die hoogstens één keer per week komen
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const wd = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - wd);
+  const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return t.getUTCFullYear() + '-W' + Math.ceil(((t - y0) / 864e5 + 1) / 7);
+}
+// Je pies (settings.prefs.pies): inleggen op je inlegdag en afwijking van de doelgewichten
+async function alertPies(env, rows, rules, now) {
+  const s = await getSettings(env);
+  const pies = s && s.prefs && Array.isArray(s.prefs.pies) ? s.prefs.pies.filter((p) => p && Array.isArray(p.slices)) : [];
+  if (!pies.length) return 0;
+  const p = parts(now);
+  const per = new Map();
+  rows.forEach((r) => { if (r.ticker !== TOTAL && r.qty > 0 && r.value > 0) { per.set(r.ticker, r.value / r.qty); if (SYMBOL_MAP[r.ticker]) per.set(SYMBOL_MAP[r.ticker], r.value / r.qty); } });
+  const inleg = Number(s.prefs.inlegDag);
+  let n = 0;
+  for (const P of pies.slice(0, 8)) {
+    const name = String(P.name || 'pie').slice(0, 40);
+    const url = '#plannen/pie/' + encodeURIComponent(String(P.id || ''));
+    // Inleggen: vanaf je inlegdag één keer per maand een vraag; de site opent het orderscherm, jij bevestigt
+    const eur = Number(P.auto && P.auto.eur);
+    if (rules.pieBuy && eur > 0 && inleg >= 1 && inleg <= 28 && Number(p.day.slice(8, 10)) >= inleg) {
+      n++;
+      await alertOnce(env, 'piebuy|' + P.id + '|' + p.day.slice(0, 7), { title: name + ': ' + nlEur(eur) + ' inleggen?', body: 'Je inlegdag is er. Tik om het orderoverzicht te openen; er wordt niets gekocht voordat je zelf bevestigt.', url: url + '/koop', tag: 'piebuy-' + P.id }, now);
+    }
+    // Afwijking: grootste verschil tussen doel en nu, met de koersen van deze meting
+    if (rules.pieDrift > 0) {
+      const sl = P.slices.map((x) => ({ s: String(x.s || ''), w: Number(x.w) || 0, v: (Number(x.q) || 0) * (per.get(String(x.s || '')) || 0) }));
+      const tot = sl.reduce((a, x) => a + x.v, 0);
+      if (tot >= 10) {
+        const big = sl.map((x) => ({ s: x.s, d: x.v / tot * 100 - x.w })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
+        if (big && Math.abs(big.d) >= rules.pieDrift) {
+          n++;
+          await alertOnce(env, 'piedrift|' + P.id + '|' + isoWeek(now), { title: name + ' wijkt af van de doelgewichten', body: big.s + ' ' + (big.d > 0 ? '+' : '−') + Math.abs(big.d).toFixed(1).replace('.', ',') + ' procentpunt. Herbalanceren kan op Plannen, bij Pies.', url, tag: 'piedrift-' + P.id }, now);
+        }
+      }
+    }
+  }
+  return n;
+}
+// Nieuwe opgave of melding van de bron van een pie (13F-fonds of politicus): de gewichten kunnen veranderen
+async function alertPieSource(env, key, what) {
+  const rules = await alertRules(env);
+  if (!rules.pieSrc || !(await pushSubs(env)).length) return;
+  const s = await getSettings(env);
+  const pies = s && s.prefs && Array.isArray(s.prefs.pies) ? s.prefs.pies : [];
+  for (const P of pies.filter((x) => x && x.src && x.src.key === key).slice(0, 4)) {
+    await alertOnce(env, 'piesrc|' + P.id + '|' + what.id, { title: String(P.name || 'Je pie').slice(0, 40) + ': nieuwe gegevens van de bron', body: what.text + ' Open de pie om de nieuwe gewichten te zien; er verandert niets vanzelf.', url: '#plannen/pie/' + encodeURIComponent(String(P.id || '')), tag: 'piesrc-' + P.id });
+  }
 }
 
 // ---------- Inleg deze maand: herinnering vanaf de 25e ----------
@@ -5561,6 +5733,17 @@ const F13_FUNDS = [
   [1067983, 'Berkshire Hathaway (Warren Buffett)'], [1336528, 'Pershing Square (Bill Ackman)'],
   [1649339, 'Scion Asset Management (Michael Burry)'], [1350694, 'Bridgewater Associates (Ray Dalio)'],
 ];
+// Eigen fondsen uit settings.prefs.fondsen ([{ cik, label }], hoogstens 3: elk kost 3 verzoeken bij de SEC)
+const F13_EXTRA_MAX = 3;
+function f13Extra(s) {
+  const list = s && s.prefs && Array.isArray(s.prefs.fondsen) ? s.prefs.fondsen : [];
+  const out = [];
+  list.forEach((x) => {
+    const cik = Math.floor(Number(x && x.cik));
+    if (cik > 0 && cik < 1e10 && !F13_FUNDS.some((f) => f[0] === cik) && !out.some((f) => f[0] === cik)) out.push([cik, String((x && x.label) || '').slice(0, 60)]);
+  });
+  return out.slice(0, F13_EXTRA_MAX);
+}
 const xmlTag = (block, tag) => { const m = new RegExp('<(?:\\w+:)?' + tag + '>([^<]*)</(?:\\w+:)?' + tag + '>', 'i').exec(block); return m ? m[1].trim() : ''; };
 function parse13F(txt) {
   const by = new Map();
@@ -5820,7 +6003,8 @@ async function congressPdfStep(env) {
   try { cg = JSON.parse((await getKv(env, 'congress')) || '{}'); } catch (e) { cg = {}; }
   const tx = await congressTxMap(env);
   const todo = [];
-  (cg.people || []).forEach((P) => (P.items || []).forEach((it) => { if (!tx[it.docId] && !todo.some((x) => x.docId === it.docId)) todo.push(it); }));
+  const whoOf = new Map();   // documentnummer → de naam waarop je volgt (voor de bron van een pie)
+  (cg.people || []).forEach((P) => (P.items || []).forEach((it) => { if (!whoOf.has(it.docId)) whoOf.set(it.docId, P); if (!tx[it.docId] && !todo.some((x) => x.docId === it.docId)) todo.push(it); }));
   todo.sort((a, b) => b.date.localeCompare(a.date));
   let used = 0;
   const S = await getSettings(env);
@@ -5854,6 +6038,8 @@ async function congressPdfStep(env) {
     } catch (e) { why = 'PDF niet te lezen; open de PDF'; }
     tx[it.docId] = { at: parts(new Date()).day, rows: rows.slice(0, 60), why };
     await congressAlert(env, it, rows, own);
+    const who = whoOf.get(it.docId);
+    if (who && rows.length) { try { await alertPieSource(env, 'pol:' + String(who.q || who.name).toLowerCase(), { id: it.docId, text: (it.name || who.name) + ' meldde ' + rows.length + (rows.length === 1 ? ' transactie' : ' transacties') + ' (' + it.date + ').' }); } catch (e) { console.error('pie-bron', e); } }
   }
   // Oude uitgelezen meldingen opruimen (hoogstens 300)
   const keys = Object.keys(tx).sort((a, b) => String(tx[b].at).localeCompare(String(tx[a].at)));
@@ -6053,11 +6239,13 @@ async function fetch13F(env) {
   // Al bekende tickers bij een CUSIP (OpenFIGI, zie figiTask): meteen bij een nieuwe opgave zetten
   let fm = {};
   try { fm = JSON.parse((await getKv(env, 'figi')) || '{}'); } catch (e) { fm = {}; }
-  for (const [cik, label] of F13_FUNDS) {
+  for (const [cik, label0] of F13_FUNDS.concat(f13Extra(await getSettings(env)))) {
     const old = (prev.funds || []).find((x) => x.cik === cik);
+    let label = label0;
     try {
       const sub = await getJson('https://data.sec.gov/submissions/CIK' + String(cik).padStart(10, '0') + '.json', H); used++;
       const f = sub.ok && sub.body && sub.body.filings && sub.body.filings.recent;
+      if (!label) label = (sub.body && sub.body.name ? String(sub.body.name).slice(0, 60) : '') || (old && old.label) || 'CIK ' + cik;
       const i = f ? f.form.findIndex((x) => x === '13F-HR' || x === '13F-HR/A') : -1;
       if (i < 0) { if (old) funds.push(old); continue; }
       const acc = f.accessionNumber[i], period = (f.reportDate && f.reportDate[i]) || '', filed = f.filingDate[i];
@@ -6078,6 +6266,7 @@ async function fetch13F(env) {
           cusip: x.cusip || (p && p.cusip) || null, tk: (p && p.cusip === x.cusip && p.tk) || (x.cusip && fm['C:' + x.cusip] && fm['C:' + x.cusip].us) || null };
       });
       try { await alert13F(env, label, cik, acc, top, (old && old.top) || []); } catch (e) { console.error('meldingen', e); }
+      if (old) { try { await alertPieSource(env, 'f13:' + cik, { id: acc, text: label + ' diende een nieuwe 13F-opgave in (peildatum ' + period + ').' }); } catch (e) { console.error('pie-bron', e); } }
       funds.push({ cik, label, acc, period, filed, total, n: all.length, top, names: all.map((x) => x.name).slice(0, 200) });
     } catch (e) {
       await noteExtError(env, 'sec', '13F ' + label + ': ' + String(e && e.message || e).slice(0, 80));

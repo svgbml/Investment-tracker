@@ -254,6 +254,8 @@ function parseHash() {
   const pk = Object.keys(PSEUDO).find((k) => PSEUDO[k] === h);
   if (pk) return { tk: pk };
   if (h.indexOf('volg/') === 0) return { tk: '~' + h.slice(5).toUpperCase() };
+  // Een pie op Plannen (uit een melding): #plannen/pie/<id> of #plannen/pie/<id>/koop (js/34-pies.js)
+  if (h.indexOf('plannen/pie/') === 0) { const a = h.slice(12).split('/'); return { q, page: 'plan', pie: { id: a[0], koop: a[1] === 'koop' } }; }
   return { q, page: h === 'bedrijven' ? 'list' : h === 'statistieken' || h === 'analyse' ? 'stats' : h === 'plannen' ? 'plan' : h === 'nieuws' ? 'news' : 'home' };
 }
 
@@ -268,6 +270,7 @@ function route(first) {
   }
   if (ui.detail) { pushedDetail = false; finishDetail(); }
   // Weergave uit de link eerst, anders de bewaarde keuze (idee 37)
+  if (r.pie && typeof pieUi === 'object') pieUi.pending = r.pie;
   const viewChanged = applyHashView(r.page, r.q);
   hvReady = true;
   // Stond de bewaarde tekening er al (snelle start)? Dan komt de eerste pagina niet nog eens binnenwandelen
