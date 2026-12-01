@@ -345,6 +345,16 @@ const marketSeries = (tk, range) => withoutTrades(tk, seriesFor(tk, range)).pts;
 // de waarde zelf (met je stortingen), zoals voorheen.
 function heroSeries(range) {
   const raw = seriesFor(TOTAL, range);
+  // Lange periodes: vóór de eerste meting de teruggerekende waarde (js/21-overzicht.js), gemarkeerd met est
+  if ((range === 'ytd' || range === '1y' || range === 'all') && typeof heroHistory === 'function') {
+    let H = null;
+    try { H = heroHistory(); } catch (e) { H = null; }
+    if (H && raw.length && H.pts.length) {
+      const from = range === 'ytd' ? new Date(new Date(M.lastT || Date.now()).getFullYear(), 0, 1).getTime() : range === '1y' ? (M.lastT || Date.now()) - 365 * DAY : -Infinity;
+      const est = H.pts.filter((p) => p.t >= from && p.t < raw[0].t);
+      if (est.length) return est.concat(raw);
+    }
+  }
   if ((range !== 'today' && range !== '3d') || raw.length < 2 || !M.companies.length) return raw;
   const lines = M.companies.map((c) => marketSeries(c.tk, range)).filter((pts) => pts.length);
   if (!lines.length) return raw;

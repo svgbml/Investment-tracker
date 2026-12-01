@@ -394,7 +394,10 @@ function makeDemoData() {
   const forms = [['10-Q', '', -9], ['8-K', '2.02', -10], ['8-K', '5.02', -34], ['DEF 14A', '', -60], ['10-K', '', -110]];
   const filingsPer = {};
   demoSyms.slice(0, 5).forEach((tk, i) => { filingsPer[tk] = { checked: dIn(0), list: forms.map(([f, it, d], k) => ({ date: dIn(d - i * 3 - k), form: f, desc: f, items: it, url: 'https://www.sec.gov/' })) }; });
-  const f13top = (names) => names.map(([nm, pct, chg], k) => ({ name: nm, value: Math.round(pct * 2.6e11), shares: 1e6 * (20 - k), pct, chg, isNew: chg === null && k === names.length - 1 }));
+  // Tickers zoals de Worker ze via OpenFIGI bij de CUSIP zet (bekende pies op Plannen)
+  const F13_TK = { 'APPLE INC': 'AAPL', 'AMERICAN EXPRESS CO': 'AXP', 'BANK AMER CORP': 'BAC', 'COCA COLA CO': 'KO', 'CHEVRON CORP NEW': 'CVX', 'OCCIDENTAL PETE CORP': 'OXY', 'MOODYS CORP': 'MCO', 'KRAFT HEINZ CO': 'KHC', 'CHUBB LIMITED': 'CB', 'ALPHABET INC': 'GOOGL',
+    'UBER TECHNOLOGIES INC': 'UBER', 'BROOKFIELD CORP': 'BN', 'RESTAURANT BRANDS INTL INC': 'QSR', 'HILTON WORLDWIDE HLDGS INC': 'HLT', 'AMAZON COM INC': 'AMZN' };
+  const f13top = (names) => names.map(([nm, pct, chg], k) => ({ name: nm, value: Math.round(pct * 2.6e11), shares: 1e6 * (20 - k), pct, chg, isNew: chg === null && k === names.length - 1, tk: F13_TK[nm] || null }));
   // Twee bestuurders die kort na elkaar zelf kopen (voor 'Insiders die samen kopen')
   if (research.MSFT) research.MSFT.insider = [{ name: 'Voorbeeld, D.', date: dIn(-6), code: 'P', change: 800, price: 410, shares: null }, { name: 'Voorbeeld, E.', date: dIn(-15), code: 'P', change: 1500, price: 402, shares: null }].concat(research.MSFT.insider || []);
   extraDemo.ext2 = {
@@ -449,6 +452,14 @@ function makeDemoData() {
     rebDone: {},
     realProj: false,
     inlegDag: 25,
+    volgPersonen: ['Anna Voorbeeld'],
+    // Eigen pie (js/34-pies.js): een deel van drie posities hoort bij de pie
+    pies: (() => {
+      const part = (tk) => { const p = positions.find((x) => x.ticker === tk); return p ? { q: +(p.quantity * 0.3).toFixed(4), c: p.cost * 0.3 } : { q: 0, c: 0 }; };
+      const sl = [['NVDA', 40], ['MSFT', 35], ['AAPL', 25]].map(([s2, w]) => Object.assign({ s: s2, w }, part(s2)));
+      return [{ id: 'demo-pie1', name: 'Voorbeeld: techniek', src: { kind: 'own' }, made: dIn(-90).slice(0, 10), cost: +sum(sl.map((x) => x.c)).toFixed(2),
+        slices: sl.map((x) => ({ s: x.s, w: x.w, q: x.q })), log: [{ t: dIn(-90).slice(0, 16), what: 'Koop', k: 'BUY', n: 3, fail: 0, eur: +sum(sl.map((x) => x.c)).toFixed(2) }] }];
+    })(),
   };
   // Hoe vaak een bedrijfspagina is geopend (normaal per apparaat bijgehouden; hier een voorbeeld)
   const demoViews = {};
@@ -476,7 +487,7 @@ function makeDemoData() {
   // Privacy en veiligheid: voorbeelden voor het meldingslogboek, het logboek, de apparaten en de vergelijking
   const demoPriv = {
     alerts: {
-      rules: { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 23, quietTo: 7, digest: false, digestHour: 18 },
+      rules: { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 23, quietTo: 7, digest: false, digestHour: 18, ma: 200, maWatch: true, breakeven: true },
       queue: [{ at: dIn(0), title: 'Voorbeeld: PLTR +6,1% vandaag' }],
       log: [
         { at: dIn(0), title: 'Voorbeeld: PLTR +6,1% vandaag', body: 'Palantir stijgt +6,1% sinds het slot van de vorige handelsdag.', mode: 'stille uren', devices: 0 },

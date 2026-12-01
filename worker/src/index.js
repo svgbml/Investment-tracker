@@ -1121,6 +1121,7 @@ async function tick(env, now, force) {
       } catch (e) { console.error('saldo', e); }
       try { const m = await alertMoves(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('meldingen', e); }
       try { const m = await checkPriceAlerts(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('koersalarm', e); }
+      try { const m = await alertBreakEven(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('break-even', e); }
       try { const m = await depositReminder(env, now); if (m) msgs.push(m); } catch (e) { console.error('inleg', e); }
     }
   }
@@ -1768,6 +1769,7 @@ async function buildData(env) {
 
   let market = null;
   try { market = await marketDataCached(env); } catch (e) { console.error('market', e); }
+  try { await alertMa(env, market, now); } catch (e) { console.error('gemiddelde', e); }
   let extra = {};
   try { extra = await extraData(env); } catch (e) { console.error('extra', e); }
 
@@ -2125,7 +2127,8 @@ async function saveSettings(env, body) {
     const hr = (x) => { const v = Math.floor(Number(x)); return isFinite(v) && v >= 0 && v <= 23 ? v : 0; };
     clean.alerts = { move: num2(a.move, 0, 50), earnings: !!a.earnings, insider: !!a.insider, drift: num2(a.drift, 0, 50),
       quietFrom: hr(a.quietFrom), quietTo: hr(a.quietTo), digest: !!a.digest, digestHour: a.digestHour === undefined ? 18 : hr(a.digestHour), ratings: a.ratings !== false,
-      news: ['all', 'official', 'off'].includes(a.news) ? a.news : 'all' };
+      news: ['all', 'official', 'off'].includes(a.news) ? a.news : 'all',
+      ma: [0, 50, 100, 200].includes(Number(a.ma)) ? Number(a.ma) : ALERT_DEFAULTS.ma, maWatch: a.maWatch !== false, breakeven: a.breakeven !== false };
   }
   if (body && typeof body.mailAmounts === 'boolean') clean.mailAmounts = body.mailAmounts;
   if (body && typeof body.depositReminder === 'boolean') clean.depositReminder = body.depositReminder;
@@ -2807,12 +2810,15 @@ async function figiTask(env) {
   try { map = JSON.parse((await getKv(env, 'figi')) || '{}'); } catch (e) { map = {}; }
   const today = parts(new Date()).day;
   const isins = [...new Set(Object.values(pe).map((x) => x && x.isin).filter((x) => /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(String(x || ''))))];
-  const todo = isins.filter((i) => figiStale(map[i], today)).sort((a, b) => (map[a] ? 1 : 0) - (map[b] ? 1 : 0));
+  // CUSIP's van de grootste posities uit de 13F-opgaven (bekende pies): sleutel "C:" + CUSIP
+  const cus = await f13Cusips(env);
+  const keys = isins.concat(cus.map((c) => 'C:' + c));
+  const todo = keys.filter((i) => figiStale(map[i], today)).sort((a, b) => (map[a] ? 1 : 0) - (map[b] ? 1 : 0));
   let calls = 0;
   if (todo.length && !(await srcDown(env, 'openfigi'))) {
     const batch = todo.slice(0, env.OPENFIGI_KEY ? 100 : 10);
     calls = 1;
-    const r = await figiMap(env.OPENFIGI_KEY, batch.map((i) => ({ idType: 'ID_ISIN', idValue: i })));
+    const r = await figiMap(env.OPENFIGI_KEY, batch.map((i) => (i.startsWith('C:') ? { idType: 'ID_CUSIP', idValue: i.slice(2) } : { idType: 'ID_ISIN', idValue: i })));
     if (r.status === 429) { await srcFail(env, 'openfigi', 'OpenFIGI-limiet (per minuut)', true); return calls; }
     if (r.status === 401 || r.status === 403) {
       await srcFail(env, 'openfigi', 'OpenFIGI weigert de sleutel (' + r.status + ')');
@@ -2824,9 +2830,11 @@ async function figiTask(env) {
     await noteExtError(env, 'openfigi', null);
     batch.forEach((i, k) => { map[i] = figiRecord(r.body[k], today); });
     // ISIN's die je niet meer hebt, na een half jaar opruimen
-    Object.keys(map).forEach((i) => { if (!isins.includes(i) && dayGap(today, map[i].d) > 180) delete map[i]; });
+    Object.keys(map).forEach((i) => { if (!keys.includes(i) && dayGap(today, map[i].d) > 180) delete map[i]; });
     await setKv(env, 'figi', JSON.stringify(map));
   }
+  // Ook als er niets op te vragen was: een nieuwe opgave kan CUSIP's hebben die al bekend zijn
+  if (cus.length) await f13Tickers(env, map);
   // Per ticker (en het symbool dat de bronnen gebruiken) de korte vorm voor de rest van de Worker en de site
   const bySym = {};
   Object.entries(pe).forEach(([tk, x]) => {
@@ -2839,13 +2847,31 @@ async function figiTask(env) {
   await setKv(env, 'figi_sym', JSON.stringify(bySym));
   return calls;
 }
-// Moet de figi-taak vandaag draaien? (een ISIN zonder regel of met een regel van 30 dagen of ouder)
+// Moet de figi-taak vandaag draaien? (een ISIN of 13F-CUSIP zonder regel of met een regel van 30 dagen of ouder)
 async function figiDue(env) {
   let pe = {}, map = {};
   try { pe = JSON.parse((await getKv(env, 'pos_extra')) || '{}'); } catch (e) { pe = {}; }
   try { map = JSON.parse((await getKv(env, 'figi')) || '{}'); } catch (e) { map = {}; }
   const today = parts(new Date()).day;
-  return Object.values(pe).some((x) => x && x.isin && figiStale(map[x.isin], today));
+  return Object.values(pe).some((x) => x && x.isin && figiStale(map[x.isin], today)) || (await f13Cusips(env)).some((c) => figiStale(map['C:' + c], today));
+}
+// CUSIP's van de grootste posities in de 13F-opgaven die je volgt (kv f13)
+async function f13Cusips(env) {
+  let f = {};
+  try { f = JSON.parse((await getKv(env, 'f13')) || '{}'); } catch (e) { f = {}; }
+  return [...new Set((f.funds || []).flatMap((x) => (x.top || []).map((t) => t.cusip)).filter((c) => /^[A-Z0-9]{9}$/.test(String(c || ''))))];
+}
+// De Amerikaanse ticker bij elke 13F-positie zetten (voor de bekende pies op de site); alleen schrijven als er iets verandert
+async function f13Tickers(env, map) {
+  let f = {};
+  try { f = JSON.parse((await getKv(env, 'f13')) || '{}'); } catch (e) { return; }
+  let changed = false;
+  (f.funds || []).forEach((x) => (x.top || []).forEach((t) => {
+    const r = t.cusip && map['C:' + t.cusip];
+    const tk = r && !r.none && r.us ? r.us : null;
+    if (tk && t.tk !== tk) { t.tk = tk; changed = true; }
+  }));
+  if (changed) await setKv(env, 'f13', JSON.stringify(f));
 }
 // Opnieuw vragen: geen regel, een regel van 30 dagen of ouder, of een oude regel van voor de Duitse ticker
 const figiStale = (f, today) => !f || dayGap(today, f.d) >= FIGI_MAX_AGE_DAYS || (!f.none && !('de' in f));
@@ -3431,6 +3457,17 @@ async function heldStocks(env) {
   return results.filter((r) => !ETF_RE.test(r.name || '') && !(fs[r.ticker] && fs[r.ticker].fund)).map((r) => ({ ticker: r.ticker, symbol: SYMBOL_MAP[r.ticker] || r.ticker }));
 }
 
+// Symbolen uit de eigen pies van de site (hoogstens PIE_SYM_MAX, in de volgorde van de pies)
+const PIE_SYM_MAX = 40;
+function piePrefSyms(s) {
+  const pies = s && s.prefs && Array.isArray(s.prefs.pies) ? s.prefs.pies : [];
+  const out = [];
+  pies.forEach((p) => (Array.isArray(p && p.slices) ? p.slices : []).forEach((x) => {
+    const sym = String((x && x.s) || '').toUpperCase();
+    if (/^[A-Z0-9][A-Z0-9.\-]{0,11}$/.test(sym) && !out.includes(sym)) out.push(sym);
+  }));
+  return out.slice(0, PIE_SYM_MAX);
+}
 // Volglijst: aandelen die je niet hebt maar wel wilt volgen (ticker = beurssymbool)
 async function watchStocks(env) {
   const s = await getSettings(env);
@@ -3440,6 +3477,8 @@ async function watchStocks(env) {
 async function extraStocks(env) {
   const s = await getSettings(env);
   const list = await watchStocks(env);
+  // Aandelen in je eigen pies (settings.prefs.pies) die je niet hebt: koersen voor de backtest en de orders
+  piePrefSyms(s).forEach((sym) => { if (!list.some((w) => w.symbol === sym)) list.push({ ticker: sym, symbol: sym, watch: true, pie: true }); });
   if (s && s.benchmark && !list.some((w) => w.symbol === s.benchmark)) list.push({ ticker: s.benchmark, symbol: s.benchmark, watch: true, bench: true });
   return list;
 }
@@ -4017,7 +4056,7 @@ function isDst(localIso) {
   return t >= start.getTime() + 2 * HOUR_MS && t < end.getTime() + 3 * HOUR_MS;
 }
 
-export const _test = { congressParse, unzipEntry, pdfText, ptrRows, robotsAllows, senateIndex, senatePtrRows, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
+export const _test = { maCross, piePrefSyms, figiTask, congressParse, unzipEntry, pdfText, ptrRows, robotsAllows, senateIndex, senatePtrRows, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
   tradingDay, usTradingDay, shiftDay, weekdayOf, srcPause, srcFail, srcOk, srcState, srcHistState, checkPositions, splitRatio,
   planResearch, uniqTasks, dbWatch, testKey, r2Backup, r2Info, r2Preview, healthInfo, budgetInfo, buildData, bumpMarket, ensureMarketTables, ensureIndexes, countingDb, flushCalls, srcFail, searchCompanies, checkPriceAlerts, saveMode, buildAllowed, seriesRows, todayState, seriesFull, newsKind, newsBreaking, flashMerge, newsWatch, marketDataCached, marketData, invalidateSeries, cfTrend, setBig, getBig, invalidateOrders,
   housekeeping, lastRows, ledgerCheck, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
@@ -4105,7 +4144,7 @@ async function sendPush(env, msg) {
 }
 
 // Stille uren staan uit (quietFrom gelijk aan quietTo) en meldingen gaan los, niet gebundeld
-const ALERT_DEFAULTS = { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 0, quietTo: 0, digest: false, digestHour: 18, ratings: true, news: 'all' };
+const ALERT_DEFAULTS = { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 0, quietTo: 0, digest: false, digestHour: 18, ratings: true, news: 'all', ma: 200, maWatch: true, breakeven: true };
 async function alertRules(env) { const s = await getSettings(env); return Object.assign({}, ALERT_DEFAULTS, (s && s.alerts) || {}); }
 
 // Eén keer per sleutel (bijvoorbeeld "move|2026-11-17|AAPL"); de laatste 400 sleutels worden onthouden.
@@ -4838,6 +4877,77 @@ async function checkPriceAlerts(env, rows, now) {
   return hits ? hits + ' koersalarmen.' : '';
 }
 
+// ---------- Break-even: een positie die weer boven je aankoopprijs komt ----------
+// Per positie onthouden of hij minstens BE_ARM onder de inleg stond (kv be_state); komt hij daarna weer op of boven
+// de inleg, dan één melding. Pas na een nieuwe daling van BE_ARM kan er weer een komen. Alleen schrijven als iets verandert.
+const BE_ARM = 0.02;
+async function alertBreakEven(env, rows, now) {
+  if (!(await alertRules(env)).breakeven || !(await pushSubs(env)).length) return '';
+  let st = {};
+  try { st = JSON.parse((await getKv(env, 'be_state')) || '{}'); } catch (e) { st = {}; }
+  const next = {}, hits = [];
+  for (const r of rows) {
+    if (r.ticker === TOTAL || !(r.value > 0) || r.unrealized == null) continue;
+    const cost = r.value - r.unrealized;
+    if (!(cost > 0)) continue;
+    const pct = r.unrealized / cost;
+    if (pct <= -BE_ARM) next[r.ticker] = 1;
+    else if (st[r.ticker] && pct >= 0) hits.push({ r, pct });
+    else if (st[r.ticker]) next[r.ticker] = 1;
+  }
+  for (const h of hits.slice(0, 5)) {
+    await alertOnce(env, 'be|' + h.r.ticker + '|' + parts(now).day, {
+      title: h.r.ticker + ' staat weer boven je aankoopprijs',
+      body: (h.r.name || h.r.ticker) + ' is weer ' + nlEur(h.r.value) + ' waard, ' + (h.pct * 100).toFixed(1).replace('.', ',') + '% boven wat je erin stak. Geen advies om te verkopen of bij te kopen.',
+      url: '#bedrijf/' + encodeURIComponent(h.r.ticker), tag: 'be-' + h.r.ticker,
+    }, now);
+  }
+  if (JSON.stringify(next) !== JSON.stringify(st)) await setKv(env, 'be_state', JSON.stringify(next));
+  return hits.length ? hits.length + ' meldingen over break-even.' : '';
+}
+
+// ---------- Voortschrijdend gemiddelde: de slotkoers kruist het gemiddelde van de laatste N dagen ----------
+// Uit de dagkoersen die de marktgegevens al hebben (geen extra rijen of verzoeken). Eén keer per nieuwe koersdag
+// (kv ma_checked); alleen een kruising op de laatste dag geeft een melding.
+function maCross(pts, n) {
+  if (!Array.isArray(pts) || pts.length < n + 1) return null;
+  const c = pts.map((p) => Number(p[1]));
+  const avg = (end) => { let a = 0; for (let i = end - n + 1; i <= end; i++) a += c[i]; return a / n; };
+  const L = c.length - 1;
+  const now = c[L] - avg(L), before = c[L - 1] - avg(L - 1);
+  if (!isFinite(now) || !isFinite(before)) return null;
+  if (before < 0 && now > 0) return { dir: 'up', day: pts[L][0], price: c[L], ma: avg(L) };
+  if (before > 0 && now < 0) return { dir: 'down', day: pts[L][0], price: c[L], ma: avg(L) };
+  return null;
+}
+async function alertMa(env, market, now) {
+  if (!market || !market.prices) return '';
+  const rules = await alertRules(env);
+  const n = Number(rules.ma);
+  if (!(n > 0)) return '';
+  const held = Object.entries(market.symbols || {}).map(([tk, sym]) => ({ tk, sym, own: true }));
+  // Alleen je eigen volglijst (market.watch bevat ook de maatstaf)
+  const wl = new Set(((await getSettings(env)).watchlist || []).map(String));
+  const watch = rules.maWatch ? (market.watch || []).filter((x) => wl.has(x) && !held.some((h) => h.sym === x)).map((x) => ({ tk: x, sym: x, own: false })) : [];
+  const last = [...held, ...watch].map((h) => { const p = market.prices[h.sym]; return p && p.length ? p[p.length - 1][0] : ''; }).sort().pop() || '';
+  if (!last || (await getKv(env, 'ma_checked')) === last + '|' + n) return '';
+  await setKv(env, 'ma_checked', last + '|' + n);
+  if (!(await pushSubs(env)).length) return '';
+  let sent = 0;
+  for (const h of [...held, ...watch]) {
+    const x = maCross(market.prices[h.sym], n);
+    if (!x || x.day !== last || sent >= 5) continue;
+    sent++;
+    const f = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+    await alertOnce(env, 'ma|' + h.sym + '|' + x.day + '|' + x.dir, {
+      title: h.tk + (x.dir === 'up' ? ' boven' : ' onder') + ' het ' + n + '-daags gemiddelde',
+      body: 'Slotkoers ' + f(x.price) + ', gemiddelde van de laatste ' + n + ' handelsdagen ' + f(x.ma) + (h.own ? '' : ' (volglijst)') + '. Een rekensignaal, geen advies.',
+      url: h.own ? '#bedrijf/' + encodeURIComponent(h.tk) : '#volg/' + encodeURIComponent(h.sym), tag: 'ma-' + h.sym,
+    }, now);
+  }
+  return sent ? sent + ' meldingen over het gemiddelde.' : '';
+}
+
 // ---------- Inleg deze maand: herinnering vanaf de 25e ----------
 async function depositsThisMonth(env, now) {
   const p = parts(now);
@@ -5458,7 +5568,8 @@ function parse13F(txt) {
     if (xmlTag(b, 'putCall')) return; // opties niet meetellen
     const nm = xmlTag(b, 'nameOfIssuer'), v = Number(xmlTag(b, 'value')) || 0, sh = Number(xmlTag(b, 'sshPrnamt')) || 0;
     if (!nm) return;
-    const o = by.get(nm) || { name: nm, value: 0, shares: 0 };
+    const cu = xmlTag(b, 'cusip').toUpperCase();
+    const o = by.get(nm) || { name: nm, value: 0, shares: 0, cusip: /^[A-Z0-9]{9}$/.test(cu) ? cu : null };
     o.value += v; o.shares += sh; by.set(nm, o);
   });
   return [...by.values()].sort((a, b) => b.value - a.value);
@@ -5531,7 +5642,7 @@ function congressView(all, names, txMap) {
   const since = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
   const withUrl = (p) => ({ name: (p.first + ' ' + p.last).trim(), state: p.state, date: p.date, docId: p.docId, url: p.url || congressPdf(p.year, p.docId), chamber: p.chamber === 'S' ? 'S' : 'H' });
   // Uitgelezen transacties (hoogstens 25 regels per melding) bij de meldingen van wie je volgt
-  const withTx = (p, i) => { const o = withUrl(p), t = T[p.docId]; if (t && i < 6) Object.assign(o, { tx: t.rows ? t.rows.slice(0, 25) : [], more: t.rows && t.rows.length > 25 ? t.rows.length - 25 : 0, why: t.why || null }); else if (t) o.tx = []; return o; };
+  const withTx = (p, i) => { const o = withUrl(p), t = T[p.docId]; if (t && i < 12) Object.assign(o, { tx: t.rows ? t.rows.slice(0, 25) : [], more: t.rows && t.rows.length > 25 ? t.rows.length - 25 : 0, why: t.why || null }); else if (t) o.tx = []; return o; };
   const sorted = all.slice().sort((a, b) => b.date.localeCompare(a.date) || b.docId.localeCompare(a.docId));
   const people = names.map((q) => {
     const hits = sorted.filter((p) => congressHit(q, p));
@@ -5939,6 +6050,9 @@ async function fetch13F(env) {
   try { prev = JSON.parse((await getKv(env, 'f13')) || '{}'); } catch (e) { prev = {}; }
   const funds = [];
   let used = 0;
+  // Al bekende tickers bij een CUSIP (OpenFIGI, zie figiTask): meteen bij een nieuwe opgave zetten
+  let fm = {};
+  try { fm = JSON.parse((await getKv(env, 'figi')) || '{}'); } catch (e) { fm = {}; }
   for (const [cik, label] of F13_FUNDS) {
     const old = (prev.funds || []).find((x) => x.cik === cik);
     try {
@@ -5960,7 +6074,8 @@ async function fetch13F(env) {
       const before = new Map(((old && old.top) || []).map((x) => [x.name, x]));
       const top = all.slice(0, 15).map((x) => {
         const p = before.get(x.name);
-        return { name: x.name, value: x.value, shares: x.shares, pct: total ? x.value / total : 0, chg: p && p.shares ? x.shares / p.shares - 1 : null, isNew: !!old && !p };
+        return { name: x.name, value: x.value, shares: x.shares, pct: total ? x.value / total : 0, chg: p && p.shares ? x.shares / p.shares - 1 : null, isNew: !!old && !p,
+          cusip: x.cusip || (p && p.cusip) || null, tk: (p && p.cusip === x.cusip && p.tk) || (x.cusip && fm['C:' + x.cusip] && fm['C:' + x.cusip].us) || null };
       });
       try { await alert13F(env, label, cik, acc, top, (old && old.top) || []); } catch (e) { console.error('meldingen', e); }
       funds.push({ cik, label, acc, period, filed, total, n: all.length, top, names: all.map((x) => x.name).slice(0, 200) });

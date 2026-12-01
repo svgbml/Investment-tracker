@@ -135,7 +135,7 @@ await test('inloggen met de Trading 212-sleutel, met limiet per verbinding', asy
 
 await test('instellingen: meldingsregels, notities en rekeningen', async () => {
   const r = await jsonOf(await req('/api/settings', { method: 'POST', body: { alerts: { move: 4, earnings: true, insider: false, drift: 6 }, mailAmounts: false, notes: { 'AAPL|1767348000000': 'Waarom' }, accounts: [{ name: 'Broker', cash: 10, holdings: [{ name: 'X', value: 5 }] }] } }));
-  assert.deepEqual(r.settings.alerts, { move: 4, earnings: true, insider: false, drift: 6, quietFrom: 0, quietTo: 0, digest: false, digestHour: 18, ratings: true, news: 'all' });
+  assert.deepEqual(r.settings.alerts, { move: 4, earnings: true, insider: false, drift: 6, quietFrom: 0, quietTo: 0, digest: false, digestHour: 18, ratings: true, news: 'all', ma: 200, maWatch: true, breakeven: true });
   assert.equal(r.settings.mailAmounts, false);
   assert.equal(r.settings.accounts[0].holdings[0].value, 5);
 });
@@ -1779,6 +1779,70 @@ await test('dagbundel: alles samen, één keer per dag vanaf het gekozen uur', a
   await req('/api/settings', { method: 'POST', body: { alerts: { move: 5, earnings: true, insider: true, drift: 5 } } });
   setKv('alert_queue', '[]');
   setKv('alerts_sent', '{}');
+});
+
+await test('bekende pies: CUSIP uit de 13F naar een ticker via OpenFIGI, en pie-aandelen krijgen koersen', async () => {
+  const T = WM._test;
+  // parse13F bewaart de CUSIP
+  const rows = WM.parse13F('<informationTable><infoTable><nameOfIssuer>APPLE INC</nameOfIssuer><cusip>037833100</cusip><value>900</value><shrsOrPrnAmt><sshPrnamt>40</sshPrnamt></shrsOrPrnAmt></infoTable></informationTable>');
+  assert.equal(rows[0].cusip, '037833100');
+  setKv('src_health', {});
+  setKv('figi', {});
+  setKv('pos_extra', {});
+  const f13Before = kv('f13');
+  setKv('f13', { updated: '2026-11-20', funds: [{ cik: 1067983, label: 'Berkshire Hathaway (Warren Buffett)', top: [{ name: 'APPLE INC', pct: 0.6, cusip: '037833100' }, { name: 'ONBEKEND', pct: 0.4, cusip: '000000000' }] }] });
+  let jobs = null;
+  routes = [[/api\.openfigi\.com\/v3\/mapping/, (u, init) => {
+    jobs = JSON.parse(init.body);
+    return reply(jobs.map((j) => (j.idValue === '037833100' ? { data: [{ name: 'APPLE INC', ticker: 'AAPL', exchCode: 'US', securityType: 'Common Stock' }] } : { warning: 'No identifier found.' })));
+  }]];
+  await T.figiTask(env);
+  assert.ok(jobs && jobs.every((j) => j.idType === 'ID_CUSIP'), JSON.stringify(jobs));
+  const f = JSON.parse(kv('f13'));
+  assert.equal(f.funds[0].top[0].tk, 'AAPL', 'ticker bij de positie');
+  assert.equal(f.funds[0].top[1].tk, undefined, 'onbekende CUSIP blijft zonder ticker');
+  // Aandelen uit de eigen pies (settings.prefs.pies) gaan mee voor koersen en profielen
+  assert.deepEqual(T.piePrefSyms({ prefs: { pies: [{ slices: [{ s: 'nvda', w: 50 }, { s: 'AAPL', w: 50 }] }, { slices: [{ s: 'AAPL' }, { s: 'bad sym!' }] }] } }), ['NVDA', 'AAPL']);
+  assert.deepEqual(T.piePrefSyms({}), []);
+  if (f13Before) setKv('f13', f13Before);
+  routes = [];
+});
+
+await test('break-even: melding als een positie weer boven de inleg komt, één keer', async () => {
+  ['alerts_sent', 'alert_queue', 'alert_log', 'digest_day'].forEach((k) => setKv(k, k === 'alert_queue' || k === 'alert_log' ? '[]' : '{}'));
+  await req('/api/settings', { method: 'POST', body: { priceAlerts: [] } });
+  await req('/api/push/subscribe', { method: 'POST', body: { sub: { endpoint: 'https://push.test/abc', keys: { p256dh: b64u(pubRaw), auth: b64u(sub.auth) } } } });
+  await req('/api/settings', { method: 'POST', body: { alerts: { move: 0, earnings: true, insider: true, drift: 5, breakeven: true, ma: 0 } } });
+  const pushes = [];
+  const catchP = [[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]];
+  // AAPL stond eerder minstens 2% onder de inleg (be_state); nu € 50 erboven: één melding
+  setKv('be_state', { AAPL: 1 });
+  routes = t212Routes().concat(catchP);
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-24T14:00:00Z') });
+  await new Promise((r) => setTimeout(r, 50));
+  const be = pushes.filter((p) => /boven je aankoopprijs/.test(p.title));
+  assert.equal(be.length, 1, 'één break-evenmelding: ' + JSON.stringify(pushes));
+  assert.match(be[0].title, /^AAPL/);
+  assert.deepEqual(JSON.parse(kv('be_state')), {}, 'daarna niet meer gewapend');
+  // Volgende meting: geen nieuwe melding
+  await cronRun({ cron: '*/10 * * * *', scheduledTime: Date.parse('2026-11-24T14:10:00Z') });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(pushes.filter((p) => /boven je aankoopprijs/.test(p.title)).length, 1, 'niet twee keer');
+  // Een positie die nooit onder de inleg stond, geeft niets (VUAG staat € 20 boven)
+  assert.ok(!pushes.some((p) => /VUAG/.test(p.title)), 'geen melding zonder eerdere daling');
+  await req('/api/settings', { method: 'POST', body: { alerts: { move: 5, earnings: true, insider: true, drift: 5 } } });
+  setKv('alerts_sent', '{}'); setKv('alert_log', '[]'); setKv('be_state', '{}');
+});
+
+await test('voortschrijdend gemiddelde: kruising op de laatste dag', async () => {
+  const { maCross } = WM._test;
+  const days = (vals) => vals.map((v, i) => ['2026-10-' + String(i + 1).padStart(2, '0'), v]);
+  // Vijf dagen rond 100, dan onder het gemiddelde, en op de laatste dag erboven
+  assert.equal(maCross(days([100, 100, 100, 100, 100, 95, 110]), 5).dir, 'up');
+  assert.equal(maCross(days([100, 100, 100, 100, 100, 105, 90]), 5).dir, 'down');
+  assert.equal(maCross(days([100, 101, 102, 103, 104, 105, 106]), 5), null, 'geen kruising');
+  assert.equal(maCross(days([100, 100, 100]), 5), null, 'te weinig dagen');
+  assert.equal(maCross(days([100, 100, 100, 100, 100, 95, 110]), 5).day, '2026-10-07');
 });
 
 await test('apparaatcodes: eigen code per apparaat, en uitloggen op alle apparaten', async () => {
