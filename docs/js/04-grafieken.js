@@ -181,7 +181,14 @@ function lineChart(host, sets, o) {
   if (o.xl && o.xfmt) {
     const k = Math.min(o.xcount || 4, n);
     const labs = [];
-    for (let j = 0; j < k; j++) labs.push('<span>' + esc(o.xfmt(main[Math.round((j * (n - 1)) / (k - 1))].t)) + '</span>');
+    // xpos: elk label staat precies onder zijn punt (de labelstrook is dan even breed als de grafiek)
+    for (let j = 0; j < k; j++) {
+      const i = Math.round((j * (n - 1)) / (k - 1));
+      const xp = X(i) / 10;
+      labs.push(o.xpos ? '<span class="xp' + (j === 0 ? ' l' : j === k - 1 ? ' r' : '') + '" style="left:' + xp.toFixed(2) + '%">' + esc(o.xfmt(main[i].t)) + '</span>'
+        : '<span>' + esc(o.xfmt(main[i].t)) + '</span>');
+    }
+    o.xl.classList.toggle('xpos', !!o.xpos);
     o.xl.innerHTML = labs.join('');
   }
   chartAlt(host, sets, o, main, ser);
@@ -612,8 +619,9 @@ const HERO_PIN_KINDS = [['high', 'Hoogste punt'], ['dep', 'Storting'], ['buy', '
 function heroMarkers(pts, range) {
   const markers = [];
   if (pts.length > 2) {
-    let mi = 0;
-    pts.forEach((p, i) => { if (p.v > pts[mi].v) mi = i; });
+    // Het hoogste gemeten punt (een teruggerekend deel telt niet mee)
+    let mi = Math.max(0, pts.findIndex((p) => !p.est));
+    pts.forEach((p, i) => { if (!p.est && p.v > pts[mi].v) mi = i; });
     markers.push({ i: mi, label: 'hoogste ' + eur(pts[mi].v), kind: 'high' });
     if (range === 'all' || range === '1m') {
       M.weeks.filter((w) => isNum(w.newDeposits) && w.newDeposits > 0 && w.t >= pts[0].t && w.t <= pts[pts.length - 1].t + DAY)
@@ -664,16 +672,23 @@ function drawHero(p, animate) {
   const cmp = heroCmpSets(pts);
   const pins = heroMarkers(pts, r);
   // Op de computer staat de waarde over de grafiek heen: de lijn blijft in het onderste deel
-  lineChart($(p + 'hero-chart'), /** @type {any[]} */ ([{ pts, color: C.accent, width: 2.5, label: 'Jouw beleggingen', fill: true }]).concat(cmp.sets), {
-    animate, markers: pins, xl: $(p + 'hero-x'), xfmt: xFmt(r, pts), tfmt: tFmt(r, pts), top: p ? undefined : 0.44,
+  // Teruggerekend deel (vóór de eerste meting): een lichtere streeplijn, het gemeten deel de gewone lijn
+  const nEst = pts.filter((x) => x.est).length;
+  const mainPts = nEst ? pts.map((x) => (x.est ? { t: x.t, v: null } : x)) : pts;
+  const estSet = nEst ? [{ pts: pts.slice(0, nEst + 1).map((x) => ({ t: x.t, v: x.v })), color: C.accent, dash: true, width: 2, label: 'Teruggerekend' }] : [];
+  lineChart($(p + 'hero-chart'), /** @type {any[]} */ ([{ pts: mainPts, color: C.accent, width: 2.5, label: 'Jouw beleggingen', fill: true }]).concat(estSet, cmp.sets), {
+    animate, markers: pins, xl: $(p + 'hero-x'), xpos: true, xcount: p ? 3 : 5, xfmt: xFmt(r, pts), tfmt: tFmt(r, pts), top: p ? undefined : 0.44,
     fine: (a, b) => heroFine(a, b, p), fineTfmt: (t) => fDT.format(t),
     empty: 'Nog te weinig metingen voor deze periode. De tracker meet op werkdagen de hele dag, elke 10 minuten.',
   });
   // Zei de lijn iets anders dan de waarde zelf, dan staat erbij dat aan- en verkopen eruit zijn gehaald
   heroLegend(p, pins);
   const raw = seriesFor(TOTAL, r);
-  const tradesOut = pts !== raw && pts.some((x, i) => raw[i] && Math.abs(x.v - raw[i].v) > 0.5);
-  $(p + 'hero-note').textContent = [cmp.note, coverageNote(r, pts), tradesOut ? 'Aan- en verkopen tellen niet mee: de lijn toont de koersbeweging van je huidige posities.' : ''].filter(Boolean).join(' ');
+  const tradesOut = !nEst && pts !== raw && pts.some((x, i) => raw[i] && Math.abs(x.v - raw[i].v) > 0.5);
+  const H = nEst && typeof heroHistory === 'function' ? heroHistory() : null;
+  const estNote = nEst ? 'Streeplijn tot ' + fD.format(pts[nEst].t) + ': teruggerekend uit je orders en de slotkoersen van die dagen' +
+    (H && H.fallback ? '; waar geen koers bekend is, telt de aankoopprijs' : '') + '. Een schatting, geen meting.' : '';
+  $(p + 'hero-note').textContent = [cmp.note, estNote || coverageNote(r, pts), tradesOut ? 'Aan- en verkopen tellen niet mee: de lijn toont de koersbeweging van je huidige posities.' : ''].filter(Boolean).join(' ');
   setMini();
 }
 

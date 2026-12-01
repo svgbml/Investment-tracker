@@ -124,6 +124,11 @@ body[data-page="home"] .topbar .updated { color: var(--band-ink); }
 .cursor-dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid #FFFFFF; pointer-events: none; box-shadow: 0 1px 3px rgba(20, 24, 31, .3); }
 .xlabels { display: flex; justify-content: space-between; gap: 8px; padding: 8px 48px 12px; font-size: 13px; color: var(--band-ink); }
 .tile .xlabels { padding: 6px 0 0; color: var(--ink-2); }
+/* Labels op de plek van hun punt (lineChart: xpos) */
+.xlabels.xpos { position: relative; display: block; min-height: 2.6em; }
+.xlabels.xpos > .xp { position: absolute; top: 8px; transform: translateX(-50%); white-space: nowrap; }
+.xlabels.xpos > .xp.l { transform: none; margin-left: 8px; }
+.xlabels.xpos > .xp.r { transform: translateX(-100%); margin-left: -8px; }
 .marker { position: absolute; display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -100%); pointer-events: none; }
 .marker.r { transform: translate(-100%, -100%); align-items: flex-end; }
 .marker.l { transform: translate(0, -100%); align-items: flex-start; }
