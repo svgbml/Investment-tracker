@@ -18,6 +18,8 @@
  * De tabellen maakt de Worker zelf aan.
  */
 
+import { EXTRA_COMPANIES } from './bedrijven.js';
+
 const TZ = 'Europe/Amsterdam';
 const LIVE_WEEKDAYS = [1, 2, 3, 4, 5];
 // Handelsuren (Europa en VS): daarbuiten haalt de Worker naast het meten ook orders en marktgegevens op
@@ -3131,7 +3133,7 @@ async function secCikOf(env, sym) {
   try { ciks = JSON.parse((await getKv(env, 'sec_cik')) || '{}'); } catch (e) { ciks = {}; }
   if (ciks[sym]) return String(ciks[sym]).padStart(10, '0');
   let list = [];
-  try { list = JSON.parse((await getKv(env, 'companies')) || '[]'); } catch (e) { list = []; }
+  try { list = JSON.parse((await getBig(env, 'companies')) || '[]'); } catch (e) { list = []; }
   const alt = sym.replace('-', '.');
   const hit = list.find((x) => x[0] === sym || x[0] === alt);
   return hit && hit[2] ? String(hit[2]).padStart(10, '0') : null;
@@ -3772,9 +3774,10 @@ async function planMarket(env) {
   // Economische agenda (FRED, met sleutel) en Trading 212-pies, één keer per dag
   if (env.FRED_KEY) tasks.push('econ');
   if (env.T212_KEY && env.T212_SECRET) tasks.push('pies');
-  if (flags.trading && env.T212_KEY && env.T212_SECRET) {
+  if (env.T212_KEY && env.T212_SECRET) {
+    // Instrumentenlijst (handelen en zoeken voor de volglijst): één keer per week, alleen de kleine metaregel lezen
     let ins = null;
-    try { ins = JSON.parse((await getKv(env, 'instruments')) || 'null'); } catch (e) { ins = null; }
+    try { ins = JSON.parse((await getKv(env, 'instruments_meta')) || 'null'); } catch (e) { ins = null; }
     if (!ins || (ins.updated || '') < new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)) tasks.push('instr');
   }
   if (eodBackupKeys(env)) {
@@ -4223,7 +4226,7 @@ function isDst(localIso) {
 
 export const _test = { alertHoldings, maCross, rsiLast, yearRange, isoWeek, f13Extra, piePrefSyms, figiTask, congressParse, unzipEntry, pdfText, ptrRows, robotsAllows, senateIndex, senatePtrRows, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
   tradingDay, usTradingDay, shiftDay, weekdayOf, srcPause, srcFail, srcOk, srcState, srcHistState, checkPositions, splitRatio,
-  planResearch, uniqTasks, dbWatch, testKey, r2Backup, r2Info, r2Preview, healthInfo, budgetInfo, buildData, bumpMarket, ensureMarketTables, ensureIndexes, countingDb, flushCalls, srcFail, searchCompanies, checkPriceAlerts, saveMode, buildAllowed, seriesRows, todayState, seriesFull, newsKind, newsBreaking, flashBreakingNow, flashMerge, newsWatch, marketDataCached, marketData, invalidateSeries, cfTrend, setBig, getBig, invalidateOrders,
+  planResearch, uniqTasks, dbWatch, testKey, r2Backup, r2Info, r2Preview, healthInfo, budgetInfo, buildData, bumpMarket, ensureMarketTables, ensureIndexes, countingDb, flushCalls, srcFail, searchCompanies, t212Symbol, t212Companies, fetchInstruments, checkPriceAlerts, saveMode, buildAllowed, seriesRows, todayState, seriesFull, newsKind, newsBreaking, flashBreakingNow, flashMerge, newsWatch, marketDataCached, marketData, invalidateSeries, cfTrend, setBig, getBig, invalidateOrders,
   housekeeping, lastRows, ledgerCheck, cashHistNext, depositRows, saveDeposits, extraStocks, ddNext, alertDrawdown, alertEvents, splitText, alertTenders, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
 
 
@@ -5310,72 +5313,10 @@ async function refreshCompanies(env) {
   const r = await getJson('https://www.sec.gov/files/company_tickers.json', { 'User-Agent': 'investment-tracker (' + env.SEC_CONTACT + ')', Accept: 'application/json' });
   if (!r.ok || !r.body) { await noteExtError(env, 'sec', 'Bedrijvenlijst: SEC gaf ' + r.status); return 1; }
   const list = Object.values(r.body).filter((x) => x && x.ticker && x.title).map((x) => [String(x.ticker).toUpperCase().replace('-', '.'), String(x.title).slice(0, 70), Number(x.cik_str) || 0]);
-  await setKv(env, 'companies', JSON.stringify(list));
+  await setBig(env, 'companies', JSON.stringify(list));   // ruim 10.000 regels: in stukken (max 2 MB per rij)
   await setKv(env, 'companies_meta', JSON.stringify({ n: list.length, updated: parts(new Date()).day, source: 'SEC' }));
   return 1;
 }
-// Vaste lijst met Europese noteringen (symbolen zoals FMP en Finnhub ze schrijven): de SEC-lijst kent alleen Amerikaanse bedrijven,
-// en zo vind je ze ook zonder Finnhub-sleutel. Alleen om te zoeken; geen advies.
-const EXTRA_COMPANIES = [
-  ['ASML.AS', 'ASML Holding', 'Amsterdam'], ['ADYEN.AS', 'Adyen', 'Amsterdam'], ['SHELL.AS', 'Shell', 'Amsterdam'],
-  ['INGA.AS', 'ING Groep', 'Amsterdam'], ['PHIA.AS', 'Philips', 'Amsterdam'], ['HEIA.AS', 'Heineken', 'Amsterdam'],
-  ['AD.AS', 'Ahold Delhaize', 'Amsterdam'], ['WKL.AS', 'Wolters Kluwer', 'Amsterdam'], ['REN.AS', 'RELX', 'Amsterdam'],
-  ['UNA.AS', 'Unilever', 'Amsterdam'], ['PRX.AS', 'Prosus', 'Amsterdam'], ['ASM.AS', 'ASM International', 'Amsterdam'],
-  ['BESI.AS', 'BE Semiconductor Industries', 'Amsterdam'], ['ABN.AS', 'ABN AMRO', 'Amsterdam'], ['ASRNL.AS', 'ASR Nederland', 'Amsterdam'],
-  ['NN.AS', 'NN Group', 'Amsterdam'], ['AGN.AS', 'Aegon', 'Amsterdam'], ['KPN.AS', 'KPN', 'Amsterdam'], ['RAND.AS', 'Randstad', 'Amsterdam'],
-  ['IMCD.AS', 'IMCD', 'Amsterdam'], ['DSFIR.AS', 'DSM-Firmenich', 'Amsterdam'], ['AKZA.AS', 'Akzo Nobel', 'Amsterdam'],
-  ['MT.AS', 'ArcelorMittal', 'Amsterdam'], ['UMG.AS', 'Universal Music Group', 'Amsterdam'], ['EXO.AS', 'Exor', 'Amsterdam'],
-  ['INPST.AS', 'InPost', 'Amsterdam'], ['BAMNB.AS', 'Koninklijke BAM', 'Amsterdam'], ['FUR.AS', 'Fugro', 'Amsterdam'],
-  ['SBMO.AS', 'SBM Offshore', 'Amsterdam'], ['AALB.AS', 'Aalberts', 'Amsterdam'], ['ARCAD.AS', 'Arcadis', 'Amsterdam'], ['VPK.AS', 'Vopak', 'Amsterdam'],
-  ['CRBN.AS', 'Corbion', 'Amsterdam'], ['BFIT.AS', 'Basic-Fit', 'Amsterdam'], ['TOM2.AS', 'TomTom', 'Amsterdam'],
-  ['FLOW.AS', 'Flow Traders', 'Amsterdam'], ['ALFEN.AS', 'Alfen', 'Amsterdam'], ['PNL.AS', 'PostNL', 'Amsterdam'], ['HEIJM.AS', 'Heijmans', 'Amsterdam'],
-  ['AMG.AS', 'AMG Critical Materials', 'Amsterdam'], ['CTPNV.AS', 'CTP', 'Amsterdam'], ['LIGHT.AS', 'Signify', 'Amsterdam'],
-  ['ALLFG.AS', 'Allfunds', 'Amsterdam'], ['WHA.AS', 'Wereldhave', 'Amsterdam'], ['FER.AS', 'Ferrovial', 'Amsterdam'],
-  ['STLAM.AS', 'Stellantis', 'Amsterdam'], ['ABI.BR', 'AB InBev', 'Brussel'], ['UCB.BR', 'UCB', 'Brussel'], ['KBC.BR', 'KBC Groep', 'Brussel'],
-  ['ARGX.BR', 'argenx', 'Brussel'], ['SOLB.BR', 'Solvay', 'Brussel'], ['SYENS.BR', 'Syensqo', 'Brussel'], ['GBLB.BR', 'GBL', 'Brussel'],
-  ['AGS.BR', 'Ageas', 'Brussel'], ['ACKB.BR', 'Ackermans & van Haaren', 'Brussel'], ['DIE.BR', "D'Ieteren", 'Brussel'], ['ELI.BR', 'Elia', 'Brussel'],
-  ['UMI.BR', 'Umicore', 'Brussel'], ['WDP.BR', 'WDP', 'Brussel'], ['AED.BR', 'Aedifica', 'Brussel'], ['COFB.BR', 'Cofinimmo', 'Brussel'],
-  ['PROX.BR', 'Proximus', 'Brussel'], ['LOTB.BR', 'Lotus Bakeries', 'Brussel'], ['SOF.BR', 'Sofina', 'Brussel'], ['BEKB.BR', 'Bekaert', 'Brussel'],
-  ['MELE.BR', 'Melexis', 'Brussel'], ['GLPG.BR', 'Galapagos', 'Brussel'], ['SAP.DE', 'SAP', 'Xetra'], ['SIE.DE', 'Siemens', 'Xetra'],
-  ['ALV.DE', 'Allianz', 'Xetra'], ['DTE.DE', 'Deutsche Telekom', 'Xetra'], ['MBG.DE', 'Mercedes-Benz', 'Xetra'], ['BMW.DE', 'BMW', 'Xetra'],
-  ['VOW3.DE', 'Volkswagen (pref.)', 'Xetra'], ['BAS.DE', 'BASF', 'Xetra'], ['BAYN.DE', 'Bayer', 'Xetra'], ['IFX.DE', 'Infineon', 'Xetra'],
-  ['ADS.DE', 'adidas', 'Xetra'], ['MUV2.DE', 'Munich Re', 'Xetra'], ['DBK.DE', 'Deutsche Bank', 'Xetra'], ['CBK.DE', 'Commerzbank', 'Xetra'],
-  ['DB1.DE', 'Deutsche Börse', 'Xetra'], ['DHL.DE', 'DHL Group', 'Xetra'], ['RWE.DE', 'RWE', 'Xetra'], ['EOAN.DE', 'E.ON', 'Xetra'],
-  ['HEN3.DE', 'Henkel (pref.)', 'Xetra'], ['MRK.DE', 'Merck KGaA', 'Xetra'], ['RHM.DE', 'Rheinmetall', 'Xetra'], ['HNR1.DE', 'Hannover Rück', 'Xetra'],
-  ['SY1.DE', 'Symrise', 'Xetra'], ['BEI.DE', 'Beiersdorf', 'Xetra'], ['CON.DE', 'Continental', 'Xetra'], ['P911.DE', 'Porsche AG', 'Xetra'],
-  ['PAH3.DE', 'Porsche SE', 'Xetra'], ['DTG.DE', 'Daimler Truck', 'Xetra'], ['SHL.DE', 'Siemens Healthineers', 'Xetra'],
-  ['ENR.DE', 'Siemens Energy', 'Xetra'], ['MTX.DE', 'MTU Aero Engines', 'Xetra'], ['VNA.DE', 'Vonovia', 'Xetra'], ['ZAL.DE', 'Zalando', 'Xetra'],
-  ['QIA.DE', 'Qiagen', 'Xetra'], ['HEI.DE', 'Heidelberg Materials', 'Xetra'], ['FRE.DE', 'Fresenius', 'Xetra'],
-  ['SRT3.DE', 'Sartorius (pref.)', 'Xetra'], ['PUM.DE', 'Puma', 'Xetra'], ['HFG.DE', 'HelloFresh', 'Xetra'], ['DHER.DE', 'Delivery Hero', 'Xetra'],
-  ['HAG.DE', 'Hensoldt', 'Xetra'], ['R3NK.DE', 'Renk', 'Xetra'], ['MC.PA', 'LVMH', 'Parijs'], ['OR.PA', "L'Oréal", 'Parijs'],
-  ['RMS.PA', 'Hermès', 'Parijs'], ['TTE.PA', 'TotalEnergies', 'Parijs'], ['SAN.PA', 'Sanofi', 'Parijs'], ['AIR.PA', 'Airbus', 'Parijs'],
-  ['SU.PA', 'Schneider Electric', 'Parijs'], ['AI.PA', 'Air Liquide', 'Parijs'], ['BNP.PA', 'BNP Paribas', 'Parijs'], ['SAF.PA', 'Safran', 'Parijs'],
-  ['EL.PA', 'EssilorLuxottica', 'Parijs'], ['CS.PA', 'AXA', 'Parijs'], ['DG.PA', 'Vinci', 'Parijs'], ['KER.PA', 'Kering', 'Parijs'],
-  ['RI.PA', 'Pernod Ricard', 'Parijs'], ['BN.PA', 'Danone', 'Parijs'], ['CAP.PA', 'Capgemini', 'Parijs'], ['ACA.PA', 'Crédit Agricole', 'Parijs'],
-  ['GLE.PA', 'Société Générale', 'Parijs'], ['ENGI.PA', 'Engie', 'Parijs'], ['ORA.PA', 'Orange', 'Parijs'], ['HO.PA', 'Thales', 'Parijs'],
-  ['DSY.PA', 'Dassault Systèmes', 'Parijs'], ['SGO.PA', 'Saint-Gobain', 'Parijs'], ['ML.PA', 'Michelin', 'Parijs'], ['LR.PA', 'Legrand', 'Parijs'],
-  ['VIE.PA', 'Veolia', 'Parijs'], ['PUB.PA', 'Publicis', 'Parijs'], ['CA.PA', 'Carrefour', 'Parijs'], ['RNO.PA', 'Renault', 'Parijs'],
-  ['AM.PA', 'Dassault Aviation', 'Parijs'], ['STMPA.PA', 'STMicroelectronics', 'Parijs'], ['RACE.MI', 'Ferrari', 'Milaan'],
-  ['ENEL.MI', 'Enel', 'Milaan'], ['ISP.MI', 'Intesa Sanpaolo', 'Milaan'], ['UCG.MI', 'UniCredit', 'Milaan'], ['ENI.MI', 'Eni', 'Milaan'],
-  ['G.MI', 'Generali', 'Milaan'], ['LDO.MI', 'Leonardo', 'Milaan'], ['PRY.MI', 'Prysmian', 'Milaan'], ['MONC.MI', 'Moncler', 'Milaan'],
-  ['ITX.MC', 'Inditex', 'Madrid'], ['SAN.MC', 'Banco Santander', 'Madrid'], ['IBE.MC', 'Iberdrola', 'Madrid'], ['BBVA.MC', 'BBVA', 'Madrid'],
-  ['TEF.MC', 'Telefónica', 'Madrid'], ['REP.MC', 'Repsol', 'Madrid'], ['AMS.MC', 'Amadeus', 'Madrid'], ['NESN.SW', 'Nestlé', 'Zürich'],
-  ['NOVN.SW', 'Novartis', 'Zürich'], ['ROG.SW', 'Roche', 'Zürich'], ['UBSG.SW', 'UBS', 'Zürich'], ['ABBN.SW', 'ABB', 'Zürich'],
-  ['ZURN.SW', 'Zurich Insurance', 'Zürich'], ['CFR.SW', 'Richemont', 'Zürich'], ['SIKA.SW', 'Sika', 'Zürich'], ['LONN.SW', 'Lonza', 'Zürich'],
-  ['GIVN.SW', 'Givaudan', 'Zürich'], ['HOLN.SW', 'Holcim', 'Zürich'], ['ALC.SW', 'Alcon', 'Zürich'], ['PGHN.SW', 'Partners Group', 'Zürich'],
-  ['AZN.L', 'AstraZeneca', 'Londen'], ['SHEL.L', 'Shell', 'Londen'], ['HSBA.L', 'HSBC', 'Londen'], ['ULVR.L', 'Unilever', 'Londen'],
-  ['BP.L', 'BP', 'Londen'], ['GSK.L', 'GSK', 'Londen'], ['RIO.L', 'Rio Tinto', 'Londen'], ['BATS.L', 'British American Tobacco', 'Londen'],
-  ['DGE.L', 'Diageo', 'Londen'], ['REL.L', 'RELX', 'Londen'], ['LSEG.L', 'London Stock Exchange Group', 'Londen'], ['BARC.L', 'Barclays', 'Londen'],
-  ['LLOY.L', 'Lloyds Banking Group', 'Londen'], ['NWG.L', 'NatWest', 'Londen'], ['VOD.L', 'Vodafone', 'Londen'], ['RR.L', 'Rolls-Royce', 'Londen'],
-  ['BA.L', 'BAE Systems', 'Londen'], ['TSCO.L', 'Tesco', 'Londen'], ['NG.L', 'National Grid', 'Londen'], ['GLEN.L', 'Glencore', 'Londen'],
-  ['AAL.L', 'Anglo American', 'Londen'], ['PRU.L', 'Prudential', 'Londen'], ['IAG.L', 'International Airlines Group', 'Londen'],
-  ['NOVO-B.CO', 'Novo Nordisk', 'Kopenhagen'], ['DSV.CO', 'DSV', 'Kopenhagen'], ['MAERSK-B.CO', 'A.P. Møller-Maersk', 'Kopenhagen'],
-  ['VWS.CO', 'Vestas Wind Systems', 'Kopenhagen'], ['ORSTED.CO', 'Ørsted', 'Kopenhagen'], ['CARL-B.CO', 'Carlsberg', 'Kopenhagen'],
-  ['GMAB.CO', 'Genmab', 'Kopenhagen'], ['ERIC-B.ST', 'Ericsson', 'Stockholm'], ['VOLV-B.ST', 'Volvo', 'Stockholm'],
-  ['ATCO-A.ST', 'Atlas Copco', 'Stockholm'], ['INVE-B.ST', 'Investor AB', 'Stockholm'], ['SAAB-B.ST', 'Saab', 'Stockholm'],
-  ['EVO.ST', 'Evolution', 'Stockholm'], ['NOKIA.HE', 'Nokia', 'Helsinki'], ['NESTE.HE', 'Neste', 'Helsinki'], ['KNEBV.HE', 'Kone', 'Helsinki'],
-  ['EQNR.OL', 'Equinor', 'Oslo'], ['DNB.OL', 'DNB Bank', 'Oslo'], ['NHY.OL', 'Norsk Hydro', 'Oslo'],
-];
 async function searchCompanies(env, q, url) {
   const query = String(q || '').trim().slice(0, 40);
   if (!query) return [];
@@ -5383,7 +5324,7 @@ async function searchCompanies(env, q, url) {
   const seen = new Map();
   const add = (sym, name, ex, src) => { const k = String(sym || '').toUpperCase(); if (!k || seen.has(k) || !/^[A-Z0-9][A-Z0-9.\-]{0,11}$/.test(k)) return; seen.set(k, { sym: k, name: name || '', exchange: ex || '', src }); };
   let list = [];
-  try { list = JSON.parse((await getKv(env, 'companies')) || '[]'); } catch (e) { list = []; }
+  try { list = JSON.parse((await getBig(env, 'companies')) || '[]'); } catch (e) { list = []; }
   // Ook de bedrijven uit je fondsen en de profielen die de Worker al heeft
   try {
     const { results } = await env.DB.prepare("SELECT key, value FROM kv WHERE key IN ('etf_SP500', 'etf_NDX')").all();
@@ -5392,6 +5333,13 @@ async function searchCompanies(env, q, url) {
   list = list.concat(EXTRA_COMPANIES);
   const exact = list.filter((x) => x[0] === Q || x[0].split('.')[0] === Q), starts = list.filter((x) => !exact.includes(x) && x[0].startsWith(Q)), named = list.filter((x) => !exact.includes(x) && !x[0].startsWith(Q) && String(x[1]).toUpperCase().includes(Q));
   exact.concat(starts.slice(0, 15), named.slice(0, 20)).forEach((x) => add(x[0], x[1], typeof x[2] === 'string' ? x[2] : 'VS', 'lijst'));
+  // Weinig gevonden: ook in alles wat Trading 212 aanbiedt (alleen lezen als het nodig is, de lijst is groot)
+  if (seen.size < 8) {
+    let t = [];
+    try { t = JSON.parse((await getBig(env, 'companies_t212')) || '[]'); } catch (e) { t = []; }
+    const tx = t.filter((x) => x[0] === Q || x[0].split('.')[0] === Q), ts = t.filter((x) => !tx.includes(x) && x[0].startsWith(Q)), tn = t.filter((x) => !tx.includes(x) && !x[0].startsWith(Q) && String(x[1]).toUpperCase().includes(Q));
+    tx.concat(ts.slice(0, 10), tn.slice(0, 15)).forEach((x) => add(x[0], x[1], x[2], 'Trading 212'));
+  }
   if (seen.size < 8 && env.FINNHUB_KEY && !(await srcDown(env, 'finnhub'))) {
     const r = await getJson(FINNHUB_BASE + '/search?q=' + encodeURIComponent(query) + '&token=' + encodeURIComponent(env.FINNHUB_KEY));
     if (r.ok && r.body && Array.isArray(r.body.result)) r.body.result.filter((x) => /Common Stock|ADR|ETP|ETF/i.test(x.type || '')).slice(0, 20).forEach((x) => add(x.symbol, x.description, x.displaySymbol !== x.symbol ? x.displaySymbol : '', 'Finnhub'));
@@ -5904,7 +5852,7 @@ const TENDER_FORMS = /^(SC|SCHEDULE) (TO-T|TO-I|14D9)$/;
 async function secFilings(env) {
   if (!env.SEC_CONTACT) return 0;
   let list = [];
-  try { list = JSON.parse((await getKv(env, 'companies')) || '[]'); } catch (e) { list = []; }
+  try { list = JSON.parse((await getBig(env, 'companies')) || '[]'); } catch (e) { list = []; }
   const cik = new Map(list.filter((x) => x[2]).map((x) => [x[0], x[2]]));
   const syms = [...new Set((await heldStocks(env)).concat(await watchStocks(env)).map((h) => h.symbol))].filter((s) => cik.has(s));
   let cur = {};
@@ -6814,23 +6762,53 @@ async function cancelOrder(env, id) {
   if (!r.ok) throw new Error(t212Error(r));
   return { cancelled: String(id) };
 }
-// Lijst van verhandelbare instrumenten (één keer per week), om een Trading 212-ticker bij een symbool te vinden
+// Lijst van verhandelbare instrumenten (één keer per week), om een Trading 212-ticker bij een symbool te vinden en om
+// bedrijven te zoeken voor de volglijst. Alleen lezen, dus ook zonder de handelsfunctie; alleen de Trading 212-sleutel is nodig.
 async function fetchInstruments(env) {
-  if (!(await featureFlags(env)).trading) return 0;
+  if (!env.T212_KEY || !env.T212_SECRET) return 0;
   let list;
   try { list = await t212(env, '/api/v0/equity/metadata/instruments'); } catch (e) { await noteExtError(env, 'trading', String(e && e.message || e).slice(0, 120)); return 1; }
   const rows = (Array.isArray(list) ? list : []).filter((x) => x && x.ticker && /STOCK|ETF/i.test(x.type || 'STOCK'))
     .map((x) => [x.ticker, String(x.shortName || '').toUpperCase(), String(x.name || '').slice(0, 60), x.currencyCode || '', /ETF/i.test(x.type || '') ? 'ETF' : 'STOCK']);
-  await setKv(env, 'instruments', JSON.stringify({ updated: parts(new Date()).day, rows }));
+  if (!rows.length) return 1;   // lege lijst: de vorige houden
+  const day = parts(new Date()).day;
+  // Meer dan 10.000 instrumenten: in stukken bewaren (max 2 MB per rij), met een kleine regel om de datum te lezen
+  await setBig(env, 'instruments', JSON.stringify({ updated: day, rows }));
+  const comp = t212Companies(rows);
+  await setBig(env, 'companies_t212', JSON.stringify(comp));
+  await setKv(env, 'instruments_meta', JSON.stringify({ updated: day, n: rows.length, companies: comp.length }));
   return 1;
+}
+// Trading 212-ticker naar het symbool dat FMP en Finnhub gebruiken. Amerikaanse aandelen ("AAPL_US_EQ") zijn zeker;
+// van de Europese alleen de beurzen waarvan de letter achter de ticker vaststaat: l Londen, d Xetra, a Amsterdam, p Parijs.
+// De rest laten we weg in plaats van te gokken; die vind je via de vaste lijst of Finnhub.
+const T212_EXCH = { l: ['.L', 'Londen'], d: ['.DE', 'Xetra'], a: ['.AS', 'Amsterdam'], p: ['.PA', 'Parijs'] };
+function t212Symbol(ticker) {
+  const m = /^([A-Z0-9.]+?)([a-z]?)_(US_)?EQ$/.exec(String(ticker || ''));
+  if (!m) return null;
+  let sym = null, ex = '';
+  if (m[3] && !m[2]) { sym = m[1]; ex = 'VS'; }
+  else if (!m[3] && T212_EXCH[m[2]]) { sym = m[1] + T212_EXCH[m[2]][0]; ex = T212_EXCH[m[2]][1]; }
+  return sym && /^[A-Z0-9][A-Z0-9.\-]{0,11}$/.test(sym) ? { sym, ex } : null;
+}
+function t212Companies(rows) {
+  const seen = new Set(), out = [];
+  rows.forEach((r) => {
+    if (r[4] !== 'STOCK') return;
+    const t = t212Symbol(r[0]);
+    if (!t || seen.has(t.sym)) return;
+    seen.add(t.sym);
+    out.push([t.sym, String(r[2] || r[1] || '').slice(0, 60), t.ex]);
+  });
+  return out;
 }
 async function searchInstruments(env, q) {
   await tradeGuard(env);
   const Q = String(q || '').trim().toUpperCase().slice(0, 40);
   if (!Q) return [];
   let I = null;
-  try { I = JSON.parse((await getKv(env, 'instruments')) || 'null'); } catch (e) { I = null; }
-  if (!I) { await fetchInstruments(env); try { I = JSON.parse((await getKv(env, 'instruments')) || 'null'); } catch (e) { I = null; } }
+  try { I = JSON.parse((await getBig(env, 'instruments')) || 'null'); } catch (e) { I = null; }
+  if (!I) { await fetchInstruments(env); try { I = JSON.parse((await getBig(env, 'instruments')) || 'null'); } catch (e) { I = null; } }
   const rows = (I && I.rows) || [];
   const exact = rows.filter((r) => r[1] === Q), starts = rows.filter((r) => r[1] !== Q && r[1].startsWith(Q)), named = rows.filter((r) => !r[1].startsWith(Q) && r[2].toUpperCase().includes(Q));
   return exact.concat(starts.slice(0, 6), named.slice(0, 6)).slice(0, 12).map((r) => ({ ticker: r[0], short: r[1], name: r[2], cur: r[3], kind: r[4] }));

@@ -485,6 +485,58 @@ await test('zoeken: vaste Europese lijst, ook zonder Finnhub en SEC', async () =
   assert.ok(r3.some((x) => x.sym === 'AD.AS'), JSON.stringify(r3));
 });
 
+await test('zoeken: ruime vaste lijst buiten de VS (Toronto, Tokio, Londen)', async () => {
+  routes = [];
+  const r1 = (await jsonOf(await req('/api/search?q=shopify'))).results;
+  assert.ok(r1.some((x) => x.sym === 'SHOP.TO' && x.exchange === 'Toronto'), JSON.stringify(r1));
+  const r2 = (await jsonOf(await req('/api/search?q=nintendo'))).results;
+  assert.ok(r2.some((x) => x.sym === '7974.T'), JSON.stringify(r2));
+  const r3 = (await jsonOf(await req('/api/search?q=greggs'))).results;
+  assert.ok(r3.some((x) => x.sym === 'GRG.L'), JSON.stringify(r3));
+  const { EXTRA_COMPANIES } = await import('../src/bedrijven.js');
+  assert.ok(EXTRA_COMPANIES.length > 1000, 'ruim duizend bedrijven');
+  const syms = EXTRA_COMPANIES.map((x) => x[0]);
+  assert.equal(new Set(syms).size, syms.length, 'geen symbool dubbel');
+  assert.ok(syms.every((x) => /^[A-Z0-9][A-Z0-9.\-]{0,11}$/.test(x)), 'elk symbool past op de volglijst');
+});
+
+await test('zoeken: alles wat Trading 212 aanbiedt, ook zonder handelsfunctie, in stukken bewaard', async () => {
+  const T = WM._test;
+  assert.deepEqual(T.t212Symbol('AAPL_US_EQ'), { sym: 'AAPL', ex: 'VS' });
+  assert.deepEqual(T.t212Symbol('RRl_EQ'), { sym: 'RR.L', ex: 'Londen' });
+  assert.deepEqual(T.t212Symbol('SAPd_EQ'), { sym: 'SAP.DE', ex: 'Xetra' });
+  assert.equal(T.t212Symbol('ABCm_EQ'), null, 'onbekende beursletter: niet gokken');
+  // Eigen kopie van env: planMarket onthoudt gegevens op het env-object (figiSyms)
+  const ev = Object.assign({}, env);
+  setKv('instruments_meta', '');
+  setKv('settings', Object.assign(JSON.parse(kv('settings') || '{}'), { features: { trading: false } }));
+  // Veel instrumenten, zodat de lijst groter is dan één rij mag zijn
+  const many = Array.from({ length: 30000 }, (_, i) => ({ ticker: 'Q' + i + '_US_EQ', shortName: 'Q' + i, name: 'Voorbeeldbedrijf met een lange naam nummer ' + i, currencyCode: 'USD', type: 'STOCK' }));
+  many.push({ ticker: 'ZQXWl_EQ', shortName: 'ZQXW', name: 'Zeldzame Britse Onderneming', currencyCode: 'GBX', type: 'STOCK' });
+  many.push({ ticker: 'VUAGl_EQ', shortName: 'VUAG', name: 'Vanguard S&P 500 (Acc)', currencyCode: 'GBP', type: 'ETF' });
+  routes = [[/t212\.test\/api\/v0\/equity\/metadata\/instruments/, reply(many)]];
+  await T.fetchInstruments(ev);
+  const meta = JSON.parse(kv('instruments_meta'));
+  assert.equal(meta.n, 30002);
+  assert.equal(meta.companies, 30001, 'het fonds telt niet mee als bedrijf');
+  assert.ok(String(kv('companies_t212')).startsWith('~stukken:'), 'grote lijst in stukken');
+  const big = DB.db.prepare("SELECT MAX(LENGTH(value)) AS n FROM kv").get().n;
+  assert.ok(big < 2e6, 'geen rij van 2 MB of meer');
+  routes = [];
+  const r1 = (await jsonOf(await req('/api/search?q=zeldzame'))).results;
+  assert.ok(r1.some((x) => x.sym === 'ZQXW.L' && x.exchange === 'Londen' && x.src === 'Trading 212'), JSON.stringify(r1));
+  // De wekelijkse taak: alleen de kleine metaregel bepaalt of de lijst opnieuw moet
+  setKv('mkt_planned', '');
+  await T.planMarket(Object.assign({}, env));
+  assert.ok(!JSON.parse(kv('mkt_queue')).includes('instr'), 'lijst is vers');
+  setKv('instruments_meta', { updated: '2020-01-01' });
+  setKv('mkt_planned', '');
+  await T.planMarket(Object.assign({}, env));
+  assert.ok(JSON.parse(kv('mkt_queue')).includes('instr'), 'oude lijst: opnieuw ophalen, ook zonder handelsfunctie');
+  setKv('mkt_queue', '[]');
+  ['instruments', 'companies_t212', 'instruments_meta'].forEach((k) => DB.db.prepare("DELETE FROM kv WHERE key = ? OR (key > ? AND key < ?)").run(k, k + '#', k + '#~'));
+});
+
 await test('politici volgen: jaarindex van de griffie (zip), filter op naam, 403 zonder herhaling', async () => {
   const zlib = await import('node:zlib');
   // Een kleine zip bouwen zoals het jaarbestand van de griffie: <jaar>FD.txt (tabs), met deflate

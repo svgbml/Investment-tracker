@@ -238,7 +238,9 @@ button.ds-c:hover b { color: var(--accent); }
   }
   #page-home .hero-value { margin: 0; font-size: clamp(48px, 6.4vw, 88px); letter-spacing: -.045em; line-height: .95; }
   #page-home .hero-change { margin: 2px 0 0; font-size: 19px; }
-  #page-home #hero-chart { grid-area: 1 / 1 / 2 / 5; height: 440px; margin: 0; }
+  /* De grafiek loopt tot de rand van het venster: een speldje op het laatste punt (vaak het hoogste) valt anders half
+   * buiten beeld en maakt de pagina breder. Alleen opzij afsnijden; labels boven en onder blijven zichtbaar. */
+  #page-home #hero-chart { grid-area: 1 / 1 / 2 / 5; height: 440px; margin: 0; overflow-x: clip; overflow-clip-margin: 0; }
   #page-home #hero-chart .chart-hover { z-index: 1; }
   #page-home #hero-chart > .chart-alt-btn { top: 24px; left: auto; right: max(40px, calc((100% - 1240px) / 2)); }
   /* De labels over de volle breedte van de grafiek, elk onder zijn eigen punt; de knoppen eronder */
@@ -272,8 +274,8 @@ button.ds-c:hover b { color: var(--accent); }
     position: absolute; bottom: 74px; left: 50%; transform: translateX(-50%); padding: 3px 10px;
     border: 1px solid var(--rule); background: var(--page); color: var(--ink); font-size: 12px; opacity: 0; transition: opacity .2s;
   }
-  #hero-chart .marker.l span { left: -4px; transform: none; }
-  #hero-chart .marker.r span { left: auto; right: -4px; transform: none; }
+  #hero-chart .marker.l span { left: 12px; transform: none; }
+  #hero-chart .marker.r span { left: auto; right: 12px; transform: none; }
   /* Speldjes hoog in de grafiek: label onder het steeltje, anders valt het over de grote waarde en de dagwinst */
   #hero-chart .marker.dn span { bottom: auto; top: 64px; }
   #hero-chart .marker.mk-high span, #hero-chart .marker:hover span { opacity: 1; }

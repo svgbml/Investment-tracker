@@ -879,18 +879,27 @@ const DEMO_COMPANIES = [['NVDA', 'NVIDIA Corp'], ['LMT', 'Lockheed Martin Corp']
   ['AIR', 'AAR Corp'], ['TCEHY', 'Tencent Holdings Ltd (ADR)'], ['PEP', 'PepsiCo Inc'], ['MNST', 'Monster Beverage Corp'], ['KDP', 'Keurig Dr Pepper Inc'], ['COST', 'Costco Wholesale Corp'],
   ['AVGO', 'Broadcom Inc'], ['NFLX', 'Netflix Inc'], ['JPM', 'JPMorgan Chase & Co'], ['V', 'Visa Inc'], ['MA', 'Mastercard Inc'], ['ADBE', 'Adobe Inc'], ['AMD', 'Advanced Micro Devices Inc'], ['INTC', 'Intel Corp'],
   ['ASML.AS', 'ASML Holding NV (Amsterdam)'], ['ADYEN.AS', 'Adyen NV (Amsterdam)'], ['SHELL.AS', 'Shell plc (Amsterdam)'], ['BRK.B', 'Berkshire Hathaway Inc'], ['UNH', 'UnitedHealth Group Inc'], ['XOM', 'Exxon Mobil Corp']];
+// Ruim 1.300 bedrijven van buiten de VS (Europa, Canada, Azië, Australië): dezelfde lijst als de Worker (worker/src/bedrijven.js),
+// pas geladen als de site zelf moet zoeken. Mislukt het laden, dan de volgende keer opnieuw.
+let bedrijvenLijst = null;
+function loadBedrijven() {
+  if (!bedrijvenLijst) bedrijvenLijst = fetch('bedrijven.json?v=' + VERSION.slice(1)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    .then((l) => (Array.isArray(l) ? l : [])).catch(() => { bedrijvenLijst = null; return []; });
+  return bedrijvenLijst;
+}
 async function searchCompaniesSite(q) {
   const Q = q.trim().toUpperCase();
   if (Q.length < 1) return [];
   if (!demo && isWorker() && getToken()) {
     try { return (await workerCall('/api/search?q=' + encodeURIComponent(q.trim()), { method: 'GET' })).results || []; } catch (e) { /* oudere Worker: hieronder lokaal zoeken */ }
   }
-  const list = DEMO_COMPANIES.concat(BIG_COMPANIES);
+  const list = DEMO_COMPANIES.concat(BIG_COMPANIES, await loadBedrijven());
   if (M && M.mk.ok) Object.values((data.market && data.market.profiles) || {}).forEach((p) => list.push([p.symbol, p.name || '']));
   Object.values(data.etf || {}).forEach((E) => (E.rows || []).forEach((r) => list.push([normTk(String(r[0])), String(r[1] || '')])));
   const seen = new Set();
-  return list.filter(([s, n]) => (s.startsWith(Q) || n.toUpperCase().includes(Q)) && !seen.has(s) && seen.add(s))
-    .sort((a, b) => (b[0] === Q) - (a[0] === Q) || (b[0].startsWith(Q)) - (a[0].startsWith(Q))).slice(0, 12).map(([sym, name]) => ({ sym, name, exchange: '' }));
+  const exact = (s) => s === Q || s.split('.')[0] === Q;
+  return list.filter(([s, n]) => (s.startsWith(Q) || String(n).toUpperCase().includes(Q)) && !seen.has(s) && seen.add(s))
+    .sort((a, b) => exact(b[0]) - exact(a[0]) || (b[0].startsWith(Q)) - (a[0].startsWith(Q))).slice(0, 15).map(([sym, name, ex]) => ({ sym, name, exchange: ex || '' }));
 }
 let searchTimer = null, searchSeq = 0;
 document.addEventListener('input', (e) => {
