@@ -116,6 +116,8 @@ export const realErrors = (errors) => errors.filter((e) => e.type !== 'warning' 
 
 // Horizontale overloop: kan de bezoeker zijwaarts schuiven? Alleen dan steekt er echt iets uit.
 // (Een tegel die alleen door een vergrotende transform breder meet, is geen overloop: die kun je niet wegschuiven.)
+// Ook afgesneden inhoud telt: html en body hebben overflow-x: clip, dan schuift de pagina niet maar valt wat
+// uitsteekt (bijvoorbeeld een knop) gewoon buiten beeld. Dat ziet body.scrollWidth wel.
 export async function overflow(page) {
   return page.evaluate(() => {
     const d = /** @type {HTMLElement} */ (document.scrollingElement || document.documentElement);
@@ -123,7 +125,8 @@ export async function overflow(page) {
     d.scrollLeft = 9999;
     const over = d.scrollLeft;
     d.scrollLeft = was;
-    if (over <= 2) return null;
+    const clipped = document.body.scrollWidth - window.innerWidth;
+    if (over <= 2 && clipped <= 2) return null;
     // Zoeken welk element uitsteekt, dat helpt bij het oplossen. Onzichtbare lagen tellen niet mee:
     // de weergave achter een detailpagina staat op opacity 0 en is dus niet te zien of te raken.
     const visible = (el) => {
@@ -138,9 +141,12 @@ export async function overflow(page) {
       const h = /** @type {HTMLElement} */ (el);
       if (!h.offsetParent && el !== document.body) return false;
       const r = el.getBoundingClientRect();
-      return r.width > 0 && r.right > window.innerWidth + 2 && visible(el);
+      if (!(r.width > 0 && r.right > window.innerWidth + 2 && visible(el))) return false;
+      // Binnen een strook die zelf schuift of afsnijdt (tabs, tabellen) is uitsteken de bedoeling
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX)) return false;
+      return true;
     }).slice(0, 5).map(name);
     if (!wide.length) return null;
-    return { over, wide };
+    return { over: Math.max(over, clipped), wide };
   });
 }

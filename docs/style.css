@@ -1418,7 +1418,7 @@ body > .toast.gone { opacity: 0; }
 /* Vergelijkingslijn-keuze onder de periodekeuze van de grote grafiek */
 .hero-ctrl .seg.cmp button { min-height: 34px; font-size: 13.5px; }
 /* Op de telefoon als kleine pillen, zodat ze niet op de periodetabs lijken */
-.m-hero .m-seg.cmp { justify-content: flex-start; gap: 6px; margin: 8px 10px 0; }
+.m-hero .m-seg.cmp { flex-wrap: wrap; justify-content: flex-start; gap: 6px; margin: 8px 10px 0; }
 .m-hero .m-seg.cmp button { flex: 0 1 auto; min-height: 34px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 999px; font-size: 12.5px; color: var(--band-ink); }
 .m-hero .m-seg.cmp button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
 :root[data-theme="dark"] .m-hero .m-seg.cmp button[aria-pressed="true"] { background: var(--ink); color: #0F1217; }
