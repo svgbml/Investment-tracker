@@ -122,8 +122,8 @@ function derive() {
   // Vrij saldo: van de laatste meting als die er is, anders uit de weekmeting
   const cn = data.cashNow;
   const cnT = cn && cn.at ? new Date(cn.at).getTime() : null;
-  if (cn && isNum(cn.cash) && isNum(cnT) && (!lw || cnT >= lw.t)) { m.cash = cn.cash; m.cashAt = cnT; }
-  else { m.cash = lw && isNum(lw.cash) ? lw.cash : null; m.cashAt = lw ? lw.t : null; }
+  if (cn && isNum(cn.cash) && isNum(cnT) && (!lw || cnT >= lw.t)) { m.cash = cn.cash; m.cashAt = cnT; m.cashParts = cn.parts || null; m.cashT212 = isNum(cn.t212) ? cn.t212 : null; }
+  else { m.cash = lw && isNum(lw.cash) ? lw.cash : null; m.cashAt = lw ? lw.t : null; m.cashParts = null; m.cashT212 = null; }
   m.accountNow = m.totalValue + (m.cash || 0);
   m.bench = findBench(m.companies);
   const allT = seriesOf(TOTAL).daily;
