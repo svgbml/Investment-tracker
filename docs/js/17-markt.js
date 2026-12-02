@@ -146,7 +146,7 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- Deponeringen bij de SEC ----------
-const FORM_NL = { '10-K': 'jaarverslag', '10-Q': 'kwartaalverslag', '8-K': 'belangrijke gebeurtenis', '20-F': 'jaarverslag (buitenlands bedrijf)', '6-K': 'tussentijds bericht (buitenlands)', '40-F': 'jaarverslag (Canada)', 'S-1': 'uitgifte van aandelen', 'DEF 14A': 'stukken voor de aandeelhoudersvergadering' };
+const FORM_NL = { '10-K': 'jaarverslag', '10-Q': 'kwartaalverslag', '8-K': 'belangrijke gebeurtenis', '20-F': 'jaarverslag (buitenlands bedrijf)', '6-K': 'tussentijds bericht (buitenlands)', '40-F': 'jaarverslag (Canada)', 'S-1': 'uitgifte van aandelen', 'DEF 14A': 'stukken voor de aandeelhoudersvergadering', 'SC TO-T': 'overnamebod', 'SCHEDULE TO-T': 'overnamebod', 'SC TO-I': 'bod op eigen aandelen', 'SCHEDULE TO-I': 'bod op eigen aandelen', 'SC 14D9': 'reactie van het bestuur op een bod', 'SCHEDULE 14D9': 'reactie van het bestuur op een bod' };
 const ITEM_NL = { '2.02': 'resultaten', '5.02': 'wisseling bestuur', '1.01': 'belangrijke overeenkomst', '8.01': 'overig nieuws', '7.01': 'mededeling', '5.07': 'stemmingen', '2.01': 'overname of verkoop', '1.05': 'cyberincident' };
 function filingRows(sym) {
   const per = (ext2().filings && ext2().filings.per) || {};

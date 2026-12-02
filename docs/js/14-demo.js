@@ -177,8 +177,10 @@ function makeDemoData() {
     earnings: [['AAPL', 6, 2.35], ['MSFT', 9, 3.1], ['META', 12, 6.7], ['GOOGL', 15, 2.6], ['AMZN', 19, 1.9], ['NVDA', 23, 1.31], ['AVGO', 27, 1.95], ['PLTR', 34, 0.21], ['PG', 41, 1.9]]
       .map(([ticker, n, epsEst]) => ({ ticker, symbol: ticker, date: dIn(n), epsEst, revEst: null })),
     lastEarnings: [{ ticker: 'AAPL', date: dIn(-84), eps: 1.85, epsEst: 1.77 }, { ticker: 'MSFT', date: dIn(-81), eps: 3.46, epsEst: 3.66 }],
-    dividends: [{ ticker: 'PG', exDate: dIn(10), payDate: dIn(29), perShare: 1.06, estEur: 0.68, announced: true },
+    dividends: [{ ticker: 'PG', exDate: dIn(10), payDate: dIn(29), perShare: 1.1, estEur: 0.71, announced: true, prevPerShare: 1.06, chgPct: 3.77, chgEur: 0.03 },
       { ticker: 'JPM', exDate: dIn(4), payDate: dIn(16), perShare: 1.5, estEur: 1.18, announced: true }],
+    // Aangekondigde splitsing (voorbeeld)
+    splits: [{ ticker: 'AVGO', symbol: 'AVGO', date: dIn(18), num: 4, den: 1, watch: false }],
   };
 
   // Markt: sectoren, branches en vergelijkbare bedrijven
@@ -517,11 +519,14 @@ function makeDemoData() {
   // Privacy en veiligheid: voorbeelden voor het meldingslogboek, het logboek, de apparaten en de vergelijking
   const demoPriv = {
     alerts: {
-      rules: { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 23, quietTo: 7, digest: false, digestHour: 18, ma: 200, maWatch: true, breakeven: true, dip: 15, top: true, rsi: false, trail: 15, gain: 25, conc: 30, cashIdle: 14, pieDrift: 5, pieBuy: true, pieSrc: true },
+      rules: { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 23, quietTo: 7, digest: false, digestHour: 18, ma: 200, maWatch: true, breakeven: true, dip: 15, top: true, rsi: false, trail: 15, gain: 25, conc: 30, pfDip: 10, divChange: true, corp: true, cashIdle: 14, pieDrift: 5, pieBuy: true, pieSrc: true },
       queue: [{ at: dIn(0), title: 'Voorbeeld: PLTR +6,1% vandaag' }],
       log: [
         { at: dIn(0), title: 'Voorbeeld: PLTR +6,1% vandaag', body: 'Palantir stijgt +6,1% sinds het slot van de vorige handelsdag.', mode: 'stille uren', devices: 0 },
         { at: dIn(-1), title: 'Voorbeeld: 3 meldingen van je tracker', body: '\u2022 AVGO +5,4% vandaag \u2022 MSFT: morgen kwartaalcijfers \u2022 Je verdeling wijkt af van je doel', mode: 'bundel', devices: 2, items: 3 },
+        { at: dIn(-1), title: 'Voorbeeld: PG: dividend verhoogd met 3,8%', body: 'Van 1.06 naar 1.1 per aandeel, voor jouw aantal +€ 0,03 per uitkering (bruto).', mode: 'direct', devices: 2 },
+        { at: dIn(-3), title: 'Voorbeeld: Portefeuille 10,4% onder de top', body: 'Je account staat 10,4% onder de hoogste stand, stortingen en opnames niet meegeteld. Je krijgt bericht als die stand weer is bereikt.', mode: 'direct', devices: 2 },
+        { at: dIn(-2), title: 'Voorbeeld: AVGO: aandelensplitsing', body: '4 nieuwe aandelen voor elk aandeel. Je aantal en de koers veranderen, de waarde van je positie niet.', mode: 'direct', devices: 2 },
         { at: dIn(-2), title: 'Voorbeeld: NVDA: morgen kwartaalcijfers', body: 'Verwachte winst per aandeel 1,31.', mode: 'direct', devices: 2 },
         { at: dIn(-5), title: 'Voorbeeld: MSFT boven 440', body: 'Je koersalarm ging af.', mode: 'direct', devices: 1 },
       ],

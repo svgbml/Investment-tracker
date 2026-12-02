@@ -328,7 +328,9 @@ function missedModel() {
 const FORM8K = { '1.01': 'belangrijke overeenkomst', '1.02': 'overeenkomst beëindigd', '1.03': 'faillissement', '2.01': 'overname of verkoop afgerond',
   '2.02': 'resultaten', '2.05': 'reorganisatie', '2.06': 'afwaardering', '3.01': 'beursnotering', '4.02': 'eerdere cijfers niet meer betrouwbaar',
   '5.02': 'wisseling in het bestuur', '5.03': 'statuten', '5.07': 'stemming van aandeelhouders', '7.01': 'mededeling aan beleggers', '8.01': 'overige gebeurtenis' };
-const FLASH_BIG_ITEMS = /1\.03|2\.01|4\.02|5\.02/;
+// Breaking bij de SEC: faillissement, eerdere cijfers niet meer betrouwbaar, of een probleem met de beursnotering
+// (5.02 bestuurswisseling en 2.01 afgeronde overname komen vaak voor bij kleine wijzigingen en tellen niet mee)
+const FLASH_BIG_ITEMS = /1\.03|3\.01|4\.02/;
 function flashItems() {
   const since = Date.now() - 14 * DAY;
   const out = (data.newsFlash || []).filter((n) => n && n.t >= since && !newsMuted(n)).map((n) => Object.assign({}, n));
@@ -358,7 +360,7 @@ function officialTile() {
   return String(tpl`<section class="${'tile pad flash-tile' + (mode === 'm' ? '' : ' span-2')}"><div class="plan-head"><h3>${T('Officieel en geruchten')}</h3>${raw(segX('flashF', [['all', 'Alles'], ['official', 'Officieel'], ['rumour', 'Geruchten']], f, 'Berichten filteren'))}</div>
     <p class="small muted" style="margin:2px 0 6px">${c.official + ' officieel, ' + c.rumour + ' geruchten' + (all.filter(fresh).length ? ', ' + all.filter(fresh).length + ' breaking' : '') + ' in de laatste twee weken'}</p>
     ${list.length ? tpl`<div class="news">${list.map(item)}</div>` : tpl`<p class="muted">${f === 'rumour' ? 'Geen geruchten over je aandelen gevonden.' : f === 'official' ? 'Geen officiële berichten gevonden.' : 'Nog niets gevonden.'}${FEAT().has.finnhub || demo ? '' : ' Met een gratis Finnhub-sleutel kijkt de Worker elke 10 minuten naar het nieuws van je aandelen.'}</p>`}
-    <p class="sub" style="margin-top:8px">Officieel: persberichten van het bedrijf zelf (via Business Wire, PR Newswire, GlobeNewswire en dergelijke) en deponeringen bij de SEC (8-K, 6-K). Gerucht: een bericht dat zich baseert op niet genoemde bronnen ("reportedly", "people familiar", "in talks"); dat is niet bevestigd en kan onjuist zijn. Breaking: over bestuur, overnames, onderzoeken en dergelijke, van het afgelopen etmaal. De herkenning gaat op woorden in de kop en de bron, dus lees bij twijfel het bericht zelf. De Worker kijkt elke 10 minuten bij een paar van je aandelen om de beurt; een melding bij breaking nieuws stel je in bij Instellingen, Meldingen. Geen beleggingsadvies.</p></section>`);
+    <p class="sub" style="margin-top:8px">Officieel: persberichten van het bedrijf zelf (via Business Wire, PR Newswire, GlobeNewswire en dergelijke) en deponeringen bij de SEC (8-K, 6-K). Gerucht: een bericht dat zich baseert op niet genoemde bronnen ("reportedly", "people familiar", "in talks"); dat is niet bevestigd en kan onjuist zijn. Breaking: alleen een gebeurtenis die nu speelt (een topbestuurder vertrekt, een overnamebod of -afspraak, faillissement, een verlaagde verwachting, een geschrapt dividend, een splitsing, een handelsstop), van het afgelopen etmaal en hoogstens één per aandeel per etmaal. Beschouwingen, lijstjes, vragen en oproepen van advocatenkantoren voor een groepsclaim tellen niet mee. De herkenning gaat op woorden in de kop en de bron, dus lees bij twijfel het bericht zelf. De Worker kijkt elke 10 minuten bij een paar van je aandelen om de beurt; een melding bij breaking nieuws stel je in bij Instellingen, Meldingen. Geen beleggingsadvies.</p></section>`);
 }
 
 function renderMissedView() {

@@ -859,6 +859,7 @@ body.fast-open #detail { overflow: hidden; }
   .pl-dot.inleg { background: var(--accent); }
   .pl-dot.dividend { background: var(--gain); }
   .pl-dot.belasting { background: var(--ink); }
+  .pl-dot.split { background: var(--accent); opacity: .55; }
   .pl-months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 32px; }
   .pl-m h3 { margin-bottom: 8px; font-size: 16px; }
   .pl-m h3::first-letter { text-transform: uppercase; }
@@ -868,6 +869,7 @@ body.fast-open #detail { overflow: hidden; }
   .pl-d.inleg { background: var(--accent); color: var(--on-accent); font-weight: 700; }
   .pl-d.dividend { background: var(--gain); color: #FFFFFF; font-weight: 700; }
   .pl-d.belasting { background: var(--ink); color: var(--page); font-weight: 700; }
+  .pl-d.split { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 700; }
   :root[data-theme="dark"] .pl-d.dividend { color: var(--page); }
   .pl-d.now { box-shadow: inset 0 0 0 2px var(--ink); font-weight: 700; }
   .pl-ev { margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; }
