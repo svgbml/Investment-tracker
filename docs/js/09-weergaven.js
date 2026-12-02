@@ -203,10 +203,11 @@ function bdSec(title, sub, html, id) {
     '<div class="bd-sb">' + html + '</div></section>';
 }
 function bdSections(c, I) {
-  return bdSec('Jouw positie', 'aankopen, resultaat en je eigen koersdoel', I.posTile + I.tradeTile + lotsTile(c) + myTargetTile(c.tk)) +
+  return bdSec('Jouw positie', 'aankopen, resultaat en je eigen koersdoel', I.posTile + I.tradeTile + lotsTile(c) + myTargetTile(c.tk) + (typeof soldBackTile === 'function' ? soldBackTile(c) : '')) +
+    bdSec('Tijdlijn', 'alles rond dit aandeel, nieuwste bovenaan', (typeof timelineTile === 'function' ? timelineTile(c) : '')) +
     bdSec('Live koers', 'snelle modus: kaarsen, tick voor tick', fastTile(c)) +
     bdSec('Koers en markt', 'dagbereik, historie en risico', I.rangeTile + I.histTile + I.riskTile) +
-    bdSec('Berichten en cijfers', 'nieuws, analisten, kwartaalcijfers en insiders', I.research.join('')) +
+    bdSec('Berichten en cijfers', 'nieuws, analisten, kwartaalcijfers en insiders', (typeof weekNewsTile === 'function' ? weekNewsTile(c) : '') + I.research.join('')) +
     bdSec('Agenda', 'kwartaalcijfers en dividend', I.agendaTile) +
     bdSec('Waardering', 'duur of goedkoop tegenover zichzelf en de sector', valuationTile(c)) +
     bdSec('Profiel', 'sector en vergelijkbare bedrijven', I.market.tiles.join('') + (I.market.table ? '<div class="bd-wide">' + I.market.table + '</div>' : '')) +
@@ -224,7 +225,7 @@ function renderDetailDesktop(c, swapDir) {
         '<div class="d-nav"><button type="button" class="btn line" data-act="prev" aria-label="Vorige: ' + esc(prev.name) + '">← ' + esc(prev.tk) + '</button>' +
         '<button type="button" class="btn line" data-act="next" aria-label="Volgende: ' + esc(next.name) + '">' + esc(next.tk) + ' →</button></div></div>' +
       '<div class="hero-head bd-hero' + sw + '"><div class="bd-id"><p class="bd-meta">' + esc(bdMeta(c)) + '</p>' +
-        '<h2 id="d-title" class="bd-name">' + esc(c.name) + '</h2>' + bdFigs(c) + '</div></div>' +
+        '<h2 id="d-title" class="bd-name">' + esc(c.name) + '</h2>' + bdFigs(c) + (typeof whyTodayLine === 'function' ? whyTodayLine(c) : '') + '</div></div>' +
       '<div id="d-chart" class="chart hero-chart bd-chart" role="img" aria-label="' + esc('Verloop van ' + c.name) + '"></div>' +
       '<div id="d-x" class="xlabels"></div><div id="d-legend"></div>' +
       '<div class="bd-bar">' + bdActs(c) +
@@ -423,7 +424,7 @@ function renderDetailMobile(c, swapDir) {
       '<div class="m-nav"><button type="button" data-act="prev" aria-label="Vorige: ' + esc(prev.name) + '">‹</button><button type="button" data-act="next" aria-label="Volgende: ' + esc(next.name) + '">›</button></div></div>' +
     crumbNav(c.tk) +
     '<div class="m-hero bd-mhero">' +
-      '<div class="m-swipe' + sw + '"><p class="bd-meta">' + esc(bdMeta(c)) + '</p><h2 id="d-title" class="bd-name">' + esc(c.name) + '</h2>' + bdFigs(c) + '</div>' +
+      '<div class="m-swipe' + sw + '"><p class="bd-meta">' + esc(bdMeta(c)) + '</p><h2 id="d-title" class="bd-name">' + esc(c.name) + '</h2>' + bdFigs(c) + (typeof whyTodayLine === 'function' ? whyTodayLine(c) : '') + '</div>' +
       '<div id="d-chart" class="chart m-chart" role="img" aria-label="' + esc('Verloop van ' + c.name) + '"></div><div id="d-x" class="xlabels"></div>' +
       '<div id="d-ranges" class="m-seg" role="group" aria-label="Periode van de grafiek"></div>' +
       '<label class="check d-cmp"><input type="checkbox" id="d-compare"' + (ui.compare ? ' checked' : '') + '> Vergelijk met je portefeuille</label>' +
@@ -432,10 +433,11 @@ function renderDetailMobile(c, swapDir) {
     '</div>' +
     '<div class="m-body' + sw + '">' +
       '<div class="m-grid2 bd-mkpis">' + I.kpis.join('') + '</div>' +
-      block('Jouw positie', 'aankopen, resultaat en je eigen koersdoel', I.posTile + I.tradeTile + lotsTile(c) + myTargetTile(c.tk)) +
+      block('Jouw positie', 'aankopen, resultaat en je eigen koersdoel', I.posTile + I.tradeTile + lotsTile(c) + myTargetTile(c.tk) + (typeof soldBackTile === 'function' ? soldBackTile(c) : '')) +
+      block('Tijdlijn', 'alles rond dit aandeel, nieuwste bovenaan', (typeof timelineTile === 'function' ? timelineTile(c) : '')) +
       block('Live koers', 'snelle modus: kaarsen, tick voor tick', fastTile(c)) +
       block('Koers en markt', 'dagbereik, historie en risico', I.rangeTile + I.histTile + I.riskTile) +
-      block('Berichten en cijfers', 'nieuws, analisten, kwartaalcijfers en insiders', I.research.join('')) +
+      block('Berichten en cijfers', 'nieuws, analisten, kwartaalcijfers en insiders', (typeof weekNewsTile === 'function' ? weekNewsTile(c) : '') + I.research.join('')) +
       block('Agenda', 'kwartaalcijfers en dividend', I.agendaTile) +
       block('Waardering', 'duur of goedkoop tegenover zichzelf en de sector', valuationTile(c)) +
       block('Profiel', 'sector en vergelijkbare bedrijven', I.market.tiles.join('') + (I.market.table || '')) +
@@ -1115,12 +1117,12 @@ function renderDetailChart(animate) {
     lineChart($('d-chart'), [
       { pts: mine, color: C.accent, width: 3, label: c.tk, fmt: spct },
       { pts: port, color: C.ink2, dash: true, width: 2, label: 'Portefeuille', fmt: spct },
-    ], { animate, zero: true, xl: $('d-x'), xfmt: xFmt(r, pts), tfmt: tFmt(r, pts) });
+    ], { animate, zero: true, xl: $('d-x'), xfmt: xFmt(r, pts), tfmt: tFmt(r, pts), download: c.name + ' tegenover je portefeuille' });
     const a = mine.length ? mine[mine.length - 1].v : null, b = port.length ? port[port.length - 1].v : null;
     legend.innerHTML = '<div class="legend chart-legend"><span><i style="background:' + C.accent + '"></i>' + esc(c.tk) + ' ' + esc(spct(a)) + '</span><span><i class="dash"></i>Portefeuille ' + esc(spct(b)) + '</span></div>';
   } else {
     lineChart($('d-chart'), [{ pts, color: C.accent, width: 2.5 }], {
-      animate, markers: tradeMarkers(c.tk, pts).concat(heroMarkers(pts, 'detail')).reduce((acc, mk) => { const o = acc.find((x) => x.i === mk.i); if (o) o.label += ' · ' + mk.label; else acc.push(Object.assign({}, mk)); return acc; }, []), xl: $('d-x'), xfmt: xFmt(r, pts), tfmt: tFmt(r, pts),
+      animate, markers: tradeMarkers(c.tk, pts).concat(heroMarkers(pts, 'detail')).reduce((acc, mk) => { const o = acc.find((x) => x.i === mk.i); if (o) o.label += ' · ' + mk.label; else acc.push(Object.assign({}, mk)); return acc; }, []), xl: $('d-x'), xfmt: xFmt(r, pts), tfmt: tFmt(r, pts), download: c.name,
     });
     legend.innerHTML = '';
   }

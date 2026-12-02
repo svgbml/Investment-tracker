@@ -397,6 +397,8 @@ function makeDemoData() {
   // Marktoverzicht, maatstaven, deponeringen, 13F, economische agenda, pies, cijferdata en rente (voorbeelden)
   Object.assign(extraDemo.idx.series, { VIXCLS: idxSer(17, 0, 0).map(([d], k) => [d, +(16 + 4 * Math.sin(k / 9) + rnd() * 2).toFixed(2)]), DGS10: idxSer(4.3, 0, 0.006), ECBDFR: idxSer(2, 0, 0).map(([d]) => [d, 2]) });
   [['URTH', 160, 0.0003], ['VT', 125, 0.0003], ['VGK', 72, 0.0002], ['EWN', 52, 0.0002]].forEach(([sym, v0, dr]) => { market.prices[sym] = idxSer(v0, dr, 0.009); });
+  // Verkochte aandelen (idee 11): een koers voor CRM en INTC, alsof ze op de volglijst staan
+  [['CRM', 270, 0.0004], ['INTC', 26, -0.0002]].forEach(([sym, v0, dr]) => { if (!market.prices[sym]) market.prices[sym] = idxSer(v0, dr, 0.014); });
   // Stijl van je portefeuille (idee 17): vier fondsen die met de voorbeeldportefeuille meebewegen, met een kanteling
   // naar groei en grote bedrijven; in dollars (de site rekent ze met de wisselkoers terug naar euro)
   {

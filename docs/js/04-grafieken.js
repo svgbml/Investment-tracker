@@ -177,6 +177,7 @@ function lineChart(host, sets, o) {
     host.appendChild(lay);
     if (o.zoom !== false && host._lc) chartZoom(host, lay, main);
     if (o.measure) chartMeasure(host, lay, main, ser, X, Y, o);
+    if (o.download) chartSaveBtn(host, sets, o, main, ser);
   }
 
   if (o.xl && o.xfmt) {
@@ -403,6 +404,90 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   document.querySelectorAll('.measure-x').forEach((b) => /** @type {HTMLElement} */ (b).click());
 });
+
+// ---------- Grafiek als afbeelding opslaan (idee 21) ----------
+// Een losse SVG met titel, periode, waarden langs de as en de lijnen zoals ze nu staan (ingezoomd of niet), of een PNG
+// daarvan. Bedragen lopen door eur of de eigen fmt van de grafiek, dus "bedragen verbergen" geldt ook voor de afbeelding.
+function chartSvgExport(host, sets, o, main, ser) {
+  const css = getComputedStyle(document.documentElement);
+  const v = (k, d) => (css.getPropertyValue(k) || '').trim() || d;
+  const page = v('--page', '#ffffff'), ink = v('--ink', '#14181f'), ink2 = v('--ink-2', '#5b6472'), rule = v('--rule', '#e3e6eb');
+  const W = 1200, H = 600, L = 110, R = 40, T = 110, B = 80;
+  const svg = host.querySelector('svg');
+  const inner = svg ? svg.innerHTML.replace(/class="lc-fill"/g, 'fill-opacity="0.1"') : '';
+  const f = sets[0].fmt || o.fmt || eur;
+  let lo = Infinity, hi = -Infinity;
+  ser.forEach((m) => m.forEach((x) => { lo = Math.min(lo, x); hi = Math.max(hi, x); }));
+  const top = o.top == null ? 0.16 : o.top, bot = o.bottom == null ? 0.06 : o.bottom;
+  const when = o.tfmt || tFmt(null, main);
+  const ph = H - T - B;
+  // De lijnen staan in een viewBox van 1000 × 100; waarden liggen tussen top en 1 − bot daarvan. De ruimte boven de lijn
+  // (op het scherm voor de grote waarde) valt in de afbeelding weg
+  const vy0 = Math.max(0, top * 100 - 4), vh = 100 - vy0;
+  const yOf = (val) => T + ph * ((100 * (top + (1 - top - bot) * (hi - val) / ((hi - lo) || 1)) - vy0) / vh);
+  let out = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" font-family="system-ui, -apple-system, Segoe UI, sans-serif">' +
+    '<rect width="100%" height="100%" fill="' + page + '"/>' +
+    '<text x="' + L + '" y="48" font-size="26" font-weight="700" fill="' + ink + '">' + esc(o.download) + '</text>' +
+    '<text x="' + L + '" y="78" font-size="16" fill="' + ink2 + '">' + esc(when(main[0].t) + ' – ' + when(main[main.length - 1].t) + (sets.length > 1 ? ' · ' + sets.map((x) => x.label).filter(Boolean).join(', ') : '')) + '</text>';
+  if (isFinite(lo) && isFinite(hi)) {
+    [hi, (hi + lo) / 2, lo].forEach((val) => {
+      const y = yOf(val);
+      out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + rule + '" stroke-width="1"/>' +
+        '<text x="' + (L - 10) + '" y="' + (y + 5).toFixed(1) + '" font-size="14" text-anchor="end" fill="' + ink2 + '">' + esc(f(val)) + '</text>';
+    });
+  }
+  out += '<svg x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + ph + '" viewBox="0 ' + vy0 + ' 1000 ' + vh + '" preserveAspectRatio="none">' + inner + '</svg>';
+  const n = main.length;
+  [0, 0.25, 0.5, 0.75, 1].forEach((q) => {
+    const i = Math.round(q * (n - 1));
+    out += '<text x="' + (L + q * (W - L - R)).toFixed(1) + '" y="' + (H - B + 30) + '" font-size="14" text-anchor="' + (q === 0 ? 'start' : q === 1 ? 'end' : 'middle') + '" fill="' + ink2 + '">' + esc((o.xfmt || when)(main[i].t)) + '</text>';
+  });
+  out += '<text x="' + (W - R) + '" y="' + (H - 18) + '" font-size="13" text-anchor="end" fill="' + ink2 + '">' + esc('Investeringstracker · ' + fD.format(Date.now()) + ' ' + new Date().getFullYear()) + '</text></svg>';
+  return out;
+}
+function chartFileName(o, ext) {
+  const slug = String(o.download || 'grafiek').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'grafiek';
+  const d = new Date();
+  return slug + '-' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.' + ext;
+}
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function chartSaveBtn(host, sets, o, main, ser) {
+  const wrap = document.createElement('div');
+  wrap.className = 'save-chart';
+  wrap.innerHTML = '<button type="button" class="save-btn" aria-expanded="false" title="De grafiek als afbeelding opslaan">Opslaan</button>' +
+    '<div class="save-menu" hidden><button type="button" data-save="png">Als PNG</button><button type="button" data-save="svg">Als SVG</button></div>';
+  const btn = /** @type {HTMLElement} */ (wrap.firstElementChild), menu = /** @type {HTMLElement} */ (wrap.lastElementChild);
+  btn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); });
+  menu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = /** @type {HTMLElement|null} */ (/** @type {Element} */ (e.target).closest('[data-save]'));
+    if (!b) return;
+    menu.hidden = true; btn.setAttribute('aria-expanded', 'false');
+    const svg = chartSvgExport(host, sets, o, main, ser);
+    const blob = new Blob([svg], { type: 'image/svg+xml' });
+    if (b.dataset.save === 'svg') { saveBlob(blob, chartFileName(o, 'svg')); return; }
+    const img = new Image();
+    const url = URL.createObjectURL(blob);
+    img.onload = () => {
+      const cv = document.createElement('canvas');
+      cv.width = img.width * 2; cv.height = img.height * 2;
+      const ctx = cv.getContext('2d');
+      if (!ctx) return;
+      ctx.scale(2, 2); ctx.drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      cv.toBlob((png) => { if (png) saveBlob(png, chartFileName(o, 'png')); }, 'image/png');
+    };
+    img.src = url;
+  });
+  host.appendChild(wrap);
+}
 
 function thin(a, max) {
   if (a.length <= max) return a;
@@ -805,7 +890,7 @@ function drawHero(p, animate) {
   const label = alt ? alt.label : cash ? 'Beleggingen + vrij saldo' : 'Jouw beleggingen';
   lineChart($(p + 'hero-chart'), /** @type {any[]} */ ([{ pts: mainPts, color: C.accent, width: 2.5, label, fill: !alt, fmt: alt && alt.fmt }]).concat(estSet, cmp.sets), {
     animate, markers: pins, xl: $(p + 'hero-x'), xpos: true, xcount: p ? 3 : 5, xfmt: xFmt(r, pts), tfmt: tf, top: p ? undefined : 0.44,
-    fmt: alt && alt.fmt, zero: !!(alt && alt.zero),
+    fmt: alt && alt.fmt, zero: !!(alt && alt.zero), download: label,
     fine: alt ? undefined : (a, b) => withCash(heroFine(a, b, p), HOUR), fineTfmt: (t) => fDT.format(t),
     measure: alt ? true : (a, b, done, seg) => heroMeasure(a, b, done, r, tf, seg), measureEl: $(p + 'hero-measure'),
     empty: 'Nog te weinig metingen voor deze periode. De tracker meet op werkdagen de hele dag, elke 10 minuten.',

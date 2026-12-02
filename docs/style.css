@@ -2443,3 +2443,47 @@ html, body { overflow-x: clip; }
 .st-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
 .st-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-2); }
 .cash-hist .chart { height: 180px; }
+
+/* Bedrijfspagina: waarom beweegt dit vandaag (idee 10), tijdlijn (idee 9), de week in drie zinnen (idee 20) */
+.bd-why { margin: 10px 0 0; max-width: 62ch; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.tl { list-style: none; margin: 0; padding: 0; }
+.tl-i { position: relative; display: grid; grid-template-columns: 110px 80px minmax(0, 1fr); gap: 4px 12px; padding: 9px 0 9px 18px; border-top: 1px solid var(--rule); font-size: 14px; }
+.tl-i:first-child { border-top: 0; }
+.tl-i::before { content: ''; position: absolute; left: 0; top: 15px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); }
+.tl-buy::before { background: var(--gain); }
+.tl-sell::before { background: var(--loss); }
+.tl-div::before, .tl-earn::before { background: var(--accent); }
+.tl-fut { opacity: .75; }
+.tl-fut::before { background: transparent; border: 2px solid var(--accent); box-sizing: border-box; }
+.tl-d { color: var(--ink-2); white-space: nowrap; }
+.tl-k { color: var(--ink-2); font-size: 12.5px; }
+.tl-w { min-width: 0; overflow-wrap: anywhere; }
+.tl-w a { color: var(--ink); }
+.tl-s { display: block; color: var(--ink-2); font-size: 12.5px; }
+.wk-list { margin: 8px 0 0; padding-left: 20px; }
+.wk-list li { margin: 0 0 8px; line-height: 1.45; }
+.wk-list a { color: var(--ink); }
+.wk-d { color: var(--ink-2); }
+@media (max-width: 700px) {
+  .tl-i { grid-template-columns: minmax(0, 1fr) auto; }
+  .tl-w { grid-column: 1 / -1; }
+}
+
+/* Grafiek opslaan (idee 21): knop naast Tabel, met een klein menu PNG of SVG */
+.save-chart { position: absolute; left: 62px; top: 6px; z-index: 3; }
+.save-btn {
+  font: 600 11.5px/1 inherit; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink-2); cursor: pointer; opacity: .6;
+}
+.save-btn:hover, .save-btn:focus-visible, .save-btn[aria-expanded="true"] { opacity: 1; color: var(--ink); }
+.save-menu { position: absolute; top: calc(100% + 4px); left: 0; display: flex; flex-direction: column; min-width: 110px; padding: 4px; border: 1px solid var(--rule); border-radius: 10px; background: var(--page); }
+.save-menu[hidden] { display: none; }
+.save-menu button { padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.save-menu button:hover, .save-menu button:focus-visible { background: var(--accent-tint); }
+/* Grote grafiek: Meten staat al naast Tabel, Opslaan komt daarnaast */
+.chart > .measure-btn ~ .save-chart, .chart > .save-chart:has(~ .measure-btn) { left: 130px; }
+@media (max-width: 760px) {
+  #m-hero-chart > .save-chart { top: -40px; left: auto; right: 156px; }
+  .md #d-chart > .save-chart { top: -40px; left: auto; right: 84px; }
+  .save-menu { left: auto; right: 0; }
+  .save-btn { padding: 7px 11px; }
+}

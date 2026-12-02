@@ -249,7 +249,9 @@ button.ds-c:hover b { color: var(--accent); }
   #page-home .hero-ctrl .seg button { min-height: 40px; padding: 0 14px; }
   #page-home #hero-measure { grid-area: 4 / 2 / 5 / 4; }
   #page-home #hero-chart > .measure-btn { top: 24px; left: auto; right: calc(max(40px, calc((100% - 1240px) / 2)) + 74px); }
-  #page-home #hero-chart > .zoom-reset { right: calc(max(40px, calc((100% - 1240px) / 2)) + 150px); }
+  #page-home #hero-chart > .save-chart { top: 24px; left: auto; right: calc(max(40px, calc((100% - 1240px) / 2)) + 150px); }
+  #page-home #hero-chart .save-menu { left: auto; right: 0; }
+  #page-home #hero-chart > .zoom-reset { right: calc(max(40px, calc((100% - 1240px) / 2)) + 232px); }
   #page-home #hero-note { grid-area: 5 / 2 / 6 / 4; padding: 4px 0 18px; }
   #page-home #hero-note:empty { padding: 0 0 18px; }
 
