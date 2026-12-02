@@ -397,6 +397,23 @@ function makeDemoData() {
   // Marktoverzicht, maatstaven, deponeringen, 13F, economische agenda, pies, cijferdata en rente (voorbeelden)
   Object.assign(extraDemo.idx.series, { VIXCLS: idxSer(17, 0, 0).map(([d], k) => [d, +(16 + 4 * Math.sin(k / 9) + rnd() * 2).toFixed(2)]), DGS10: idxSer(4.3, 0, 0.006), ECBDFR: idxSer(2, 0, 0).map(([d]) => [d, 2]) });
   [['URTH', 160, 0.0003], ['VT', 125, 0.0003], ['VGK', 72, 0.0002], ['EWN', 52, 0.0002]].forEach(([sym, v0, dr]) => { market.prices[sym] = idxSer(v0, dr, 0.009); });
+  // Stijl van je portefeuille (idee 17): vier fondsen die met de voorbeeldportefeuille meebewegen, met een kanteling
+  // naar groei en grote bedrijven; in dollars (de site rekent ze met de wisselkoers terug naar euro)
+  {
+    const fxU = new Map(fxRates.USD);
+    const st = { SPY: 520, IWF: 340, IWD: 180, IWM: 210 };
+    Object.keys(st).forEach((k) => { market.prices[k] = []; });
+    tDays.forEach((r, i) => {
+      const day = String(r[0]).slice(0, 10), rate = fxU.get(day);
+      const prev = tDays[i - 1];
+      if (prev && prev[3] > 0) {
+        const pr = r[3] / prev[3] - 1;
+        const spy = 0.7 * pr + gauss() * 0.005, g = 0.6 * (pr - spy) + gauss() * 0.003, sz = -0.3 * (pr - spy) + gauss() * 0.003;
+        st.SPY *= 1 + spy; st.IWF *= 1 + spy + g / 2; st.IWD *= 1 + spy - g / 2; st.IWM *= 1 + spy + sz;
+      }
+      if (rate) Object.keys(st).forEach((k) => market.prices[k].push([day, +(st[k] * rate).toFixed(2)]));
+    });
+  }
   const demoSyms = Object.keys(META_INFO);
   const forms = [['10-Q', '', -9], ['8-K', '2.02', -10], ['8-K', '5.02', -34], ['DEF 14A', '', -60], ['10-K', '', -110]];
   const filingsPer = {};
@@ -439,6 +456,7 @@ function makeDemoData() {
   // Voorbeeldvoorkeuren voor de extra onderdelen op Plannen (gebeurtenissen, spaargeld, potjes per doel)
   const yNow0 = new Date().getFullYear();
   const demoPrefs = {
+    stijl: true,
     // Aantekeningen in de grote grafiek (idee 21)
     chartNotes: [
       { id: 'dn1', day: dIn(-6).slice(0, 10), tekst: 'Voorbeeld: extra inleg na de daling' },

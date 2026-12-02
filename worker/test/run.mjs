@@ -1032,6 +1032,18 @@ await test('stortingen met tijdstip: storting plus, opname min, samenvoegen zond
   assert.equal(await T.saveDeposits(env, rows.slice(0, 2), true), 2);
 });
 
+await test('stijl van je portefeuille: vier indexfondsen alleen als prefs.stijl aanstaat (idee 17)', async () => {
+  const T = WM._test;
+  const keep = DB.db.prepare("SELECT value FROM kv WHERE key = 'settings'").get();
+  const put = (o) => DB.db.prepare("INSERT OR REPLACE INTO kv (key, value) VALUES ('settings', ?)").run(JSON.stringify(o));
+  put({ watchlist: ['ASML'], prefs: {} });
+  assert.deepEqual((await T.extraStocks(env)).map((x) => x.symbol), ['ASML']);
+  put({ watchlist: ['ASML', 'SPY'], prefs: { stijl: true } });
+  assert.deepEqual((await T.extraStocks(env)).map((x) => x.symbol), ['ASML', 'SPY', 'IWF', 'IWD', 'IWM'], 'geen dubbele SPY');
+  if (keep) put(JSON.parse(keep.value)); else DB.db.prepare("DELETE FROM kv WHERE key = 'settings'").run();
+  if (T.kvMemoClear) T.kvMemoClear();
+});
+
 // ---------- Bronnen, controle en reservekopieën (ideeën 61, 62, 145–155) ----------
 
 await test('handelsdag: zomer- en wintertijd, weekend en de Amerikaanse beurs (idee 154)', async () => {

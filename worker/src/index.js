@@ -3535,8 +3535,11 @@ async function extraStocks(env) {
   // Aandelen in je eigen pies (settings.prefs.pies) die je niet hebt: koersen voor de backtest en de orders
   piePrefSyms(s).forEach((sym) => { if (!list.some((w) => w.symbol === sym)) list.push({ ticker: sym, symbol: sym, watch: true, pie: true }); });
   if (s && s.benchmark && !list.some((w) => w.symbol === s.benchmark)) list.push({ ticker: s.benchmark, symbol: s.benchmark, watch: true, bench: true });
+  // Stijl van je portefeuille (site, Analyse): vier indexfondsen, alleen als je dat aanzette (prefs.stijl)
+  if (s && s.prefs && s.prefs.stijl === true) STYLE_SYMS.forEach((sym) => { if (!list.some((w) => w.symbol === sym)) list.push({ ticker: sym, symbol: sym, watch: true, bench: true }); });
   return list;
 }
+const STYLE_SYMS = ['SPY', 'IWF', 'IWD', 'IWM'];
 
 // ---------- Slimmer plannen (idee 146) ----------
 // Aandelen die je bezit krijgen elke ronde onderzoek; de volglijst hoogstens één keer per twee dagen,
@@ -4114,7 +4117,7 @@ function isDst(localIso) {
 export const _test = { alertHoldings, maCross, rsiLast, yearRange, isoWeek, f13Extra, piePrefSyms, figiTask, congressParse, unzipEntry, pdfText, ptrRows, robotsAllows, senateIndex, senatePtrRows, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
   tradingDay, usTradingDay, shiftDay, weekdayOf, srcPause, srcFail, srcOk, srcState, srcHistState, checkPositions, splitRatio,
   planResearch, uniqTasks, dbWatch, testKey, r2Backup, r2Info, r2Preview, healthInfo, budgetInfo, buildData, bumpMarket, ensureMarketTables, ensureIndexes, countingDb, flushCalls, srcFail, searchCompanies, checkPriceAlerts, saveMode, buildAllowed, seriesRows, todayState, seriesFull, newsKind, newsBreaking, flashMerge, newsWatch, marketDataCached, marketData, invalidateSeries, cfTrend, setBig, getBig, invalidateOrders,
-  housekeeping, lastRows, ledgerCheck, cashHistNext, depositRows, saveDeposits, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
+  housekeeping, lastRows, ledgerCheck, cashHistNext, depositRows, saveDeposits, extraStocks, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
 
 
 // =====================================================================

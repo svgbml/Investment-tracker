@@ -2406,3 +2406,40 @@ html, body { overflow-x: clip; }
   .measure-btn { padding: 7px 11px; }
   .measure-btn::after { content: ''; position: absolute; inset: -8px; }
 }
+
+/* Elke dag van het jaar (idee 3): gekozen dag, details eronder, euro per maand, weekdagen */
+.yheat span[data-heat-day] { cursor: pointer; }
+.yheat span.sel { outline: 2px solid var(--ink); outline-offset: 1px; }
+.yheat-day { margin: 12px 0 4px; padding: 12px 0 0; border-top: 1px solid var(--rule); }
+.yheat-day h4, .yheat-more h4 { margin: 0 0 6px; font-size: 14px; }
+.ymonths .small { font-size: 11.5px; }
+.yheat-more { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.yheat-wd { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; text-align: center; font-size: 13px; }
+.yheat-wd > div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.yheat-wd-bar { display: flex; align-items: flex-end; width: 18px; height: 54px; background: var(--empty); border-radius: 3px; overflow: hidden; }
+.yheat-wd-bar i { display: block; width: 100%; background: var(--gain); }
+.yheat-wd-bar i.neg { background: var(--loss); }
+.yheat-tbl { margin-top: 12px; }
+.yheat-tbl summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
+.yheat-tbl .tbl-wrap { max-height: 320px; overflow: auto; margin-top: 8px; }
+@media (max-width: 700px) { .yheat-more { grid-template-columns: 1fr; } }
+
+/* Rendement per maand (idee 15), rendement tegenover beweeglijkheid (idee 16), stijl (idee 17) */
+.mtable th, .mtable td { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+.mtable .mt-e { display: block; font-weight: 400; }
+.rr-svg { display: block; width: 100%; height: auto; max-height: 340px; }
+.rr-svg .rr-grid { stroke: var(--rule); stroke-width: 1; }
+.rr-svg .rr-zero { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 4; }
+.rr-svg .rr-t, .rr-svg .rr-ax { fill: var(--ink-2); font-size: 11px; }
+.rr-svg .rr-lb { fill: var(--ink); font-size: 11.5px; font-weight: 600; }
+.rr-svg circle { fill-opacity: .28; stroke-width: 1.5; }
+.rr-svg circle.pos { fill: var(--gain); stroke: var(--gain); }
+.rr-svg circle.neg { fill: var(--loss); stroke: var(--loss); }
+.rr-svg .rr-dot { cursor: pointer; }
+.rr-svg .rr-dot:hover circle, .rr-svg .rr-dot:focus-visible circle { fill-opacity: .6; }
+.st-kv dd { display: flex; flex-direction: column; gap: 4px; }
+.st-bar { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--empty); }
+.st-bar::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--ink-2); }
+.st-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
+.st-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-2); }
+.cash-hist .chart { height: 180px; }

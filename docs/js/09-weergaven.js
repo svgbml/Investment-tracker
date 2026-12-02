@@ -524,7 +524,7 @@ function renderAccount() {
     ['Grootste positie', sorted[0] ? sorted[0].tk + ', ' + pctOf(sorted[0].value) : '–'],
   ]));
 
-  const secTile = (M.mk.ok ? sectorTiles()[0] : '') + accountsSummaryTile() + idleCashTile();
+  const secTile = (M.mk.ok ? sectorTiles()[0] : '') + accountsSummaryTile() + idleCashTile() + (typeof cashHistTile === 'function' ? cashHistTile() : '');
   const tiles = [
     '<section class="tile pad"><h3>Verdeling over posities</h3>' + donut(slices, eur(total), 'accountwaarde', 'Verdeling van je accountwaarde over posities en vrij saldo') + legend + '</section>',
     '<section class="tile pad"><h3>Soort belegging</h3>' + donut(kinds.filter((k) => k.v > 0), pctOf(etf), 'in fondsen', 'Verdeling over fondsen, losse aandelen en vrij saldo') + kindLegend +
@@ -1078,7 +1078,7 @@ function renderDepositView() {
 
 // ---------- Bedrijfspagina (beide weergaven) ----------
 function renderDetail(animate, swapDir) {
-  if (ui.detail === ACC) { $('detail-inner').innerHTML = renderAccount(); return; }
+  if (ui.detail === ACC) { const inner = $('detail-inner'); inner.innerHTML = renderAccount(); if (typeof drawCashHist === 'function') drawCashHist(inner); return; }
   if (ui.detail === RISK) { $('detail-inner').innerHTML = renderRiskView(); return; }
   if (ui.detail === RES) { const inner = $('detail-inner'); inner.innerHTML = renderResultView(); drawMacro(inner); return; }
   if (ui.detail === DEP) { $('detail-inner').innerHTML = renderDepositView(); return; }
