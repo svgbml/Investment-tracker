@@ -39,8 +39,16 @@ function tradeMarkers(tk, pts) {
   const T = M.tx;
   if (!T.has || pts.length < 2) return [];
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
-  return (T.byTk.get(tk) || []).filter((x) => (!x.kind || x.kind === 'TRADE') && x.t >= t0 && x.t <= t1 + HOUR).slice(-4)
-    .map((x) => { const nt = x.side === 'BUY' ? notesMap()[noteKey(x)] : null; return { i: nearestIdx(pts, x.t), label: (x.side === 'SELL' ? 'verkoop ' : 'koop ') + eur(x.net) + (nt ? ' – ' + (nt.length > 38 ? nt.slice(0, 36) + '…' : nt) : '') }; });
+  // Alle aan- en verkopen in de periode (tot 30), met de soort voor de kleur van het speldje; op hetzelfde punt samen
+  const out = [];
+  (T.byTk.get(tk) || []).filter((x) => (!x.kind || x.kind === 'TRADE') && x.t >= t0 && x.t <= t1 + HOUR).slice(-30).forEach((x) => {
+    const nt = x.side === 'BUY' ? notesMap()[noteKey(x)] : null;
+    const i = nearestIdx(pts, x.t), kind = x.side === 'SELL' ? 'sell' : 'buy';
+    const label = (x.side === 'SELL' ? 'verkoop ' : 'koop ') + eur(x.net) + (nt ? ' – ' + (nt.length > 38 ? nt.slice(0, 36) + '…' : nt) : '');
+    const same = out.find((m) => m.i === i && m.kind === kind);
+    if (same) same.label += ' · ' + label; else out.push({ i, label, kind });
+  });
+  return out;
 }
 
 // Valuta-effect en transacties van één bedrijf

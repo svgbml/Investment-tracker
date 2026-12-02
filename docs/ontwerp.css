@@ -247,7 +247,10 @@ button.ds-c:hover b { color: var(--accent); }
   #page-home #hero-x > .xp { top: 10px; }
   #page-home .hero-ctrl { grid-area: 3 / 3 / 4 / 4; align-self: start; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 12px; padding: 8px 0 0; }
   #page-home .hero-ctrl .seg button { min-height: 40px; padding: 0 14px; }
-  #page-home #hero-note { grid-area: 4 / 2 / 5 / 4; padding: 4px 0 18px; }
+  #page-home #hero-measure { grid-area: 4 / 2 / 5 / 4; }
+  #page-home #hero-chart > .measure-btn { top: 24px; left: auto; right: calc(max(40px, calc((100% - 1240px) / 2)) + 74px); }
+  #page-home #hero-chart > .zoom-reset { right: calc(max(40px, calc((100% - 1240px) / 2)) + 150px); }
+  #page-home #hero-note { grid-area: 5 / 2 / 6 / 4; padding: 4px 0 18px; }
   #page-home #hero-note:empty { padding: 0 0 18px; }
 
   /* Licht vlak onder de lijn (lineChart: fill) */

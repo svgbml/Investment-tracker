@@ -1009,6 +1009,29 @@ await test('verloop van het vrije saldo: alleen bij een verandering, niet ouder 
   assert.deepEqual(h, [[t0, 7]]);
 });
 
+await test('stortingen met tijdstip: storting plus, opname min, samenvoegen zonder dubbele (idee 1)', async () => {
+  const T = WM._test;
+  const rows = T.depositRows([
+    { type: 'DEPOSIT', amount: 100, dateTime: '2026-11-20T10:00:00Z' },
+    { type: 'WITHDRAW', amount: 30, dateTime: '2026-11-21T10:00:00Z' },
+    { type: 'WITHDRAW', amount: -20, dateTime: '2026-11-22T10:00:00Z' },
+    { type: 'TRANSFER', amount: -5.5, dateTime: '2026-11-23T10:00:00Z' },
+    { type: 'FEE', amount: 1, dateTime: '2026-11-23T10:00:00Z' },
+    { type: 'DEPOSIT', amount: 10, dateTime: 'geen datum' },
+    null,
+  ]);
+  assert.deepEqual(rows.map((r) => r[1]), [100, -30, -20, -5.5]);
+  assert.equal(rows[0][0], Date.parse('2026-11-20T10:00:00Z'));
+  await DB.db.prepare("DELETE FROM kv WHERE key = 'deposits'").run();
+  assert.equal(await T.saveDeposits(env, rows, true), 4);
+  // Alleen de nieuwste 50 erbij (elke ronde van syncOrders): oude blijven, dubbele vallen weg
+  assert.equal(await T.saveDeposits(env, [rows[3], [Date.parse('2026-11-30T09:00:00Z'), 250]], false), 5);
+  const kv = JSON.parse(DB.db.prepare("SELECT value FROM kv WHERE key = 'deposits'").get().value);
+  assert.deepEqual(kv[kv.length - 1], [Date.parse('2026-11-30T09:00:00Z'), 250]);
+  // De volledige lijst uit netDepositsNow vervangt alles (een teruggedraaide storting verdwijnt dan ook)
+  assert.equal(await T.saveDeposits(env, rows.slice(0, 2), true), 2);
+});
+
 // ---------- Bronnen, controle en reservekopieën (ideeën 61, 62, 145–155) ----------
 
 await test('handelsdag: zomer- en wintertijd, weekend en de Amerikaanse beurs (idee 154)', async () => {

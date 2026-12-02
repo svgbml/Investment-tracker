@@ -1547,8 +1547,29 @@ async function weeklySnapshot(env, now, force) {
 }
 
 // Netto stortingen uit de transacties, met correctie voor opnames die nog "Pending" zijn.
+// Stortingen en opnames met hun tijdstip (kv 'deposits', [tijd in ms, bedrag], storting positief, opname negatief).
+// De site zet een storting zo op het juiste moment in de grote grafiek en in het verloop van het vrije saldo.
+function depositRows(tx) {
+  return (tx || []).map((t) => {
+    if (!t || !['DEPOSIT', 'WITHDRAW', 'TRANSFER'].includes(t.type)) return null;
+    const ms = Date.parse(t.dateTime || t.date || ''), a = num(t.amount);
+    const v = t.type === 'DEPOSIT' ? Math.abs(a) : t.type === 'WITHDRAW' ? -Math.abs(a) : a;
+    return isFinite(ms) && v ? [ms, r2(v)] : null;
+  }).filter(Boolean);
+}
+const DEPOSITS_MAX = 1000;
+async function saveDeposits(env, rows, full) {
+  let old = [];
+  try { old = JSON.parse((await getKv(env, 'deposits')) || '[]'); } catch (e) { old = []; }
+  if (!Array.isArray(old)) old = [];
+  const map = new Map((full ? [] : old).concat(rows).filter((r) => Array.isArray(r) && isFinite(r[0]) && isFinite(r[1])).map((r) => [r[0] + '|' + r[1], [r[0], r[1]]]));
+  const next = [...map.values()].sort((a, b) => a[0] - b[0]).slice(-DEPOSITS_MAX);
+  if (JSON.stringify(next) !== JSON.stringify(old)) await setKv(env, 'deposits', JSON.stringify(next));
+  return next.length;
+}
 async function netDepositsNow(env) {
   const tx = await t212All(env, '/api/v0/equity/history/transactions?limit=50');
+  try { await saveDeposits(env, depositRows(tx), true); } catch (e) { console.error('stortingen', e); }
   let total = 0;
   const withdrawCounts = {};
   for (const t of tx) {
@@ -2038,6 +2059,8 @@ async function syncOrders(env) {
   await batchChunks(env, stmts);
   if (stmts.length) await invalidateOrders(env);
   if (full) await setKv(env, 'orders_full', '1');
+  // De nieuwste stortingen en opnames (één pagina); de hele lijst komt elke week mee met de weekmeting
+  try { const tr = await t212(env, '/api/v0/equity/history/transactions?limit=50'); await saveDeposits(env, depositRows(tr.items), false); } catch (e) { console.error('stortingen', e); }
   await setKv(env, 'orders_synced', parts(new Date()).day);
   let ledger = '';
   try { ledger = await ledgerCheck(env, false); } catch (e) { console.error('boekhouding', e); }
@@ -2303,7 +2326,7 @@ async function extraData(env) {
   // Deponeringen, 13F, economische agenda, pies en kwartaalcijferdata
   out.ext2 = {};
   try {
-    const { results: e2 } = await env.DB.prepare("SELECT key, value FROM kv WHERE key IN ('filings', 'f13', 'econ', 'pies', 'earn_hist', 'interest_csv', 'congress')").all();
+    const { results: e2 } = await env.DB.prepare("SELECT key, value FROM kv WHERE key IN ('filings', 'f13', 'econ', 'pies', 'earn_hist', 'interest_csv', 'congress', 'deposits')").all();
     e2.forEach((r) => { try { out.ext2[r.key === 'earn_hist' ? 'earnHist' : r.key === 'interest_csv' ? 'interest' : r.key] = JSON.parse(r.value); } catch (e) { /* overslaan */ } });
   } catch (e) { /* leeg */ }
   const { results: ext } = await env.DB.prepare("SELECT key, value FROM kv WHERE key LIKE 'rs\\_%' ESCAPE '\\' OR key LIKE 'fin\\_%' ESCAPE '\\' OR key IN ('fx', 'hicp', 'idx', 'market_news')").all();
@@ -4091,7 +4114,7 @@ function isDst(localIso) {
 export const _test = { alertHoldings, maCross, rsiLast, yearRange, isoWeek, f13Extra, piePrefSyms, figiTask, congressParse, unzipEntry, pdfText, ptrRows, robotsAllows, senateIndex, senatePtrRows, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
   tradingDay, usTradingDay, shiftDay, weekdayOf, srcPause, srcFail, srcOk, srcState, srcHistState, checkPositions, splitRatio,
   planResearch, uniqTasks, dbWatch, testKey, r2Backup, r2Info, r2Preview, healthInfo, budgetInfo, buildData, bumpMarket, ensureMarketTables, ensureIndexes, countingDb, flushCalls, srcFail, searchCompanies, checkPriceAlerts, saveMode, buildAllowed, seriesRows, todayState, seriesFull, newsKind, newsBreaking, flashMerge, newsWatch, marketDataCached, marketData, invalidateSeries, cfTrend, setBig, getBig, invalidateOrders,
-  housekeeping, lastRows, ledgerCheck, cashHistNext, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
+  housekeeping, lastRows, ledgerCheck, cashHistNext, depositRows, saveDeposits, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
 
 
 // =====================================================================
@@ -4607,6 +4630,7 @@ function scaleMoney(d) {
   if (d.cashNow) { obj(d.cashNow.parts, ['free', 'pies', 'orders']); obj(d.cashNow.idle, ['low']); (d.cashNow.hist || []).forEach((h) => { h[1] = sc(h[1]); }); }
   (((d.ext2 || {}).pies || {}).list || []).forEach((x) => obj(x, ['invested', 'value', 'result', 'cash', 'divGained', 'goal']));
   ((d.ext2 || {}).interest || []).forEach((x) => obj(x, ['amount']));
+  ((d.ext2 || {}).deposits || []).forEach((x) => { if (Array.isArray(x)) x[1] = sc(x[1]); });
   if (d.events) {
     (d.events.received || []).forEach((x) => obj(x, ['amount', 'qty', 'wht']));
     (d.events.dividends || []).forEach((x) => obj(x, ['estEur']));

@@ -176,6 +176,7 @@ function lineChart(host, sets, o) {
     lay.addEventListener('pointerleave', () => { cur.hidden = true; curH.hidden = true; dots.forEach((d) => { d.hidden = true; }); hideTip(); });
     host.appendChild(lay);
     if (o.zoom !== false && host._lc) chartZoom(host, lay, main);
+    if (o.measure) chartMeasure(host, lay, main, ser, X, o);
   }
 
   if (o.xl && o.xfmt) {
@@ -304,6 +305,82 @@ function chartZoom(host, lay, main) {
     host.appendChild(b);
   }
 }
+
+// ---------- Bereik meten (ideeën 4 en 8 uit ideeen.md) ----------
+// Sleep met Shift ingedrukt (of na de knop Meten, ook op de telefoon) van punt A naar punt B: het verschil in euro en
+// procent komt onder de grafiek. o.measure is true (alleen het verschil) of een functie (a, b, klaar) die de tekst
+// maakt; klaar is false zolang je nog sleept, zodat zwaar rekenwerk pas na het loslaten gebeurt.
+function chartMeasure(host, lay, main, ser, X, o) {
+  const n = main.length;
+  const band = document.createElement('div');
+  band.className = 'measure-band';
+  band.hidden = true;
+  lay.appendChild(band);
+  const out = o.measureEl || null;
+  const idxAt = (e) => { const r = lay.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / (r.width || 1)) * (n - 1)))); };
+  const text = (a, b, done) => {
+    if (typeof o.measure === 'function') return o.measure(main[a], main[b], done, main.slice(a, b + 1).map((p, k) => ({ t: p.t, v: ser[0].get(a + k) })).filter((p) => isNum(p.v)));
+    const va = ser[0].get(a), vb = ser[0].get(b);
+    if (!isNum(va) || !isNum(vb)) return '';
+    const f = o.fmt || eur, when = o.tfmt || tFmt(null, main);
+    return String(tpl`<b>${when(main[a].t)} – ${when(main[b].t)}</b>: ${f(vb)} tegenover ${f(va)}`) + (o.fmt ? '' : String(tpl`, <span class="${tone(vb - va)}">${seur(vb - va)}${va && !o.zero ? ' (' + spct(vb / va - 1) + ')' : ''}</span>`));
+  };
+  const show = (a, b, done) => {
+    const i = Math.min(a, b), j = Math.max(a, b);
+    band.hidden = false;
+    band.style.left = (X(i) / 10) + '%';
+    band.style.width = Math.max(0.3, (X(j) - X(i)) / 10) + '%';
+    if (!out) return;
+    const html = i === j ? '' : String(text(i, j, done));
+    out.innerHTML = html ? html + ' <button type="button" class="linklike measure-x">Wissen</button>' : '';
+    out.hidden = !html;
+  };
+  const clear = () => { band.hidden = true; host._measureAt = null; if (out) { out.innerHTML = ''; out.hidden = true; } };
+  let start = null;
+  lay.addEventListener('pointerdown', (e) => {
+    if (!(e.shiftKey || host._measureOn) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    start = idxAt(e);
+    try { lay.setPointerCapture(e.pointerId); } catch (err) { /* niet erg */ }
+    show(start, start, false);
+  });
+  lay.addEventListener('pointermove', (e) => { if (start != null) show(start, idxAt(e), false); });
+  const end = (e) => {
+    if (start == null) return;
+    const b = idxAt(e), a = start;
+    start = null;
+    if (a === b) { clear(); return; }
+    host._measureAt = [main[Math.min(a, b)].t, main[Math.max(a, b)].t];
+    show(a, b, true);
+  };
+  lay.addEventListener('pointerup', end);
+  lay.addEventListener('pointercancel', () => { start = null; });
+  if (out) out.onclick = (e) => { if (e.target.closest && e.target.closest('.measure-x')) { clear(); } };
+  // Opnieuw getekend (thema, nieuwe meting): het gemeten stuk blijft staan als beide punten er nog zijn
+  if (host._measureAt) {
+    const a = main.findIndex((p) => p.t === host._measureAt[0]), b = main.findIndex((p) => p.t === host._measureAt[1]);
+    if (a >= 0 && b > a) show(a, b, true); else clear();
+  } else if (out) { out.innerHTML = ''; out.hidden = true; }
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'measure-btn';
+  btn.textContent = 'Meten';
+  btn.title = 'Sleep over de grafiek om het verschil tussen twee punten te zien (op de computer kan het ook met Shift ingedrukt)';
+  btn.setAttribute('aria-pressed', String(!!host._measureOn));
+  lay.style.touchAction = host._measureOn ? 'none' : '';
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    host._measureOn = !host._measureOn;
+    btn.setAttribute('aria-pressed', String(host._measureOn));
+    lay.style.touchAction = host._measureOn ? 'none' : '';
+    if (!host._measureOn) clear();
+  });
+  host.appendChild(btn);
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  document.querySelectorAll('.measure-x').forEach((b) => /** @type {HTMLElement} */ (b).click());
+});
 
 function thin(a, max) {
   if (a.length <= max) return a;
@@ -615,7 +692,7 @@ function drawWeekChart(root) {
 
 // Speldjes op de grote grafiek (alleen op de computer; de telefoon toont de kale lijn): het hoogste punt,
 // stortingen en je eigen aan- en verkopen in de gekozen periode. kind bepaalt de kleur (zie ontwerp.css).
-const HERO_PIN_KINDS = [['high', 'Hoogste punt'], ['dep', 'Storting'], ['buy', 'Jij kocht'], ['sell', 'Jij verkocht'], ['note', 'Aantekening']];
+const HERO_PIN_KINDS = [['high', 'Hoogste punt'], ['dep', 'Storting of opname'], ['buy', 'Jij kocht'], ['sell', 'Jij verkocht'], ['note', 'Aantekening']];
 function heroMarkers(pts, range) {
   const markers = [];
   if (pts.length > 2) {
@@ -623,20 +700,20 @@ function heroMarkers(pts, range) {
     let mi = Math.max(0, pts.findIndex((p) => !p.est));
     pts.forEach((p, i) => { if (!p.est && p.v > pts[mi].v) mi = i; });
     markers.push({ i: mi, label: 'hoogste ' + eur(pts[mi].v), kind: 'high' });
-    if (range === 'all' || range === '1m') {
+    // Stortingen en opnames: met hun echte tijdstip als de Worker ze kent, anders bij de weekmeting
+    const D = (M.deposits || []).filter((x) => x.t >= pts[0].t && x.t <= pts[pts.length - 1].t + HOUR);
+    if (D.length && range !== 'detail') {
+      D.slice(-4).forEach((x) => {
+        const i = nearestIdx(pts, x.t);
+        const label = (x.v > 0 ? 'storting ' : 'opname ') + eur(Math.abs(x.v));
+        const same = markers.find((m) => m.i === i && m.kind === 'dep');
+        if (same) same.label += ' · ' + label; else if (i !== mi) markers.push({ i, label, kind: 'dep' });
+      });
+    } else if (!(M.deposits || []).length && (range === 'all' || range === '1m')) {
       M.weeks.filter((w) => isNum(w.newDeposits) && w.newDeposits > 0 && w.t >= pts[0].t && w.t <= pts[pts.length - 1].t + DAY)
         .slice(-3).forEach((w) => { const i = nearestIdx(pts, w.t); if (i !== mi) markers.push({ i, label: 'storting ' + eur(w.newDeposits), kind: 'dep' }); });
     }
-    if (range !== 'detail' && M.tx && M.tx.trades) {
-      const t0 = pts[0].t, t1 = pts[pts.length - 1].t + HOUR;
-      M.tx.trades.filter((x) => x.t >= t0 && x.t <= t1).slice(-5).forEach((x) => {
-        const i = nearestIdx(pts, x.t);
-        const label = (x.side === 'SELL' ? 'verkoop ' : 'koop ') + x.tk + ' ' + eur(Math.abs(x.net || 0));
-        const same = markers.find((m) => m.i === i && m.kind !== 'high');
-        if (same) same.label += ' · ' + label;
-        else if (i !== mi) markers.push({ i, label, kind: x.side === 'SELL' ? 'sell' : 'buy' });
-      });
-    }
+    if (range !== 'detail' && M.tx && M.tx.trades) markers.push(...heroTradePins(pts));
   }
   // Eigen aantekeningen (idee 21)
   if (pts.length > 1 && typeof chartNoteMarkers === 'function') {
@@ -647,6 +724,30 @@ function heroMarkers(pts, range) {
     });
   }
   return markers;
+}
+
+// Aan- en verkopen als speldjes: alle orders in de periode, per punt van de lijn en per kant gebundeld (bij dagpunten
+// dus één speldje voor alle aankopen van die dag en één voor de verkopen). Bij heel veel punten de nieuwste HERO_TRADE_MAX.
+const HERO_TRADE_MAX = 40;
+function heroTradePins(pts) {
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t + HOUR;
+  const groups = new Map();
+  M.tx.trades.filter((x) => isNum(x.t) && x.t >= t0 && x.t <= t1).forEach((x) => {
+    const i = nearestIdx(pts, x.t);
+    if (i == null) return;
+    const kind = x.side === 'SELL' ? 'sell' : 'buy';
+    const k = i + kind;
+    if (!groups.has(k)) groups.set(k, { i, kind, list: [] });
+    groups.get(k).list.push(x);
+  });
+  return [...groups.values()].sort((a, b) => a.i - b.i).slice(-HERO_TRADE_MAX).map((g) => {
+    const word = g.kind === 'sell' ? 'verkoop' : 'koop';
+    const sum = g.list.reduce((s, x) => s + Math.abs(x.net || 0), 0);
+    const tks = [...new Set(g.list.map((x) => x.tk))];
+    const label = g.list.length === 1 ? word + ' ' + g.list[0].tk + ' ' + eur(sum)
+      : g.list.length + (g.kind === 'sell' ? ' verkopen' : ' aankopen') + ' (' + (tks.length > 3 ? tks.slice(0, 3).join(', ') + ' en ' + (tks.length - 3) + ' meer' : tks.join(', ')) + ') ' + eur(sum);
+    return { i: g.i, label, kind: g.kind };
+  });
 }
 
 // Legenda onder de grote grafiek: alleen de soorten speldjes die er nu staan
@@ -669,29 +770,77 @@ function drawHero(p, animate) {
   // Periodekeuze (bewaard per apparaat) en de keuze voor een vergelijkingslijn: zie js/21-overzicht.js
   segButtons($(p + 'hero-ranges'), heroRangeList(), r, (k) => { ui.heroRange = k; saveHeroRange(k); if (typeof heroCmpFitRange === 'function') heroCmpFitRange(k); drawHero(p, true); });
   heroCmpButtons(p);
-  const cmp = heroCmpSets(pts);
-  const pins = heroMarkers(pts, r);
+  const cmp = heroCmpSets(pts, r);
+  const alt = cmp.main || null;   // Resultaat of Vorig jaar: de hoofdlijn zelf is dan een andere reeks
+  const pins = alt ? [] : heroMarkers(pts, r);
   // Op de computer staat de waarde over de grafiek heen: de lijn blijft in het onderste deel
   // Teruggerekend deel (vóór de eerste meting): een lichtere streeplijn, het gemeten deel de gewone lijn
-  const nEst = pts.filter((x) => x.est).length;
-  const mainPts = nEst ? pts.map((x) => (x.est ? { t: x.t, v: null } : x)) : pts;
+  const nEst = alt ? 0 : pts.filter((x) => x.est).length;
+  const mainPts = alt ? alt.pts : nEst ? pts.map((x) => (x.est ? { t: x.t, v: null } : x)) : pts;
   const estSet = nEst ? [{ pts: pts.slice(0, nEst + 1).map((x) => ({ t: x.t, v: x.v })), color: C.accent, dash: true, width: 2, label: 'Teruggerekend' }] : [];
   const cash = !!cashModel();
-  lineChart($(p + 'hero-chart'), /** @type {any[]} */ ([{ pts: mainPts, color: C.accent, width: 2.5, label: cash ? 'Beleggingen + vrij saldo' : 'Jouw beleggingen', fill: true }]).concat(estSet, cmp.sets), {
-    animate, markers: pins, xl: $(p + 'hero-x'), xpos: true, xcount: p ? 3 : 5, xfmt: xFmt(r, pts), tfmt: tFmt(r, pts), top: p ? undefined : 0.44,
-    fine: (a, b) => withCash(heroFine(a, b, p), HOUR), fineTfmt: (t) => fDT.format(t),
+  const tf = tFmt(r, pts);
+  const label = alt ? alt.label : cash ? 'Beleggingen + vrij saldo' : 'Jouw beleggingen';
+  lineChart($(p + 'hero-chart'), /** @type {any[]} */ ([{ pts: mainPts, color: C.accent, width: 2.5, label, fill: !alt, fmt: alt && alt.fmt }]).concat(estSet, cmp.sets), {
+    animate, markers: pins, xl: $(p + 'hero-x'), xpos: true, xcount: p ? 3 : 5, xfmt: xFmt(r, pts), tfmt: tf, top: p ? undefined : 0.44,
+    fmt: alt && alt.fmt, zero: !!(alt && alt.zero),
+    fine: alt ? undefined : (a, b) => withCash(heroFine(a, b, p), HOUR), fineTfmt: (t) => fDT.format(t),
+    measure: alt ? true : (a, b, done, seg) => heroMeasure(a, b, done, r, tf, seg), measureEl: $(p + 'hero-measure'),
     empty: 'Nog te weinig metingen voor deze periode. De tracker meet op werkdagen de hele dag, elke 10 minuten.',
   });
   // Zei de lijn iets anders dan de waarde zelf, dan staat erbij dat aan- en verkopen eruit zijn gehaald
   heroLegend(p, pins);
   const raw = seriesFor(TOTAL, r);
-  const tradesOut = !cash && !nEst && pts !== raw && pts.some((x, i) => raw[i] && Math.abs(x.v - raw[i].v) > 0.5);
-  const cashNote = cash ? 'De lijn is je beleggingen plus je vrije saldo: een aan- of verkoop geeft geen sprong, een storting of opname wel.' : '';
+  const tradesOut = !alt && !cash && !nEst && pts !== raw && pts.some((x, i) => raw[i] && Math.abs(x.v - raw[i].v) > 0.5);
+  const cashNote = cash && !alt ? 'De lijn is je beleggingen plus je vrije saldo: een aan- of verkoop geeft geen sprong, een storting of opname wel.' : '';
   const H = nEst && typeof heroHistory === 'function' ? heroHistory() : null;
   const estNote = nEst ? 'Streeplijn tot ' + fD.format(pts[nEst].t) + ': teruggerekend uit je orders en de slotkoersen van die dagen' +
     (H && H.fallback ? '; waar geen koers bekend is, telt de aankoopprijs' : '') + '. Een schatting, geen meting.' : '';
-  $(p + 'hero-note').textContent = [cmp.note, estNote || coverageNote(r, pts), tradesOut ? 'Aan- en verkopen tellen niet mee: de lijn toont de koersbeweging van je huidige posities.' : cashNote].filter(Boolean).join(' ');
+  const measureTip = mode === 'm' ? 'Tik op Meten en sleep over de grafiek om twee momenten te vergelijken.' : 'Sleep met Shift ingedrukt (of na Meten) over de grafiek om twee momenten te vergelijken.';
+  $(p + 'hero-note').textContent = [cmp.note, estNote || coverageNote(r, pts), tradesOut ? 'Aan- en verkopen tellen niet mee: de lijn toont de koersbeweging van je huidige posities.' : cashNote, measureTip].filter(Boolean).join(' ');
   setMini();
+}
+
+// Tekst bij een gemeten stuk van de grote grafiek: verschil, wat er gestort is en wat de markt deed (TWR), en na het
+// loslaten de posities die het meest bijdroegen (idee 8): elk met zijn koersbeweging, zonder aan- en verkopen
+function heroMeasure(a, b, done, range, tf, seg) {
+  const d = b.v - a.v;
+  const cash = !!cashModel();
+  let html = String(tpl`<b>${tf(a.t)} – ${tf(b.t)}</b>: <span class="${tone(d)}">${seur(d)}${a.v ? ' (' + spct(d / a.v) + ')' : ''}</span>`);
+  if (cash) {
+    const dep = depositsBetween(a.t, b.t);
+    if (Math.abs(dep) >= 0.01) html += String(tpl`, waarvan ${dep > 0 ? 'gestort' : 'opgenomen'} ${eur(Math.abs(dep))} en door de markt <span class="${tone(d - dep)}">${seur(d - dep)}</span>`);
+  }
+  // Rendement zonder stortingen (TWR): met het vrije saldo erbij punt voor punt langs de lijn, elke storting uit de stap
+  // waarin hij valt; zonder saldo uit de dagrendementen (die laten aan- en verkopen al weg)
+  let twr = null;
+  if (cash && seg && seg.length >= 2) {
+    let f = 1;
+    for (let k = 1; k < seg.length; k++) { const p0 = seg[k - 1], p1 = seg[k]; if (p0.v > 0) f *= (p1.v - depositsBetween(p0.t, p1.t)) / p0.v; }
+    twr = f - 1;
+  } else {
+    const R = dailyReturns(TOTAL).filter((x) => x.t > dayStart(a.t) && x.t <= dayStart(b.t));
+    if (R.length) twr = R.reduce((x, y) => x * (1 + y.pct), 1) - 1;
+  }
+  if (isNum(twr)) html += String(tpl`. Rendement zonder stortingen <span class="${tone(twr)}">${spct(twr)}</span>`);
+  html += '.';
+  if (!done) return html;
+  const top = heroContrib(a.t, b.t, range);
+  if (top.length) html += String(tpl` Meeste invloed: ${top.map((x, i) => tpl`${i ? ', ' : ''}<button type="button" class="linklike" data-ticker="${x.tk}">${x.tk}</button> <span class="${tone(x.d)}">${seur(x.d)}</span>`)}.`);
+  return html;
+}
+// Per huidige positie de koersbeweging tussen twee tijdstippen (alsof je de positie van nu al die tijd had), de drie grootste
+function heroContrib(t0, t1, range) {
+  const cache = M._mser || (M._mser = new Map());
+  const at = (pts, t) => { let p = null; for (const x of pts) { if (x.t <= t) p = x; else break; } return p; };
+  return M.companies.map((c) => {
+    const k = range + '|' + c.tk;
+    if (!cache.has(k)) cache.set(k, marketSeries(c.tk, range));
+    const pts = cache.get(k);
+    if (!pts.length || pts[0].t > t0 + DAY) return null;
+    const pa = at(pts, t0) || pts[0], pb = at(pts, t1);
+    return pb && isNum(pa.v) && isNum(pb.v) ? { tk: c.tk, d: pb.v - pa.v } : null;
+  }).filter((x) => x && Math.abs(x.d) >= 0.01).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 3);
 }
 
 function changeLine(o) {

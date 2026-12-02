@@ -22,7 +22,7 @@ function heroRangeList() { return calmMode() ? HERO_RANGES.filter(([k]) => k !==
 function heroRangeNow() { return calmMode() && ui.heroRange === 'today' ? '1w' : ui.heroRange; }
 
 // ---------- Vergelijkingslijn: niets, je maatstaf of je eigen inleg ----------
-const HERO_CMP = [['none', 'Alleen waarde'], ['bench', 'Maatstaf'], ['dep', 'Netto gestort']];
+const HERO_CMP = [['none', 'Alleen waarde'], ['bench', 'Maatstaf'], ['dep', 'Netto gestort'], ['res', 'Resultaat'], ['yoy', 'Vorig jaar']];
 let heroCmp = (() => { try { const k = localStorage.getItem(LS_HERO_CMP); return HERO_CMP.some((x) => x[0] === k) ? k : 'none'; } catch (e) { return 'none'; } })();
 
 function heroCmpButtons(p) {
@@ -31,8 +31,10 @@ function heroCmpButtons(p) {
   segButtons(host, HERO_CMP, heroCmp, (k) => {
     heroCmp = k;
     try { localStorage.setItem(LS_HERO_CMP, k); } catch (e) { /* niet erg */ }
-    // Een vergelijkingslijn heeft minstens 30 dagen nodig: bij Vandaag of 1 week meteen naar 30 dagen, anders lijkt de knop niets te doen
-    if (k !== 'none' && SHORT_RANGES.includes(heroRangeNow())) { ui.heroRange = '1m'; saveHeroRange('1m'); }
+    // Een vergelijkingslijn heeft minstens 30 dagen nodig: bij Vandaag of 1 week meteen naar 30 dagen, anders lijkt de knop niets te doen.
+    // Vorig jaar gaat over het lopende jaar: dan naar "Dit jaar"
+    if (k === 'yoy' && heroRangeNow() !== 'ytd') { ui.heroRange = 'ytd'; saveHeroRange('ytd'); }
+    else if (k !== 'none' && SHORT_RANGES.includes(heroRangeNow())) { ui.heroRange = '1m'; saveHeroRange('1m'); }
     drawHero(p, true);
   });
 }
@@ -48,9 +50,11 @@ const MIN_CMP_MS = 20 * DAY;   // korter dan dit heeft geen zin: maatstaf en sto
 
 // Extra lijnen voor de grote grafiek. De punten krijgen dezelfde tijdstippen als de hoofdlijn,
 // want lineChart legt alle reeksen op de tijdas van de eerste reeks.
-function heroCmpSets(pts) {
+function heroCmpSets(pts, range) {
   if (heroCmp === 'none' || pts.length < 2) return { sets: [], note: '' };
+  if (heroCmp === 'yoy') return heroYoy();
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  if (heroCmp === 'res') return heroResult(pts);
   if (t1 - t0 < MIN_CMP_MS) return { sets: [], note: 'De vergelijkingslijn werkt vanaf de periode “30 dagen”: je maatstaf en je stortingen worden één keer per dag bijgewerkt.' };
   if (heroCmp === 'dep') {
     const W = M.weeks.filter((w) => isNum(w.netDeposits) && w.t <= t1 + DAY).map((w) => ({ t: w.t, v: w.netDeposits }));
@@ -73,6 +77,42 @@ function heroCmpSets(pts) {
   return {
     sets: [{ pts: line, color: C.ink2, dash: true, width: 2, label: benchLabel(k) }],
     note: 'Streeplijn: ' + benchLabel(k) + ', op ' + fDM.format(t0) + ' gelijkgezet aan jouw waarde (koersen zonder dividend, omgerekend naar euro). Je kiest je maatstaf op Analyse.',
+  };
+}
+
+// Resultaat (idee 6): accountwaarde min netto gestort op elk punt, dus wat je in euro verdiend hebt. Vervangt de hoofdlijn.
+// Kan alleen met het saldoverloop: zonder vrij saldo zou de lijn je saldo als verlies tellen.
+function heroResult(pts) {
+  if (!cashModel()) return { sets: [], note: 'De resultaatlijn heeft je vrije saldo nodig; dat komt mee met de eerstvolgende meting.' };
+  const line = pts.map((p) => { const d = netDepAt(p.t); return { t: p.t, v: isNum(d) ? p.v - d : null }; });
+  if (line.filter((p) => isNum(p.v)).length < 2) return { sets: [], note: 'Nog te weinig weekmetingen of stortingen om je resultaat over deze periode te tekenen.' };
+  return {
+    sets: [], main: { pts: line, label: 'Resultaat', zero: true },
+    note: 'De lijn is je accountwaarde min wat je netto gestort hebt: koerswinst, dividend en rente samen, zonder stortingen. Boven de stippellijn sta je in de plus.',
+  };
+}
+// Dit jaar tegenover vorig jaar (idee 7): beide als procent vanaf 1 januari, uit de dagrendementen (zonder stortingen en aankopen).
+// Vorig jaar ligt op dezelfde kalenderdag onder de lijn van dit jaar.
+function heroYoy() {
+  const y = new Date().getFullYear();
+  const jan = (yr) => new Date(yr, 0, 1).getTime();
+  // Met het vrije saldo: de lijn zelf (beleggingen plus saldo, alleen gemeten punten), per stap zonder de stortingen erin.
+  // Zonder saldo: de dagrendementen, waar aan- en verkopen al uit gehaald zijn.
+  const P = cashModel() ? heroSeries('all').filter((x) => !x.est && isNum(x.v)) : null;
+  const R = P ? P.slice(1).map((x, k) => ({ t: x.t, pct: P[k].v > 0 ? (x.v - depositsBetween(P[k].t, x.t)) / P[k].v - 1 : 0 })) : dailyReturns(TOTAL);
+  const cum = (from, to) => { let f = 1; const out = []; R.forEach((x) => { if (x.t >= from && x.t < to) { f *= 1 + x.pct; out.push({ t: x.t, v: f - 1 }); } }); return out; };
+  const cur = cum(jan(y), jan(y + 1)), prev = cum(jan(y - 1), jan(y));
+  if (cur.length < 2) return { sets: [], note: 'Nog te weinig dagen dit jaar om te vergelijken.' };
+  const start = { t: jan(y), v: 0 };
+  const main = [start].concat(cur.filter((x) => x.t > start.t));
+  const shift = (t) => { const d = new Date(t); d.setFullYear(y - 1); return d.getTime(); };
+  const line = prev.length >= 2 ? main.map((p) => { const x = priceOn([{ t: jan(y - 1), v: 0 }].concat(prev), shift(p.t)); return { t: p.t, v: x ? x.v : null }; }) : [];
+  const fmt = (v) => spct(v);
+  return {
+    sets: line.length ? [{ pts: line, color: C.ink2, dash: true, width: 2, label: String(y - 1), fmt }] : [],
+    main: { pts: main, label: String(y), fmt, zero: true },
+    note: (line.length ? 'Doorgetrokken lijn: ' + y + ', streeplijn: ' + (y - 1) + ' op dezelfde kalenderdag. ' : 'Van ' + (y - 1) + ' zijn nog geen dagmetingen, dus alleen ' + y + '. ') +
+      'Beide in procent vanaf 1 januari, zonder stortingen (rendement per dag aan elkaar geschakeld).',
   };
 }
 

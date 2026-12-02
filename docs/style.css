@@ -2381,3 +2381,20 @@ html, body { overflow-x: clip; }
 .tag.flash-rum { background: #F5E7C8; color: #7A5300; }
 :root[data-theme="dark"] .tag.flash-rum { background: #4A3A14; color: #F2D48A; }
 .flash-tile .news-m .tag { margin-right: 4px; }
+
+/* Bereik meten in een lijngrafiek (Shift + slepen of de knop Meten): een licht vlak tussen de twee punten, de uitkomst eronder */
+.measure-band { position: absolute; top: 0; bottom: 0; z-index: 1; border-left: 1px solid var(--accent); border-right: 1px solid var(--accent); pointer-events: none; }
+.measure-band::before { content: ''; position: absolute; inset: 0; background: var(--accent); opacity: .1; }
+.measure-btn {
+  position: absolute; left: 62px; top: 6px; z-index: 3; font: 600 11.5px/1 inherit; padding: 6px 10px;
+  border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink-2); cursor: pointer; opacity: .6;
+}
+.measure-btn:hover, .measure-btn:focus-visible, .measure-btn[aria-pressed="true"] { opacity: 1; color: var(--ink); }
+.measure-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); }
+.hero-measure { margin: 8px 0 0; font-size: 14px; color: var(--ink); line-height: 1.5; }
+.hero-measure[hidden] { display: none; }
+@media (max-width: 760px) {
+  #m-hero-chart > .measure-btn { top: -40px; left: auto; right: 84px; }
+  .measure-btn { padding: 7px 11px; }
+  .measure-btn::after { content: ''; position: absolute; inset: -8px; }
+}

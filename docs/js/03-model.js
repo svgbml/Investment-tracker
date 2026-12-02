@@ -126,6 +126,8 @@ function derive() {
   else { m.cash = lw && isNum(lw.cash) ? lw.cash : null; m.cashAt = lw ? lw.t : null; m.cashParts = null; m.cashT212 = null; }
   m.accountNow = m.totalValue + (m.cash || 0);
   // Verloop van het vrije saldo, bij elke meting bijgehouden zodra het verandert: [tijd in ms, saldo]
+  // Stortingen en opnames met hun tijdstip (Worker, kv deposits): storting positief, opname negatief
+  m.deposits = (((data.ext2 || {}).deposits) || []).filter((x) => Array.isArray(x) && isNum(x[0]) && isNum(x[1]) && x[1] !== 0).map((x) => ({ t: x[0], v: x[1] })).sort((a, b) => a.t - b.t);
   m.cashHist = cn && Array.isArray(cn.hist) ? cn.hist.filter((h) => Array.isArray(h) && isNum(h[0]) && isNum(h[1])).map((h) => ({ t: h[0], c: h[1] })).sort((a, b) => a.t - b.t) : [];
   m.bench = findBench(m.companies);
   const allT = seriesOf(TOTAL).daily;
@@ -355,8 +357,11 @@ function cashModel() {
   if (!isNum(M.cash)) return null;
   const H = M.cashHist || [];
   const end = H.length ? H[0] : { t: isNum(M.cashAt) ? M.cashAt : (M.lastT || Date.now()), c: M.cash };
-  const trades = M.tx && M.tx.has ? M.tx.trades.filter((x) => isNum(x.t) && isNum(x.net) && x.net > 0 && x.t <= end.t)
-    .map((x) => ({ t: x.t, d: x.side === 'SELL' ? x.net : -x.net })) : [];
+  // Aan- en verkopen en, als die bekend zijn, stortingen en opnames met hun tijdstip
+  const trades = (M.tx && M.tx.has ? M.tx.trades.filter((x) => isNum(x.t) && isNum(x.net) && x.net > 0 && x.t <= end.t)
+    .map((x) => ({ t: x.t, d: x.side === 'SELL' ? x.net : -x.net })) : [])
+    .concat((M.deposits || []).filter((x) => x.t <= end.t).map((x) => ({ t: x.t, d: x.v })))
+    .sort((a, b) => a.t - b.t);
   const anchors = M.weeks.filter((w) => isNum(w.cash) && w.t < end.t).map((w) => ({ t: w.t, c: w.cash })).concat([end]);
   const ev = [];   // saldoveranderingen vóór het verloop van de Worker: { t, d }
   // Vóór het eerste anker: terug langs de orders, met een storting waar het saldo anders onder nul zou komen
@@ -395,6 +400,26 @@ function cashModel() {
   };
   M._cash = { at, fromHist: H.length ? H[0].t : null };
   return M._cash;
+}
+// Netto gestort op een tijdstip: de weekmeting ervoor (of de eerste), bijgewerkt met de stortingen en opnames
+// met tijdstip daartussen. Zonder weekmetingen alleen de stortingen zelf.
+function netDepAt(t) {
+  const W = M.weeks.filter((w) => isNum(w.netDeposits));
+  const D = M.deposits || [];
+  const sumD = (a, b) => D.reduce((s, x) => (x.t > a && x.t <= b ? s + x.v : s), 0);
+  if (!W.length) return D.length ? sumD(-Infinity, t) : null;
+  let w = null;
+  for (const x of W) { if (x.t <= t) w = x; else break; }
+  if (w) return w.netDeposits + sumD(w.t, t);
+  return W[0].netDeposits - sumD(t, W[0].t);
+}
+// Stortingen min opnames tussen twee tijdstippen (a uitgesloten, b inbegrepen)
+function depositsBetween(a, b) {
+  const D = M.deposits || [];
+  // Met stortingen met tijdstip als die er zijn (de Worker bewaart ze allemaal); anders via netto gestort uit de weekmetingen
+  if (D.length) return D.reduce((s, x) => (x.t > a && x.t <= b ? s + x.v : s), 0);
+  const na = netDepAt(a), nb = netDepAt(b);
+  return isNum(na) && isNum(nb) ? nb - na : 0;
 }
 // Duur van één punt in een reeks (een dag- of uurpunt toont de stand aan het eind ervan)
 function ptSpan(pts) {

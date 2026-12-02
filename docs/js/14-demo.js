@@ -54,6 +54,7 @@ function makeDemoData() {
   let intcSell = null;
   // Veranderingen van het vrije saldo op het moment dat de sprong in de metingen staat (cashNow.hist hieronder)
   /** @type {Array<{ t: number, d: number }>} */
+  /** @type {{ t: number, d: number, dep?: boolean }[]} */
   const cashSteps = [];
   const slotT = (day, s) => { const t = new Date(day); t.setHours(8, s * 10, 0, 0); return t.getTime() - 60000; };
 
@@ -139,7 +140,7 @@ function makeDemoData() {
     const sat = new Date(day); sat.setDate(sat.getDate() + 1);
     const wi = weeks.length;
     let newDep = 0;
-    if (wi === 3 || wi === 7 || wi === 11) { newDep = 50; cash += 50; cashSteps.push({ t: sat.getTime() + 9 * HOUR, d: 50 }); }
+    if (wi === 3 || wi === 7 || wi === 11) { newDep = 50; cash += 50; cashSteps.push({ t: sat.getTime() - 6 * HOUR, d: 50, dep: true }); }
     if (prev && day.getTime() > dates[buyDay].getTime() && !weeks.some((w) => w.boughtKO)) { newDep += 20; }
     const acc = r2(r[3] + cash);
     if (deposits == null) deposits = r2(acc + 12);
@@ -559,6 +560,8 @@ function makeDemoData() {
     const hist = [[firstDay, c]];
     cashSteps.forEach((x) => { c = r2(c + x.d); hist.push([x.t, c]); });
     cashNow.hist = hist;
+    // Stortingen met hun tijdstip (de Worker bewaart ze uit de transactiegeschiedenis van Trading 212): vrijdagavond vóór de weekmeting
+    extraDemo.ext2.deposits = cashSteps.filter((x) => x.dep).map((x) => [x.t, x.d]);
   }
   return Object.assign({
     ok: true, generated: iso(now), currency: 'EUR', weeks, cashNow, positionsDate: iso(now), positions, today, events, market, marketNews, newsFlash, demoNotes, demoAccounts, demoPrefs, demoViews, demoPriv,
