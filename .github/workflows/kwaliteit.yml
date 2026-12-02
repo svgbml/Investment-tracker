@@ -66,6 +66,8 @@ jobs:
             a11y.json
             a11y.txt
           if-no-files-found: ignore
+          # Schermafbeeldingen zijn zo'n 40 MB per keer; een week is genoeg om ze te bekijken
+          retention-days: 7
 
       - name: Reactie bij de pull request
         if: always()
