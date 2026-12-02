@@ -176,7 +176,7 @@ function lineChart(host, sets, o) {
     lay.addEventListener('pointerleave', () => { cur.hidden = true; curH.hidden = true; dots.forEach((d) => { d.hidden = true; }); hideTip(); });
     host.appendChild(lay);
     if (o.zoom !== false && host._lc) chartZoom(host, lay, main);
-    if (o.measure) chartMeasure(host, lay, main, ser, X, o);
+    if (o.measure) chartMeasure(host, lay, main, ser, X, Y, o);
   }
 
   if (o.xl && o.xfmt) {
@@ -310,12 +310,25 @@ function chartZoom(host, lay, main) {
 // Sleep met Shift ingedrukt (of na de knop Meten, ook op de telefoon) van punt A naar punt B: het verschil in euro en
 // procent komt onder de grafiek. o.measure is true (alleen het verschil) of een functie (a, b, klaar) die de tekst
 // maakt; klaar is false zolang je nog sleept, zodat zwaar rekenwerk pas na het loslaten gebeurt.
-function chartMeasure(host, lay, main, ser, X, o) {
+function chartMeasure(host, lay, main, ser, X, Y, o) {
   const n = main.length;
+  // Een licht vlak alleen over het deel waar de lijn loopt (niet over de tekst boven de grote grafiek), met een stip op
+  // beide punten van de lijn en een label met het verschil
   const band = document.createElement('div');
   band.className = 'measure-band';
   band.hidden = true;
+  band.style.top = Math.max(0, (o.top == null ? 0.16 : o.top) * 100 - 6) + '%';
+  const dots = [0, 1].map(() => { const d = document.createElement('i'); d.className = 'measure-dot'; d.hidden = true; lay.appendChild(d); return d; });
+  const pill = document.createElement('span');
+  pill.className = 'measure-pill';
+  band.appendChild(pill);
   lay.appendChild(band);
+  const delta = (i, j) => {
+    const va = ser[0].get(i), vb = ser[0].get(j);
+    if (!isNum(va) || !isNum(vb)) return { txt: '', cls: '' };
+    const d = vb - va;
+    return { txt: (o.fmt ? o.fmt(d) : seur(d)) + (!o.fmt && !o.zero && va ? ' · ' + spct(vb / va - 1) : ''), cls: tone(d) };
+  };
   const out = o.measureEl || null;
   const idxAt = (e) => { const r = lay.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / (r.width || 1)) * (n - 1)))); };
   const text = (a, b, done) => {
@@ -330,12 +343,21 @@ function chartMeasure(host, lay, main, ser, X, o) {
     band.hidden = false;
     band.style.left = (X(i) / 10) + '%';
     band.style.width = Math.max(0.3, (X(j) - X(i)) / 10) + '%';
+    [i, j].forEach((k, q) => {
+      const v = ser[0].get(k);
+      dots[q].hidden = !isNum(v) || i === j;
+      if (isNum(v)) { dots[q].style.left = (X(k) / 10) + '%'; dots[q].style.top = Y(v) + '%'; }
+    });
+    const dl = i === j ? { txt: '', cls: '' } : delta(i, j);
+    pill.textContent = dl.txt;
+    pill.className = 'measure-pill ' + dl.cls;
+    pill.hidden = !dl.txt;
     if (!out) return;
     const html = i === j ? '' : String(text(i, j, done));
     out.innerHTML = html ? html + ' <button type="button" class="linklike measure-x">Wissen</button>' : '';
     out.hidden = !html;
   };
-  const clear = () => { band.hidden = true; host._measureAt = null; if (out) { out.innerHTML = ''; out.hidden = true; } };
+  const clear = () => { band.hidden = true; dots.forEach((d) => { d.hidden = true; }); host._measureAt = null; if (out) { out.innerHTML = ''; out.hidden = true; } };
   let start = null;
   lay.addEventListener('pointerdown', (e) => {
     if (!(e.shiftKey || host._measureOn) || (e.pointerType === 'mouse' && e.button !== 0)) return;
