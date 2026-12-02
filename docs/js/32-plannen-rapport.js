@@ -78,7 +78,10 @@ function plEvents(K, n) {
   if (day && K.P.monthly > 0) {
     for (let i = 0; i < n; i++) { const t = new Date(now.getFullYear(), now.getMonth() + i, day).getTime(); if (t >= t0 && t < end) ev.push({ t, kind: 'inleg', label: 'inleg', v: K.P.monthly }); }
   }
-  (K.F.pays || []).forEach((p) => { if (p.t >= t0 && p.t < end) ev.push({ t: dayStart(p.t), kind: 'dividend', label: 'dividend ' + p.tk + (p.kind === 'Verwacht' ? ' (verwacht)' : ''), v: p.eur }); });
+  const E = (typeof M !== 'undefined' && M && M.ev) || {};
+  const chgOf = (p) => { const d = (E.divs || []).find((x) => x.tk === p.tk && dayStart(x.t) === dayStart(p.t)); return d ? divChgText(d) : ''; };
+  (K.F.pays || []).forEach((p) => { if (p.t >= t0 && p.t < end) ev.push({ t: dayStart(p.t), kind: 'dividend', label: 'dividend ' + p.tk + (p.kind === 'Verwacht' ? ' (verwacht)' : chgOf(p) ? ' (' + chgOf(p) + ')' : ''), v: p.eur }); });
+  (E.splits || []).forEach((x) => { if (x.t >= t0 && x.t < end) ev.push({ t: dayStart(x.t), kind: 'split', label: 'splitsing ' + x.ticker + ' ' + splitRatio(x), v: null }); });
   for (let y = now.getFullYear(); y <= new Date(end).getFullYear(); y++) {
     const pd = new Date(y, 0, 1).getTime();
     if (pd >= t0 && pd < end) ev.push({ t: pd, kind: 'belasting', label: 'peildatum box 3', v: null });
@@ -99,7 +102,7 @@ function plMonthHtml(y, mo, ev) {
   for (let i = 0; i < lead; i++) cells.push(tpl`<span></span>`);
   for (let d = 1; d <= days; d++) {
     const es = byDay.get(d) || [], t = new Date(y, mo, d).getTime();
-    const kind = es.length ? (es.some((e) => e.kind === 'inleg') ? 'inleg' : es.some((e) => e.kind === 'belasting') ? 'belasting' : 'dividend') : '';
+    const kind = es.length ? (es.some((e) => e.kind === 'inleg') ? 'inleg' : es.some((e) => e.kind === 'belasting') ? 'belasting' : es.some((e) => e.kind === 'split') ? 'split' : 'dividend') : '';
     const tip = es.map((e) => e.label + (isNum(e.v) ? ' ' + eur(e.v) : '')).join(', ');
     cells.push(tpl`<span class="${'pl-d' + (kind ? ' ' + kind : '') + (t === today ? ' now' : '')}" ${raw(tip ? 'title="' + esc(tip) + '"' : '')}>${d}</span>`);
   }
@@ -116,7 +119,7 @@ function plAgenda(K) {
   const months = [];
   for (let i = 0; i < PL_AG_MONTHS; i++) { const d = new Date(now.getFullYear(), now.getMonth() + i, 1); months.push(plMonthHtml(d.getFullYear(), d.getMonth(), ev)); }
   return String(tpl`<section class="pl-ag" aria-labelledby="pl-ag-t"><div class="pl-ag-h"><h2 id="pl-ag-t">Geldagenda</h2>
-      <span class="pl-leg"><span><i class="pl-dot inleg"></i>inleg</span><span><i class="pl-dot dividend"></i>dividend</span><span><i class="pl-dot belasting"></i>belasting</span></span>
+      <span class="pl-leg"><span><i class="pl-dot inleg"></i>inleg</span><span><i class="pl-dot dividend"></i>dividend</span><span><i class="pl-dot belasting"></i>belasting</span>${(M && M.ev && M.ev.splits && M.ev.splits.length) ? tpl`<span><i class="pl-dot split"></i>splitsing</span>` : null}</span>
       <label class="pl-day">Inlegdag <select data-pl-day aria-label="Dag van de maand waarop je inlegt"><option value="">geen</option>${Array.from({ length: 28 }, (_, i) => tpl`<option value="${i + 1}" ${raw(day === i + 1 ? 'selected' : '')}>${i + 1}</option>`)}</select></label>
       <button type="button" class="btn ghost" data-pl-ics>In mijn agenda zetten</button></div>
     <div class="pl-months">${months}</div>

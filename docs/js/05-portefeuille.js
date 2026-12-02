@@ -39,8 +39,16 @@ function tradeMarkers(tk, pts) {
   const T = M.tx;
   if (!T.has || pts.length < 2) return [];
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
-  return (T.byTk.get(tk) || []).filter((x) => (!x.kind || x.kind === 'TRADE') && x.t >= t0 && x.t <= t1 + HOUR).slice(-4)
-    .map((x) => { const nt = x.side === 'BUY' ? notesMap()[noteKey(x)] : null; return { i: nearestIdx(pts, x.t), label: (x.side === 'SELL' ? 'verkoop ' : 'koop ') + eur(x.net) + (nt ? ' – ' + (nt.length > 38 ? nt.slice(0, 36) + '…' : nt) : '') }; });
+  // Alle aan- en verkopen in de periode (tot 30), met de soort voor de kleur van het speldje; op hetzelfde punt samen
+  const out = [];
+  (T.byTk.get(tk) || []).filter((x) => (!x.kind || x.kind === 'TRADE') && x.t >= t0 && x.t <= t1 + HOUR).slice(-30).forEach((x) => {
+    const nt = x.side === 'BUY' ? notesMap()[noteKey(x)] : null;
+    const i = nearestIdx(pts, x.t), kind = x.side === 'SELL' ? 'sell' : 'buy';
+    const label = (x.side === 'SELL' ? 'verkoop ' : 'koop ') + eur(x.net) + (nt ? ' – ' + (nt.length > 38 ? nt.slice(0, 36) + '…' : nt) : '');
+    const same = out.find((m) => m.i === i && m.kind === kind);
+    if (same) same.label += ' · ' + label; else out.push({ i, label, kind });
+  });
+  return out;
 }
 
 // Valuta-effect en transacties van één bedrijf
@@ -137,7 +145,7 @@ function deriveEvents(ev, m) {
     const pay = ymd(d.payDate), ex = ymd(d.exDate);
     const t = pay != null ? pay : ex;
     if (t == null || t < today) return;
-    up.push({ tk: d.ticker, t, ex, pay, eur: d.estEur, perShare: d.perShare, kind: 'Aangekondigd', gross: true });
+    up.push({ tk: d.ticker, t, ex, pay, eur: d.estEur, perShare: d.perShare, kind: 'Aangekondigd', gross: true, chg: isNum(d.chgPct) ? d.chgPct / 100 : null, chgEur: d.chgEur, prevPs: d.prevPerShare });
   });
   // Verwacht uit je eigen uitkeringen: zelfde tussenpoos, bedrag geschaald naar je huidige aantal
   const hist = new Map();
@@ -167,6 +175,9 @@ function deriveEvents(ev, m) {
   });
   E.divs = up.sort((a, b) => a.t - b.t);
   E.next90 = sum(E.divs.filter((u) => u.t <= today + 90 * DAY && isNum(u.eur)).map((u) => u.eur));
+  // Aangekondigde aandelensplitsingen (FMP) van je posities en je volglijst
+  E.splits = ((ev && ev.splits) || []).map((x) => Object.assign({}, x, { t: ymd(x.date) }))
+    .filter((x) => x.t != null && x.t >= today && isNum(x.num) && isNum(x.den) && x.num > 0 && x.den > 0).sort((a, b) => a.t - b.t);
   E.earn = ((ev && ev.earnings) || []).filter((e) => held(e.ticker)).map((e) => ({ tk: e.ticker, t: ymd(e.date), epsEst: e.epsEst, revEst: e.revEst }))
     .filter((e) => e.t != null && e.t >= today).sort((a, b) => a.t - b.t);
   E.lastEarn = new Map(((ev && ev.lastEarnings) || []).map((e) => [e.ticker, Object.assign({}, e, { t: ymd(e.date) })]));
@@ -183,6 +194,16 @@ function agRow(tk, t, title, sub, amt, tag) {
     '<span class="ag-s">' + (tag ? '<span class="tag' + (tag === 'Aangekondigd' ? ' gain' : '') + '">' + esc(tag) + '</span> ' : '') + esc(sub) + '</span></span>' + (amt ? '<span class="ag-amt">' + esc(amt) + '</span>' : '') + '</button>';
 }
 
+// "verhoogd 6,0%" of "verlaagd 50,0%" (aangekondigd dividend tegenover de vorige uitkering)
+function divChgText(d) {
+  if (!d || !isNum(d.chg) || !d.chg) return '';
+  return (d.chg > 0 ? 'verhoogd ' : 'verlaagd ') + P1.format(Math.abs(d.chg));
+}
+// Splitsing in woorden: "4 voor 1" of "1 voor 10 (omgekeerd)"
+function splitRatio(x) {
+  const r = (n) => N1.format(n);
+  return x.num >= x.den ? r(x.num / x.den) + ' voor 1' : '1 voor ' + r(x.den / x.num) + ' (omgekeerd)';
+}
 function surpriseText(le) {
   if (!le || !isNum(le.eps) || !isNum(le.epsEst) || !le.epsEst) return '';
   const d = (le.eps - le.epsEst) / Math.abs(le.epsEst);
@@ -203,11 +224,13 @@ function agendaTiles() {
         whenText(e.t) + (isNum(e.epsEst) ? ', verwachte winst per aandeel ' + N2.format(e.epsEst) : ''), '', '')).join('') + '</div>' +
         (E.earn.length > earn.length ? '<p class="sub" style="margin-top:8px">En nog ' + (E.earn.length - earn.length) + ' later.</p>' : '')
       : '<p class="muted">Geen aangekondigde kwartaalcijfers gevonden voor je aandelen.</p>';
+  const splitBody = E.splits.length ? '<p class="sub" style="margin-top:12px"><b>Aandelensplitsingen</b></p><div class="ag-list">' + E.splits.slice(0, 4).map((x) => agRow(x.ticker, x.t, x.ticker + ' ' + nameOf(x.ticker),
+    splitRatio(x) + ', ' + whenText(x.t) + (x.watch ? ' (volglijst)' : '') + '. Je aantal en de koers veranderen, je waarde niet.', '', 'Splitsing')).join('') + '</div>' : '';
   const divs = E.divs.slice(0, 6);
   const divBody = divs.length
     ? '<div class="ag-list">' + divs.map((d) => agRow(d.tk, d.t, d.tk + ' ' + nameOf(d.tk),
         (d.exOnly ? 'ex-dividend ' : d.pay ? 'uitbetaling ' : 'ex-dividend ') + whenText(d.t) +
-        (d.ex && d.pay && d.ex !== d.pay ? ', ex-dividend ' + fDM.format(d.ex) : ''),
+        (d.ex && d.pay && d.ex !== d.pay ? ', ex-dividend ' + fDM.format(d.ex) : '') + (divChgText(d) ? ', ' + divChgText(d) : ''),
         isNum(d.eur) ? '≈ ' + eur(d.eur) : '', d.kind)).join('') + '</div>' +
         '<p class="sub" style="margin-top:8px">Komende 90 dagen ongeveer ' + esc(eur(E.next90)) + '. Aangekondigde bedragen zijn bruto (voor bronbelasting); verwachte bedragen volgen je eerdere netto uitkeringen.</p>'
     : '<p class="muted">' + (E.fmp ? 'Geen aangekondigde of verwachte dividenden in de komende maanden.' : (E.received.length ? 'Voor een verwachting zijn per aandeel minstens 2 eerdere uitkeringen nodig.' : 'Nog geen dividend ontvangen om een verwachting op te baseren.') + ' Met een FMP-sleutel zie je ook aangekondigde dividenden.') + '</p>';
@@ -220,7 +243,7 @@ function agendaTiles() {
     : '<p class="muted">Nog geen dividend ontvangen.</p>';
   const upd = E.updated ? '<p class="sub" style="margin-top:10px">Opgehaald ' + esc(fDT.format(E.updated)) + (E.errors.length ? '. ' + E.errors.length + ' onderdelen gaven een fout.' : '.') + '</p>' : '';
   return [
-    '<section class="tile pad"><h3>Kwartaalcijfers</h3>' + earnBody + (E.fmp ? upd : '') + '</section>',
+    '<section class="tile pad"><h3>Kwartaalcijfers</h3>' + earnBody + splitBody + (E.fmp ? upd : '') + '</section>',
     '<section class="tile pad"><h3>Dividend dat eraan komt</h3>' + divBody + '</section>',
     '<section class="tile pad"><h3>Ontvangen dividend</h3>' + recBody + (E.fmp ? '' : upd) + '</section>',
   ];
@@ -243,6 +266,9 @@ function companyAgenda(c) {
     if (le && surpriseText(le)) rows.push(['Ten opzichte van verwachting', surpriseText(le), le.eps >= le.epsEst ? 'gain' : 'loss']);
   }
   rows.push(['Volgend dividend', d ? fD.format(d.t) + (isNum(d.eur) ? ', ≈ ' + eur(d.eur) : '') + (d.kind === 'Verwacht' ? ' (verwacht)' : '') : isFund ? 'fonds herbelegt of keert niet uit' : 'geen bekend']);
+  if (d && divChgText(d)) rows.push(['Tegenover vorige uitkering', divChgText(d) + (isNum(d.prevPs) && isNum(d.perShare) ? ' (' + N2.format(d.prevPs) + ' naar ' + N2.format(d.perShare) + ' per aandeel)' : ''), d.chg > 0 ? 'gain' : 'loss']);
+  const sp = (E.splits || []).find((x) => x.ticker === c.tk);
+  if (sp) rows.push(['Aandelensplitsing', splitRatio(sp) + ' op ' + fD.format(sp.t) + ', ' + whenText(sp.t)]);
   rows.push(['Ontvangen dividend', rec.length ? eur(sum(rec.map((x) => x.amount))) + ' in ' + rec.length + (rec.length === 1 ? ' uitkering' : ' uitkeringen') : 'nog niets']);
   if (rec.length && isNum(c.cost) && c.cost > 0) {
     const y = sum(rec.filter((x) => x.t > dayStart(Date.now()) - 365 * DAY).map((x) => x.amount)) / c.cost;

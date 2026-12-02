@@ -238,16 +238,22 @@ button.ds-c:hover b { color: var(--accent); }
   }
   #page-home .hero-value { margin: 0; font-size: clamp(48px, 6.4vw, 88px); letter-spacing: -.045em; line-height: .95; }
   #page-home .hero-change { margin: 2px 0 0; font-size: 19px; }
-  #page-home #hero-chart { grid-area: 1 / 1 / 2 / 5; height: 440px; margin: 0; }
+  /* De grafiek loopt tot de rand van het venster: een speldje op het laatste punt (vaak het hoogste) valt anders half
+   * buiten beeld en maakt de pagina breder. Alleen opzij afsnijden; labels boven en onder blijven zichtbaar. */
+  #page-home #hero-chart { grid-area: 1 / 1 / 2 / 5; height: 440px; margin: 0; overflow-x: clip; overflow-clip-margin: 0; }
   #page-home #hero-chart .chart-hover { z-index: 1; }
   #page-home #hero-chart > .chart-alt-btn { top: 24px; left: auto; right: max(40px, calc((100% - 1240px) / 2)); }
-  #page-home #hero-chart > .zoom-reset { top: 24px; right: calc(max(40px, calc((100% - 1240px) / 2)) + 72px); }
   /* De labels over de volle breedte van de grafiek, elk onder zijn eigen punt; de knoppen eronder */
   #page-home #hero-x { grid-area: 2 / 1 / 3 / 5; align-self: start; padding: 0; min-height: 34px; font-size: 13px; color: var(--ink-2); }
   #page-home #hero-x > .xp { top: 10px; }
   #page-home .hero-ctrl { grid-area: 3 / 3 / 4 / 4; align-self: start; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 12px; padding: 8px 0 0; }
   #page-home .hero-ctrl .seg button { min-height: 40px; padding: 0 14px; }
-  #page-home #hero-note { grid-area: 4 / 2 / 5 / 4; padding: 4px 0 18px; }
+  #page-home #hero-measure { grid-area: 4 / 2 / 5 / 4; }
+  #page-home #hero-chart > .measure-btn { top: 24px; left: auto; right: calc(max(40px, calc((100% - 1240px) / 2)) + 74px); }
+  #page-home #hero-chart > .save-chart { top: 24px; left: auto; right: calc(max(40px, calc((100% - 1240px) / 2)) + 150px); }
+  #page-home #hero-chart .save-menu { left: auto; right: 0; }
+  #page-home #hero-chart > .zoom-reset { top: 24px; right: calc(max(40px, calc((100% - 1240px) / 2)) + 232px); }
+  #page-home #hero-note { grid-area: 5 / 2 / 6 / 4; padding: 4px 0 18px; }
   #page-home #hero-note:empty { padding: 0 0 18px; }
 
   /* Licht vlak onder de lijn (lineChart: fill) */
@@ -268,8 +274,8 @@ button.ds-c:hover b { color: var(--accent); }
     position: absolute; bottom: 74px; left: 50%; transform: translateX(-50%); padding: 3px 10px;
     border: 1px solid var(--rule); background: var(--page); color: var(--ink); font-size: 12px; opacity: 0; transition: opacity .2s;
   }
-  #hero-chart .marker.l span { left: -4px; transform: none; }
-  #hero-chart .marker.r span { left: auto; right: -4px; transform: none; }
+  #hero-chart .marker.l span { left: 12px; transform: none; }
+  #hero-chart .marker.r span { left: auto; right: 12px; transform: none; }
   /* Speldjes hoog in de grafiek: label onder het steeltje, anders valt het over de grote waarde en de dagwinst */
   #hero-chart .marker.dn span { bottom: auto; top: 64px; }
   #hero-chart .marker.mk-high span, #hero-chart .marker:hover span { opacity: 1; }
@@ -854,6 +860,7 @@ body.fast-open #detail { overflow: hidden; }
   .pl-dot.inleg { background: var(--accent); }
   .pl-dot.dividend { background: var(--gain); }
   .pl-dot.belasting { background: var(--ink); }
+  .pl-dot.split { background: var(--accent); opacity: .55; }
   .pl-months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 32px; }
   .pl-m h3 { margin-bottom: 8px; font-size: 16px; }
   .pl-m h3::first-letter { text-transform: uppercase; }
@@ -863,6 +870,7 @@ body.fast-open #detail { overflow: hidden; }
   .pl-d.inleg { background: var(--accent); color: var(--on-accent); font-weight: 700; }
   .pl-d.dividend { background: var(--gain); color: #FFFFFF; font-weight: 700; }
   .pl-d.belasting { background: var(--ink); color: var(--page); font-weight: 700; }
+  .pl-d.split { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 700; }
   :root[data-theme="dark"] .pl-d.dividend { color: var(--page); }
   .pl-d.now { box-shadow: inset 0 0 0 2px var(--ink); font-weight: 700; }
   .pl-ev { margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; }

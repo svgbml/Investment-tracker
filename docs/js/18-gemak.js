@@ -137,10 +137,10 @@ function renderAnalyse() {
   const AX = () => (typeof analyseExtraTiles === 'function' ? analyseExtraTiles() : []);
   /** @type {[string, string, string, () => string[]][]} */
   const SECS = [
-    ['an-ret', 'Rendement', 'Wat je echt verdiende, tegenover een maatstaf, en met welk risico', () => { const X = AX(); return [returnsTile(), benchTile(), ratiosTile(), drawdownTile(), X[0], X[1], contribTile(), X[2], concTile(), periodCmpTile(), yearHeatTile(), realUnrealTile(), fxFeeTile(), X[3], piesTile(), wrappedTile()]; }],
+    ['an-ret', 'Rendement', 'Wat je echt verdiende, tegenover een maatstaf, en met welk risico', () => { const X = AX(); return [returnsTile(), benchTile(), ratiosTile(), drawdownTile(), X[0], X[1], contribTile(), X[2], concTile(), periodCmpTile(), yearHeatTile(), typeof monthTableTile === 'function' ? monthTableTile() : '', typeof riskReturnTile === 'function' ? riskReturnTile() : '', typeof styleTile === 'function' ? styleTile() : '', realUnrealTile(), fxFeeTile(), X[3], piesTile(), wrappedTile()]; }],
     ['an-exp', 'Doorkijk en kosten', 'Waar je geld werkelijk in zit, en wat het omwisselen kost', () => [typeof lookAllTile === 'function' ? lookAllTile() : '', typeof concTimeTile === 'function' ? concTimeTile() : '', typeof distTile === 'function' ? distTile() : '', typeof fxCalcTile === 'function' ? fxCalcTile() : '']],
     ['an-mkt', 'Markt en onderzoek', 'Indexen, rentes, agenda, en wat insiders en grote beleggers doen', () => [mkOverviewTile(), econTile(), heatmapTile(), sectorRotTile(), insiderClusterTile(), earningsMoveTile(), filingsTile(), screenerTile(), etfFinderTile(), f13Tile()]],
-    ['an-trade', 'Kopen, verkopen en dagboek', 'Oefenen, beveiliging, vragen voor je verkoopt en wat je besloot', () => [paperTile(), orderSafetyTile(), sellCheckTile(), orderHistoryTile(), typeof holdTile === 'function' ? holdTile() : '', decJournalTile(), decYearTile()]],
+    ['an-trade', 'Kopen, verkopen en dagboek', 'Oefenen, beveiliging, vragen voor je verkoopt en wat je besloot', () => [paperTile(), orderSafetyTile(), sellCheckTile(), orderHistoryTile(), typeof soldBackAllTile === 'function' ? soldBackAllTile() : '', typeof holdTile === 'function' ? holdTile() : '', decJournalTile(), decYearTile()]],
     ['an-tx', 'Transacties en begrippen', 'Alles wat er op je rekening gebeurde, en uitleg van de termen', () => [openOrdersTile(), ledgerTile(), glossaryTile()]],
   ];
   const lazy = mode === 'm' && !analyseAll;
@@ -604,14 +604,14 @@ applyDisplay();
 const LS_TOUR = 'tracker.tour';
 function tourSteps() {
   return mode === 'm' ? [
-    ['#m-hero-chart', 'Het verloop van je beleggingen. Leg je vinger op de lijn voor de waarde op dat moment; knijp om in te zoomen.'],
+    ['#m-hero-chart', 'Het verloop van je beleggingen plus je vrije saldo, zodat een aan- of verkoop geen sprong geeft. Leg je vinger op de lijn voor de waarde op dat moment; knijp om in te zoomen.'],
     ['#m-kpis', 'Je kerncijfers. Tik op een tegel voor meer uitleg.'],
     ['.m-tabs', 'Hier wissel je tussen de pagina’s. Je kunt ook naar links of rechts vegen; trek bovenaan omlaag om te vernieuwen.'],
     ['.m-icon.btn-hide', 'Bedragen verbergen, bijvoorbeeld in de trein. Procenten blijven zichtbaar.'],
     [null, 'Op Analyse vind je je echte rendement, risico en marktgegevens; op Plannen je doelen. Tik op een onderstreept begrip voor uitleg. Veel plezier!'],
   ] : [
     ['.pillnav', 'Hier wissel je tussen de pagina’s: overzicht, bedrijven, nieuws, analyse en plannen.'],
-    ['#hero-chart', 'Het verloop van je beleggingen. Wijs de lijn aan voor waarden; knijp op je touchpad of gebruik Ctrl en scrollen om in te zoomen, dubbelklik om terug te gaan.'],
+    ['#hero-chart', 'Het verloop van je beleggingen plus je vrije saldo, zodat een aan- of verkoop geen sprong geeft. Wijs de lijn aan voor waarden; knijp op je touchpad of gebruik Ctrl en scrollen om in te zoomen, dubbelklik om terug te gaan.'],
     ['#kpis', 'Je kerncijfers. Klik op een tegel om in te zoomen.'],
     ['.icon-btn.btn-hide', 'Bedragen verbergen. Procenten blijven zichtbaar.'],
     ['.icon-btn.btn-settings', 'Instellingen: koppelingen, weergave, taal, meldingen en deze rondleiding.'],

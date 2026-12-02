@@ -106,6 +106,7 @@ await test('meting via /api/run en gegevens in twee delen met ETag', async () =>
   const c = await jsonOf(core);
   assert.equal(c.part, 'core');
   assert.equal(c.cashNow && c.cashNow.cash, 80, 'vrij saldo bij elke meting');
+  assert.ok(Array.isArray(c.cashNow.hist) && c.cashNow.hist.length >= 1 && c.cashNow.hist[c.cashNow.hist.length - 1][1] === 80, 'verloop van het vrije saldo: ' + JSON.stringify(c.cashNow.hist));
   assert.ok(c.positions.length === 2 && !('market' in c));
   const again = await req('/api/data?part=core', { headers: { 'If-None-Match': tag } });
   assert.equal(again.status, 304);
@@ -136,7 +137,7 @@ await test('inloggen met de Trading 212-sleutel, met limiet per verbinding', asy
 await test('instellingen: meldingsregels, notities en rekeningen', async () => {
   const r = await jsonOf(await req('/api/settings', { method: 'POST', body: { alerts: { move: 4, earnings: true, insider: false, drift: 6 }, mailAmounts: false, notes: { 'AAPL|1767348000000': 'Waarom' }, accounts: [{ name: 'Broker', cash: 10, holdings: [{ name: 'X', value: 5 }] }] } }));
   assert.deepEqual(r.settings.alerts, { move: 4, earnings: true, insider: false, drift: 6, quietFrom: 0, quietTo: 0, digest: false, digestHour: 18, ratings: true, news: 'all', ma: 200, maWatch: true, breakeven: true,
-    dip: 15, top: true, rsi: false, trail: 0, gain: 0, conc: 0, cashIdle: 0, pieDrift: 5, pieBuy: true, pieSrc: true });
+    dip: 15, top: true, rsi: false, trail: 0, gain: 0, conc: 0, cashIdle: 0, pieDrift: 5, pieBuy: true, pieSrc: true, pfDip: 10, divChange: true, corp: true });
   assert.equal(r.settings.mailAmounts, false);
   assert.equal(r.settings.accounts[0].holdings[0].value, 5);
 });
@@ -482,6 +483,58 @@ await test('zoeken: vaste Europese lijst, ook zonder Finnhub en SEC', async () =
   assert.ok(r2.some((x) => x.sym === 'NOVO-B.CO'), JSON.stringify(r2));
   const r3 = (await jsonOf(await req('/api/search?q=AD'))).results;
   assert.ok(r3.some((x) => x.sym === 'AD.AS'), JSON.stringify(r3));
+});
+
+await test('zoeken: ruime vaste lijst buiten de VS (Toronto, Tokio, Londen)', async () => {
+  routes = [];
+  const r1 = (await jsonOf(await req('/api/search?q=shopify'))).results;
+  assert.ok(r1.some((x) => x.sym === 'SHOP.TO' && x.exchange === 'Toronto'), JSON.stringify(r1));
+  const r2 = (await jsonOf(await req('/api/search?q=nintendo'))).results;
+  assert.ok(r2.some((x) => x.sym === '7974.T'), JSON.stringify(r2));
+  const r3 = (await jsonOf(await req('/api/search?q=greggs'))).results;
+  assert.ok(r3.some((x) => x.sym === 'GRG.L'), JSON.stringify(r3));
+  const { EXTRA_COMPANIES } = await import('../src/bedrijven.js');
+  assert.ok(EXTRA_COMPANIES.length > 1000, 'ruim duizend bedrijven');
+  const syms = EXTRA_COMPANIES.map((x) => x[0]);
+  assert.equal(new Set(syms).size, syms.length, 'geen symbool dubbel');
+  assert.ok(syms.every((x) => /^[A-Z0-9][A-Z0-9.\-]{0,11}$/.test(x)), 'elk symbool past op de volglijst');
+});
+
+await test('zoeken: alles wat Trading 212 aanbiedt, ook zonder handelsfunctie, in stukken bewaard', async () => {
+  const T = WM._test;
+  assert.deepEqual(T.t212Symbol('AAPL_US_EQ'), { sym: 'AAPL', ex: 'VS' });
+  assert.deepEqual(T.t212Symbol('RRl_EQ'), { sym: 'RR.L', ex: 'Londen' });
+  assert.deepEqual(T.t212Symbol('SAPd_EQ'), { sym: 'SAP.DE', ex: 'Xetra' });
+  assert.equal(T.t212Symbol('ABCm_EQ'), null, 'onbekende beursletter: niet gokken');
+  // Eigen kopie van env: planMarket onthoudt gegevens op het env-object (figiSyms)
+  const ev = Object.assign({}, env);
+  setKv('instruments_meta', '');
+  setKv('settings', Object.assign(JSON.parse(kv('settings') || '{}'), { features: { trading: false } }));
+  // Veel instrumenten, zodat de lijst groter is dan één rij mag zijn
+  const many = Array.from({ length: 30000 }, (_, i) => ({ ticker: 'Q' + i + '_US_EQ', shortName: 'Q' + i, name: 'Voorbeeldbedrijf met een lange naam nummer ' + i, currencyCode: 'USD', type: 'STOCK' }));
+  many.push({ ticker: 'ZQXWl_EQ', shortName: 'ZQXW', name: 'Zeldzame Britse Onderneming', currencyCode: 'GBX', type: 'STOCK' });
+  many.push({ ticker: 'VUAGl_EQ', shortName: 'VUAG', name: 'Vanguard S&P 500 (Acc)', currencyCode: 'GBP', type: 'ETF' });
+  routes = [[/t212\.test\/api\/v0\/equity\/metadata\/instruments/, reply(many)]];
+  await T.fetchInstruments(ev);
+  const meta = JSON.parse(kv('instruments_meta'));
+  assert.equal(meta.n, 30002);
+  assert.equal(meta.companies, 30001, 'het fonds telt niet mee als bedrijf');
+  assert.ok(String(kv('companies_t212')).startsWith('~stukken:'), 'grote lijst in stukken');
+  const big = DB.db.prepare("SELECT MAX(LENGTH(value)) AS n FROM kv").get().n;
+  assert.ok(big < 2e6, 'geen rij van 2 MB of meer');
+  routes = [];
+  const r1 = (await jsonOf(await req('/api/search?q=zeldzame'))).results;
+  assert.ok(r1.some((x) => x.sym === 'ZQXW.L' && x.exchange === 'Londen' && x.src === 'Trading 212'), JSON.stringify(r1));
+  // De wekelijkse taak: alleen de kleine metaregel bepaalt of de lijst opnieuw moet
+  setKv('mkt_planned', '');
+  await T.planMarket(Object.assign({}, env));
+  assert.ok(!JSON.parse(kv('mkt_queue')).includes('instr'), 'lijst is vers');
+  setKv('instruments_meta', { updated: '2020-01-01' });
+  setKv('mkt_planned', '');
+  await T.planMarket(Object.assign({}, env));
+  assert.ok(JSON.parse(kv('mkt_queue')).includes('instr'), 'oude lijst: opnieuw ophalen, ook zonder handelsfunctie');
+  setKv('mkt_queue', '[]');
+  ['instruments', 'companies_t212', 'instruments_meta'].forEach((k) => DB.db.prepare("DELETE FROM kv WHERE key = ? OR (key > ? AND key < ?)").run(k, k + '#', k + '#~'));
 });
 
 await test('politici volgen: jaarindex van de griffie (zip), filter op naam, 403 zonder herhaling', async () => {
@@ -991,6 +1044,56 @@ await test('mening van analisten: alleen een regel bij een verandering', async (
   // Geen gegevens meer: geschiedenis blijft staan
   prev = out; out = {}; f(prev, out, '2026-11-13');
   assert.equal(out.recHist.length, 2);
+});
+
+await test('verloop van het vrije saldo: alleen bij een verandering, niet ouder dan 400 dagen', async () => {
+  const T = WM._test;
+  const t0 = Date.parse('2026-11-24T09:00:00Z');
+  let h = T.cashHistNext(null, t0, 100);
+  assert.deepEqual(h, [[t0, 100]]);
+  h = T.cashHistNext({ hist: h }, t0 + 6e5, 100.4);
+  assert.equal(h.length, 1, 'klein verschil tussen twee opvragingen telt niet');
+  h = T.cashHistNext({ hist: h }, t0 + 12e5, 20);
+  assert.deepEqual(h[h.length - 1], [t0 + 12e5, 20], 'aankoop: nieuw punt');
+  h = T.cashHistNext({ hist: [[t0 - 401 * 864e5, 5]].concat(h) }, t0 + 18e5, 20);
+  assert.equal(h[0][0], t0, 'ouder dan 400 dagen valt weg');
+  h = T.cashHistNext({ hist: 'kapot' }, t0, 7);
+  assert.deepEqual(h, [[t0, 7]]);
+});
+
+await test('stortingen met tijdstip: storting plus, opname min, samenvoegen zonder dubbele (idee 1)', async () => {
+  const T = WM._test;
+  const rows = T.depositRows([
+    { type: 'DEPOSIT', amount: 100, dateTime: '2026-11-20T10:00:00Z' },
+    { type: 'WITHDRAW', amount: 30, dateTime: '2026-11-21T10:00:00Z' },
+    { type: 'WITHDRAW', amount: -20, dateTime: '2026-11-22T10:00:00Z' },
+    { type: 'TRANSFER', amount: -5.5, dateTime: '2026-11-23T10:00:00Z' },
+    { type: 'FEE', amount: 1, dateTime: '2026-11-23T10:00:00Z' },
+    { type: 'DEPOSIT', amount: 10, dateTime: 'geen datum' },
+    null,
+  ]);
+  assert.deepEqual(rows.map((r) => r[1]), [100, -30, -20, -5.5]);
+  assert.equal(rows[0][0], Date.parse('2026-11-20T10:00:00Z'));
+  await DB.db.prepare("DELETE FROM kv WHERE key = 'deposits'").run();
+  assert.equal(await T.saveDeposits(env, rows, true), 4);
+  // Alleen de nieuwste 50 erbij (elke ronde van syncOrders): oude blijven, dubbele vallen weg
+  assert.equal(await T.saveDeposits(env, [rows[3], [Date.parse('2026-11-30T09:00:00Z'), 250]], false), 5);
+  const kv = JSON.parse(DB.db.prepare("SELECT value FROM kv WHERE key = 'deposits'").get().value);
+  assert.deepEqual(kv[kv.length - 1], [Date.parse('2026-11-30T09:00:00Z'), 250]);
+  // De volledige lijst uit netDepositsNow vervangt alles (een teruggedraaide storting verdwijnt dan ook)
+  assert.equal(await T.saveDeposits(env, rows.slice(0, 2), true), 2);
+});
+
+await test('stijl van je portefeuille: vier indexfondsen alleen als prefs.stijl aanstaat (idee 17)', async () => {
+  const T = WM._test;
+  const keep = DB.db.prepare("SELECT value FROM kv WHERE key = 'settings'").get();
+  const put = (o) => DB.db.prepare("INSERT OR REPLACE INTO kv (key, value) VALUES ('settings', ?)").run(JSON.stringify(o));
+  put({ watchlist: ['ASML'], prefs: {} });
+  assert.deepEqual((await T.extraStocks(env)).map((x) => x.symbol), ['ASML']);
+  put({ watchlist: ['ASML', 'SPY'], prefs: { stijl: true } });
+  assert.deepEqual((await T.extraStocks(env)).map((x) => x.symbol), ['ASML', 'SPY', 'IWF', 'IWD', 'IWM'], 'geen dubbele SPY');
+  if (keep) put(JSON.parse(keep.value)); else DB.db.prepare("DELETE FROM kv WHERE key = 'settings'").run();
+  if (T.kvMemoClear) T.kvMemoClear();
 });
 
 // ---------- Bronnen, controle en reservekopieën (ideeën 61, 62, 145–155) ----------
@@ -1728,7 +1831,7 @@ await test('stille uren: melding in de wachtrij, daarna gebundeld verstuurd', as
   await req('/api/settings', { method: 'POST', body: { priceAlerts: [] } });
   await req('/api/push/subscribe', { method: 'POST', body: { sub: { endpoint: 'https://push.test/abc', keys: { p256dh: b64u(pubRaw), auth: b64u(sub.auth) } } } });
   // Stil van 14 tot 17 uur (Amsterdamse tijd); 14:00 UTC is 15:00 plaatselijk
-  await req('/api/settings', { method: 'POST', body: { alerts: { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 14, quietTo: 17 } } });
+  await req('/api/settings', { method: 'POST', body: { alerts: { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 14, quietTo: 17, pfDip: 0 } } });
   const y = '2026-11-16';
   DB.db.prepare("INSERT OR REPLACE INTO days (day, ticker, name, open, close, low, high, avg, range, range_pct, n, close_price) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").run(y, 'AAPL', 'Apple', 360, 360, 355, 362, 359, 7, 0.02, 80, 200);
   const pushes = [];
@@ -1755,7 +1858,7 @@ await test('dagbundel: alles samen, één keer per dag vanaf het gekozen uur', a
   ['alerts_sent', 'alert_queue', 'alert_log', 'digest_day'].forEach((k) => setKv(k, k === 'alert_queue' || k === 'alert_log' ? '[]' : '{}'));
   await req('/api/settings', { method: 'POST', body: { priceAlerts: [] } });
   await req('/api/push/subscribe', { method: 'POST', body: { sub: { endpoint: 'https://push.test/abc', keys: { p256dh: b64u(pubRaw), auth: b64u(sub.auth) } } } });
-  await req('/api/settings', { method: 'POST', body: { alerts: { move: 5, earnings: true, insider: true, drift: 5, digest: true, digestHour: 20 } } });
+  await req('/api/settings', { method: 'POST', body: { alerts: { move: 5, earnings: true, insider: true, drift: 5, digest: true, digestHour: 20, pfDip: 0 } } });
   const y = '2026-11-18';
   DB.db.prepare("INSERT OR REPLACE INTO days (day, ticker, name, open, close, low, high, avg, range, range_pct, n, close_price) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").run(y, 'AAPL', 'Apple', 360, 360, 355, 362, 359, 7, 0.02, 80, 200);
   // Laatste meting van gisteren: dezelfde 2 stuks voor € 360, dus vandaag (€ 400) is echt een koersstijging
@@ -1880,6 +1983,97 @@ await test('meldingen na een meting: winstdoel, trailing stop, concentratie, sti
   assert.equal(pushes.length, before, 'niet opnieuw: ' + JSON.stringify(pushes.slice(before).map((p) => p.title)));
   await req('/api/settings', { method: 'POST', body: { alerts: { move: 5, earnings: true, insider: true, drift: 5 }, prefs: {} } });
   ['alerts_sent', 'alert_log', 'hold_state'].forEach((k) => setKv(k, k === 'alert_log' ? '[]' : '{}'));
+  routes = [];
+});
+
+await test('daling van de hele portefeuille: stortingen tellen niet, late storting verlaagt de top, herstel (idee 5)', async () => {
+  const T = WM._test;
+  const t0 = Date.parse('2026-11-02T10:00:00Z'), H = 36e5;
+  let st = T.ddNext(null, 1000, [[t0 - 10 * H, 1000]], t0);
+  assert.equal(st.dd.peak, 0); assert.equal(st.pct, 0);
+  st = T.ddNext(st.dd, 1200, [[t0 - 10 * H, 1000]], t0 + H);
+  assert.equal(st.dd.peak, 200, 'nieuwe top'); assert.equal(st.dd.pv, 1200);
+  // Storting van 500 staat er: geen daling en geen stijging
+  st = T.ddNext(st.dd, 1700, [[t0 - 10 * H, 1000], [t0 + 1.5 * H, 500]], t0 + 2 * H);
+  assert.equal(st.dd.peak, 200); assert.equal(st.pct, 0);
+  assert.equal(st.dd.pv, 1700, 'gelijk aan de top: de top schuift op naar nu');
+  // Koers zakt: 1700 -> 1500 is 200 onder de top, 200/1700 = 11,8%
+  st = T.ddNext(st.dd, 1500, [[t0 - 10 * H, 1000], [t0 + 1.5 * H, 500]], t0 + 3 * H);
+  assert.ok(Math.abs(st.pct - 11.765) < 0.01, String(st.pct)); assert.equal(st.eur, 200);
+  // Storting die het saldo al liet zien voordat hij in 'deposits' stond: de top gaat mee omlaag
+  let s2 = T.ddNext(null, 1000, [], t0);
+  s2 = T.ddNext(s2.dd, 1300, [], t0 + H); // +300 waarvan 250 een storting om t0 + 0,5 uur
+  assert.equal(s2.dd.peak, 1300);
+  s2 = T.ddNext(s2.dd, 1300, [[t0 + 0.5 * H, 250]], t0 + 2 * H);
+  assert.equal(s2.dd.peak, 1050, 'top min de late storting'); assert.equal(s2.pct, 0, 'geen schijndaling');
+  // Melding en herstel
+  ['alerts_sent', 'alert_queue', 'alert_log', 'digest_day'].forEach((k) => setKv(k, k === 'alert_queue' || k === 'alert_log' ? '[]' : '{}'));
+  await req('/api/push/subscribe', { method: 'POST', body: { sub: { endpoint: 'https://push.test/abc', keys: { p256dh: b64u(pubRaw), auth: b64u(sub.auth) } } } });
+  await req('/api/settings', { method: 'POST', body: { alerts: { move: 0, pfDip: 10 } } });
+  const pushes = [];
+  routes = [[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]];
+  const now = new Date('2026-11-24T14:00:00Z');
+  await T.alertDrawdown(env, st, now);
+  assert.equal(st.dd.hit, true);
+  await T.alertDrawdown(env, T.ddNext(st.dd, 1450, [[t0 - 10 * H, 1000], [t0 + 1.5 * H, 500]], t0 + 4 * H), now);
+  const rec = T.ddNext(st.dd, 1800, [[t0 - 10 * H, 1000], [t0 + 1.5 * H, 500]], t0 + 5 * H);
+  assert.ok(rec.rec, 'herstel na een melding'); assert.equal(rec.dd.hit, false);
+  await T.alertDrawdown(env, rec, now);
+  await new Promise((r) => setTimeout(r, 50));
+  const t = pushes.map((p) => p.title);
+  assert.deepEqual(t, ['Portefeuille 11,8% onder de top', 'Portefeuille weer op de top'], JSON.stringify(t));
+  // 0 is uit; onder de grens niets
+  pushes.length = 0; setKv('alerts_sent', '{}');
+  await req('/api/settings', { method: 'POST', body: { alerts: { move: 0, pfDip: 0 } } });
+  const s3 = T.ddNext(st.dd, 1500, [[t0 - 10 * H, 1000], [t0 + 1.5 * H, 500]], t0 + 3 * H); s3.dd.hit = false;
+  await T.alertDrawdown(env, s3, now);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(pushes.length, 0);
+  await req('/api/settings', { method: 'POST', body: { alerts: { move: 5, earnings: true, insider: true, drift: 5 }, prefs: {} } });
+  setKv('alerts_sent', '{}'); setKv('alert_log', '[]');
+  routes = [];
+});
+
+await test('dividend verhoogd of verlaagd, aangekondigde splitsing en overnamebod (ideeën 12 en 13)', async () => {
+  const T = WM._test;
+  assert.equal(T.splitText({ num: 4, den: 1 }), '4 nieuwe aandelen voor elk aandeel');
+  assert.equal(T.splitText({ num: 1, den: 10 }), '1 nieuw aandeel voor elke 10 (omgekeerde splitsing)');
+  assert.equal(T.splitText({ num: 3, den: 2 }), '1,5 nieuwe aandelen voor elk aandeel');
+  ['alerts_sent', 'alert_queue', 'alert_log', 'digest_day'].forEach((k) => setKv(k, k === 'alert_queue' || k === 'alert_log' ? '[]' : '{}'));
+  await req('/api/push/subscribe', { method: 'POST', body: { sub: { endpoint: 'https://push.test/abc', keys: { p256dh: b64u(pubRaw), auth: b64u(sub.auth) } } } });
+  await req('/api/settings', { method: 'POST', body: { alerts: { move: 0 } } });
+  const pushes = [];
+  routes = [[/push\.test/, async (u, init) => { pushes.push(await decryptPush(init.body)); return reply('', 201); }]];
+  const out = {
+    dividends: [
+      { ticker: 'PG', exDate: '2026-12-20', perShare: 1.06, prevPerShare: 1.0, chgPct: 6, chgEur: 0.04, announced: true },
+      { ticker: 'XYZ', exDate: '2026-12-21', perShare: 0.5, prevPerShare: 1.0, chgPct: -50, chgEur: -1.2, announced: true },
+      { ticker: 'WCH', exDate: '2026-12-22', perShare: 2, prevPerShare: 1, chgPct: 100, announced: true, watch: true },
+      { ticker: 'JPM', exDate: '2026-12-23', perShare: 1.5, announced: true },
+    ],
+    splits: [{ ticker: 'NVDA', symbol: 'NVDA', date: '2026-12-10', num: 10, den: 1 }],
+  };
+  await T.alertEvents(env, out);
+  await T.alertEvents(env, out);
+  await new Promise((r) => setTimeout(r, 50));
+  const t = pushes.map((p) => p.title);
+  assert.deepEqual(t, ['PG: dividend verhoogd met 6,0%', 'XYZ: dividend verlaagd met 50,0%', 'NVDA: aandelensplitsing op 10 december'], JSON.stringify(t));
+  assert.ok(/−€ 1,20 per uitkering/.test(pushes[1].body), pushes[1].body);
+  assert.ok(/10 nieuwe aandelen voor elk aandeel/.test(pushes[2].body));
+  // Uitgezet
+  pushes.length = 0; setKv('alerts_sent', '{}');
+  await req('/api/settings', { method: 'POST', body: { alerts: { move: 0, divChange: false, corp: false } } });
+  await T.alertEvents(env, out);
+  await T.alertTenders(env, [{ sym: 'AAPL', form: 'SC TO-T', date: '2026-11-20', url: 'https://www.sec.gov/x' }]);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(pushes.length, 0);
+  await req('/api/settings', { method: 'POST', body: { alerts: { move: 0 } } });
+  await T.alertTenders(env, [{ sym: 'AAPL', form: 'SC TO-T', date: '2026-11-20', url: 'https://www.sec.gov/x' }]);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(pushes.length, 1); assert.ok(/overnamebod/.test(pushes[0].title), pushes[0].title);
+  assert.ok(pushes[0].url.startsWith('#bedrijf/'), 'link binnen de site');
+  await req('/api/settings', { method: 'POST', body: { alerts: { move: 5, earnings: true, insider: true, drift: 5 }, prefs: {} } });
+  setKv('alerts_sent', '{}'); setKv('alert_log', '[]');
   routes = [];
 });
 
@@ -2492,6 +2686,20 @@ await test('officieel, geruchten en belangrijk nieuws: herkennen, bewaren en é�
   assert.equal(T.newsBreaking({ headline: 'Nvidia reinstated Jensen Huang as CEO after board review' }), true);
   assert.equal(T.newsBreaking({ headline: 'Acme files for Chapter 11 bankruptcy' }), true);
   assert.equal(T.newsBreaking({ headline: 'Acme shares rise after strong demand' }), false);
+  // Streng: alleen een gebeurtenis, geen kop die een woord noemt; geen claimadvocaten, lijstjes of vragen
+  ['Apple CEO Tim Cook says AI is the future', 'Rosen Law Firm Encourages Acme Investors to Inquire About Securities Class Action Investigation',
+    'Is Nvidia stock a buy after its acquisition of Run:ai?', 'Microsoft guidance beats estimates', 'Alphabet faces antitrust probe in EU', '3 Stocks to Buy Before the Fed Meets',
+    'Apple could acquire Perplexity, analyst says', 'Shareholder alert: lawsuit filed against Acme'].forEach((h) => assert.equal(T.newsBreaking({ headline: h, source: 'Reuters' }), false, h));
+  ['Pfizer to acquire Seagen in $43 billion deal', 'Intel slashes full-year guidance as demand falls', 'Boeing CFO steps down', 'Broadcom announces 10-for-1 stock split',
+    'Walgreens cuts dividend by half', 'Meta to cut 10,000 jobs'].forEach((h) => assert.equal(T.newsBreaking({ headline: h, source: 'Reuters' }), true, h));
+  assert.equal(T.newsBreaking({ headline: 'Pfizer to acquire Seagen', source: 'Motley Fool' }), false, 'beschouwende bron');
+  // Oude markeringen opnieuw beoordeeld, en per aandeel hoogstens één breaking per etmaal
+  const fb = T.flashBreakingNow([
+    { t: 2e8 + 36e5, tk: 'PFE', headline: 'Pfizer to acquire Seagen, sources', breaking: true },
+    { t: 2e8, tk: 'PFE', headline: 'Pfizer to acquire Seagen in $43 billion deal', breaking: true },
+    { t: 1e8, tk: 'AAPL', headline: 'Apple CEO Tim Cook says AI is the future', breaking: true },
+  ]);
+  assert.deepEqual(fb.map((x) => !!x.breaking), [false, true, false]);
   // Elke ronde een paar aandelen; alleen officieel, gerucht of belangrijk komt in de lijst
   const at = Date.parse('2026-11-23T15:20:00Z'), sec = (ms) => Math.floor(ms / 1000);
   const NEWS = [
