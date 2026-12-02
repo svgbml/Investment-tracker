@@ -125,6 +125,8 @@ function derive() {
   if (cn && isNum(cn.cash) && isNum(cnT) && (!lw || cnT >= lw.t)) { m.cash = cn.cash; m.cashAt = cnT; m.cashParts = cn.parts || null; m.cashT212 = isNum(cn.t212) ? cn.t212 : null; }
   else { m.cash = lw && isNum(lw.cash) ? lw.cash : null; m.cashAt = lw ? lw.t : null; m.cashParts = null; m.cashT212 = null; }
   m.accountNow = m.totalValue + (m.cash || 0);
+  // Verloop van het vrije saldo, bij elke meting bijgehouden zodra het verandert: [tijd in ms, saldo]
+  m.cashHist = cn && Array.isArray(cn.hist) ? cn.hist.filter((h) => Array.isArray(h) && isNum(h[0]) && isNum(h[1])).map((h) => ({ t: h[0], c: h[1] })).sort((a, b) => a.t - b.t) : [];
   m.bench = findBench(m.companies);
   const allT = seriesOf(TOTAL).daily;
   m.since = allT.length ? allT[0].t : m.lastT;
@@ -340,11 +342,81 @@ function withoutTrades(tk, raw) {
 }
 // Koerslijn van een positie zonder de sprongen van aan- en verkopen
 const marketSeries = (tk, range) => withoutTrades(tk, seriesFor(tk, range)).pts;
-// Lijn van je beleggingen voor vandaag en 3 dagen: de som van je huidige posities, elk zonder aan- en verkopen.
-// Zo springt de lijn niet omhoog als je geld van je vrije saldo in een aandeel stopt. Langere periodes tonen
-// de waarde zelf (met je stortingen), zoals voorheen.
+// ---------- Vrij saldo door de tijd (grote grafiek: beleggingen plus vrij saldo) ----------
+// Sinds de Worker het saldo bij elke meting bijhoudt (cashNow.hist), is dat verloop leidend: het saldo verandert op
+// dezelfde meting als je beleggingen, dus een aan- of verkoop geeft geen sprong. Daarvóór wordt het teruggerekend:
+// de weekmetingen zijn ankers en daartussen verandert het saldo met je aan- en verkopen, op het tijdstip van de order.
+// Wat de orders niet verklaren (storting, opname, dividend, rente) komt vlak vóór de eerste aankoop die er anders niet
+// van betaald had kunnen worden, en anders bij de weekmeting (daar staat ook het speldje van de storting). Vóór de
+// eerste weekmeting: terug langs de orders, nooit onder nul (wat ontbrak, was toen nog niet gestort).
+function cashModel() {
+  if (M._cash !== undefined) return M._cash;
+  M._cash = null;
+  if (!isNum(M.cash)) return null;
+  const H = M.cashHist || [];
+  const end = H.length ? H[0] : { t: isNum(M.cashAt) ? M.cashAt : (M.lastT || Date.now()), c: M.cash };
+  const trades = M.tx && M.tx.has ? M.tx.trades.filter((x) => isNum(x.t) && isNum(x.net) && x.net > 0 && x.t <= end.t)
+    .map((x) => ({ t: x.t, d: x.side === 'SELL' ? x.net : -x.net })) : [];
+  const anchors = M.weeks.filter((w) => isNum(w.cash) && w.t < end.t).map((w) => ({ t: w.t, c: w.cash })).concat([end]);
+  const ev = [];   // saldoveranderingen vóór het verloop van de Worker: { t, d }
+  // Vóór het eerste anker: terug langs de orders, met een storting waar het saldo anders onder nul zou komen
+  const a0 = anchors[0];
+  let c = a0.c;
+  trades.filter((x) => x.t <= a0.t).reverse().forEach((x) => {
+    ev.push(x);
+    c -= x.d;
+    if (c < 0) { ev.push({ t: x.t - 1, d: -c }); c = 0; }
+  });
+  const c0 = c;
+  for (let i = 1; i < anchors.length; i++) {
+    const A = anchors[i - 1], B = anchors[i], last = i === anchors.length - 1;
+    const seg = trades.filter((x) => x.t > A.t && x.t <= B.t);
+    const rest = B.c - A.c - sum(seg.map((x) => x.d));
+    let at = last ? A.t + 1 : B.t;
+    if (rest > 0) {
+      let run = A.c;
+      const need = seg.find((x) => { run += x.d; return run < -0.5; });
+      if (need) at = need.t - 1;
+    }
+    seg.forEach((x) => ev.push(x));
+    if (Math.abs(rest) >= 0.01) ev.push({ t: at, d: rest });
+  }
+  ev.sort((x, y) => x.t - y.t);
+  let run = c0;
+  const steps = ev.map((e) => { run += e.d; return { t: e.t, c: run }; });
+  // Na het eerste punt van de Worker: zijn eigen verloop, en als laatste het saldo van de laatste meting
+  H.forEach((h) => steps.push({ t: h.t, c: h.c }));
+  const tl = steps.length ? steps[steps.length - 1].t : -Infinity;
+  if (isNum(M.cashAt) && M.cashAt > tl) steps.push({ t: M.cashAt, c: M.cash });
+  const at = (t) => {
+    let lo = 0, hi = steps.length - 1, k = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (steps[mid].t <= t) { k = mid; lo = mid + 1; } else hi = mid - 1; }
+    return Math.max(0, k < 0 ? c0 : steps[k].c);
+  };
+  M._cash = { at, fromHist: H.length ? H[0].t : null };
+  return M._cash;
+}
+// Duur van één punt in een reeks (een dag- of uurpunt toont de stand aan het eind ervan)
+function ptSpan(pts) {
+  if (pts.length < 2) return 0;
+  const g = pts.slice(1).map((p, i) => p.t - pts[i].t).sort((a, b) => a - b)[(pts.length - 1) >> 1];
+  return g >= 20 * HOUR ? DAY : g >= 50 * 60000 ? HOUR : 0;
+}
+// Vrij saldo optellen bij een reeks van je beleggingen; zonder bekend saldo blijft de reeks zoals hij is
+function withCash(pts, span) {
+  const K = cashModel();
+  if (!K || !pts.length) return pts;
+  const sp = span == null ? ptSpan(pts) : span;
+  const cap = isNum(M.lastT) ? M.lastT : Infinity;
+  return pts.map((p) => (isNum(p.v) ? Object.assign({}, p, { v: Math.round((p.v + K.at(Math.max(p.t, Math.min(p.t + sp - 1, cap)))) * 100) / 100 }) : p));
+}
+
+// Lijn van de grote grafiek: je beleggingen plus je vrije saldo. Een aan- of verkoop verschuift alleen geld tussen die
+// twee, dus de lijn springt daar niet; een storting of opname wel. Zonder bekend saldo: voor vandaag en 3 dagen de som
+// van je huidige posities, elk zonder aan- en verkopen, en voor langere periodes de waarde van je beleggingen zelf.
 function heroSeries(range) {
   const raw = seriesFor(TOTAL, range);
+  const cash = !!cashModel();
   // Lange periodes: vóór de eerste meting de teruggerekende waarde (js/21-overzicht.js), gemarkeerd met est
   if ((range === 'ytd' || range === '1y' || range === 'all') && typeof heroHistory === 'function') {
     let H = null;
@@ -352,9 +424,10 @@ function heroSeries(range) {
     if (H && raw.length && H.pts.length) {
       const from = range === 'ytd' ? new Date(new Date(M.lastT || Date.now()).getFullYear(), 0, 1).getTime() : range === '1y' ? (M.lastT || Date.now()) - 365 * DAY : -Infinity;
       const est = H.pts.filter((p) => p.t >= from && p.t < raw[0].t);
-      if (est.length) return est.concat(raw);
+      if (est.length) return cash ? withCash(est, DAY).concat(withCash(raw)) : est.concat(raw);
     }
   }
+  if (cash) return withCash(raw);
   if ((range !== 'today' && range !== '3d') || raw.length < 2 || !M.companies.length) return raw;
   const lines = M.companies.map((c) => marketSeries(c.tk, range)).filter((pts) => pts.length);
   if (!lines.length) return raw;

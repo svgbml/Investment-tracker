@@ -676,19 +676,21 @@ function drawHero(p, animate) {
   const nEst = pts.filter((x) => x.est).length;
   const mainPts = nEst ? pts.map((x) => (x.est ? { t: x.t, v: null } : x)) : pts;
   const estSet = nEst ? [{ pts: pts.slice(0, nEst + 1).map((x) => ({ t: x.t, v: x.v })), color: C.accent, dash: true, width: 2, label: 'Teruggerekend' }] : [];
-  lineChart($(p + 'hero-chart'), /** @type {any[]} */ ([{ pts: mainPts, color: C.accent, width: 2.5, label: 'Jouw beleggingen', fill: true }]).concat(estSet, cmp.sets), {
+  const cash = !!cashModel();
+  lineChart($(p + 'hero-chart'), /** @type {any[]} */ ([{ pts: mainPts, color: C.accent, width: 2.5, label: cash ? 'Beleggingen + vrij saldo' : 'Jouw beleggingen', fill: true }]).concat(estSet, cmp.sets), {
     animate, markers: pins, xl: $(p + 'hero-x'), xpos: true, xcount: p ? 3 : 5, xfmt: xFmt(r, pts), tfmt: tFmt(r, pts), top: p ? undefined : 0.44,
-    fine: (a, b) => heroFine(a, b, p), fineTfmt: (t) => fDT.format(t),
+    fine: (a, b) => withCash(heroFine(a, b, p), HOUR), fineTfmt: (t) => fDT.format(t),
     empty: 'Nog te weinig metingen voor deze periode. De tracker meet op werkdagen de hele dag, elke 10 minuten.',
   });
   // Zei de lijn iets anders dan de waarde zelf, dan staat erbij dat aan- en verkopen eruit zijn gehaald
   heroLegend(p, pins);
   const raw = seriesFor(TOTAL, r);
-  const tradesOut = !nEst && pts !== raw && pts.some((x, i) => raw[i] && Math.abs(x.v - raw[i].v) > 0.5);
+  const tradesOut = !cash && !nEst && pts !== raw && pts.some((x, i) => raw[i] && Math.abs(x.v - raw[i].v) > 0.5);
+  const cashNote = cash ? 'De lijn is je beleggingen plus je vrije saldo: een aan- of verkoop geeft geen sprong, een storting of opname wel.' : '';
   const H = nEst && typeof heroHistory === 'function' ? heroHistory() : null;
   const estNote = nEst ? 'Streeplijn tot ' + fD.format(pts[nEst].t) + ': teruggerekend uit je orders en de slotkoersen van die dagen' +
     (H && H.fallback ? '; waar geen koers bekend is, telt de aankoopprijs' : '') + '. Een schatting, geen meting.' : '';
-  $(p + 'hero-note').textContent = [cmp.note, estNote || coverageNote(r, pts), tradesOut ? 'Aan- en verkopen tellen niet mee: de lijn toont de koersbeweging van je huidige posities.' : ''].filter(Boolean).join(' ');
+  $(p + 'hero-note').textContent = [cmp.note, estNote || coverageNote(r, pts), tradesOut ? 'Aan- en verkopen tellen niet mee: de lijn toont de koersbeweging van je huidige posities.' : cashNote].filter(Boolean).join(' ');
   setMini();
 }
 

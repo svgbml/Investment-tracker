@@ -108,6 +108,7 @@ Gegevens staan in de tabellen `ext_profile`, `ext_peers`, `ext_prices` en `ext_p
 
 - **Orders:** buiten de handelsuren (08:00–22:30) haalt de Worker één keer per dag de uitgevoerde orders op (de eerste keer de hele geschiedenis, daarna de nieuwste 100). Per order: aantal, prijs, wisselkoers, bedrag, gerealiseerd resultaat en kosten (tabel `orders`).
 - **Valuta-effect:** bij elke meting bewaart de Worker per positie de gemiddelde aankoopprijs, de valuta en het valuta-effect (`fxImpact`) van Trading 212 (`pos_extra` in `kv`).
+- **Verloop van het vrije saldo:** bij elke meting komt het saldo in `cash_now.hist` (`[tijd in ms, saldo]`) als het minstens € 1 veranderde, hoogstens 1000 punten en 400 dagen. De site telt het op bij de grote grafiek (beleggingen plus vrij saldo). Geen extra schrijfacties: het staat in dezelfde kv-regel als het saldo.
 - **Peildatum:** op 1 januari legt de Worker de stand van beleggingen en vrij saldo vast (`peil_JAAR` in `kv`).
 - **Werkelijke spreiding:** de samenstelling van de S&P 500 en de Nasdaq-100 komt uit de holdings-CSV van iShares (CSPX en CNDX); ETF's op dezelfde index (zoals VUAG en SXRV) worden daarmee doorgerekend. De Worker probeert het bestand wekelijks op te halen; weigert iShares dat, voeg het dan zelf toe op de pagina Plannen (`POST /api/etf-upload`).
 

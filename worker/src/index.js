@@ -1117,7 +1117,8 @@ async function tick(env, now, force) {
         const prevCash = await cashNowOf(env), c = r2(cash);
         const was = prevCash && prevCash.idle && prevCash.idle.since ? prevCash.idle : null;
         const idle = c >= CASH_IDLE_MIN ? (was ? { since: was.since, low: Math.min(Number(was.low) || c, c) } : { since: isoLocal(ts), low: c }) : null;
-        await setKv(env, 'cash_now', JSON.stringify(Object.assign({ cash: c, at: isoLocal(ts), parts: cs.parts }, cs.t212 != null ? { t212: cs.t212 } : {}, idle ? { idle } : {})));
+        const hist = cashHistNext(prevCash, ts, c);
+        await setKv(env, 'cash_now', JSON.stringify(Object.assign({ cash: c, at: isoLocal(ts), parts: cs.parts }, cs.t212 != null ? { t212: cs.t212 } : {}, idle ? { idle } : {}, { hist })));
       } catch (e) { console.error('saldo', e); }
       try { const m = await alertMoves(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('meldingen', e); }
       try { const m = await checkPriceAlerts(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('koersalarm', e); }
@@ -1504,6 +1505,16 @@ function cashOf(sum, posValue) {
 }
 // Laatst gemeten vrij saldo (bij elke meting bijgewerkt), met idle: sinds wanneer het minstens CASH_IDLE_MIN is
 const CASH_IDLE_MIN = 100;
+// Verloop van het vrije saldo voor de grote grafiek (beleggingen plus vrij saldo): [tijd in ms, saldo], alleen als het
+// saldo minstens CASH_HIST_STEP veranderde (een aan- of verkoop, storting of dividend; het kleine verschil tussen twee
+// opvragingen telt niet). Staat in dezelfde kv-regel als het saldo zelf, dus geen extra schrijfacties.
+const CASH_HIST_STEP = 1, CASH_HIST_MAX = 1000, CASH_HIST_DAYS = 400;
+function cashHistNext(prev, ts, cash) {
+  const list = (prev && Array.isArray(prev.hist) ? prev.hist : []).filter((h) => Array.isArray(h) && isFinite(h[0]) && isFinite(h[1]) && h[0] >= ts - CASH_HIST_DAYS * 864e5 && h[0] < ts);
+  const last = list[list.length - 1];
+  if (!last || Math.abs(last[1] - cash) >= CASH_HIST_STEP) list.push([ts, cash]);
+  return list.slice(-CASH_HIST_MAX);
+}
 async function cashNowOf(env) {
   try { const c = JSON.parse((await getKv(env, 'cash_now')) || 'null'); return c && isFinite(Number(c.cash)) ? c : null; } catch (e) { return null; }
 }
@@ -4080,7 +4091,7 @@ function isDst(localIso) {
 export const _test = { alertHoldings, maCross, rsiLast, yearRange, isoWeek, f13Extra, piePrefSyms, figiTask, congressParse, unzipEntry, pdfText, ptrRows, robotsAllows, senateIndex, senatePtrRows, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
   tradingDay, usTradingDay, shiftDay, weekdayOf, srcPause, srcFail, srcOk, srcState, srcHistState, checkPositions, splitRatio,
   planResearch, uniqTasks, dbWatch, testKey, r2Backup, r2Info, r2Preview, healthInfo, budgetInfo, buildData, bumpMarket, ensureMarketTables, ensureIndexes, countingDb, flushCalls, srcFail, searchCompanies, checkPriceAlerts, saveMode, buildAllowed, seriesRows, todayState, seriesFull, newsKind, newsBreaking, flashMerge, newsWatch, marketDataCached, marketData, invalidateSeries, cfTrend, setBig, getBig, invalidateOrders,
-  housekeeping, lastRows, ledgerCheck, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
+  housekeeping, lastRows, ledgerCheck, cashHistNext, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
 
 
 // =====================================================================
@@ -4593,7 +4604,7 @@ function scaleMoney(d) {
   (d.peil || []).forEach((p) => { obj(p, ['total', 'investments', 'cash']); p.positions = []; });
   Object.values(d.posExtra || {}).forEach((x) => obj(x, ['fx', 'cost', 'qty']));
   obj(d.cashNow, ['cash', 't212']);
-  if (d.cashNow) { obj(d.cashNow.parts, ['free', 'pies', 'orders']); obj(d.cashNow.idle, ['low']); }
+  if (d.cashNow) { obj(d.cashNow.parts, ['free', 'pies', 'orders']); obj(d.cashNow.idle, ['low']); (d.cashNow.hist || []).forEach((h) => { h[1] = sc(h[1]); }); }
   (((d.ext2 || {}).pies || {}).list || []).forEach((x) => obj(x, ['invested', 'value', 'result', 'cash', 'divGained', 'goal']));
   ((d.ext2 || {}).interest || []).forEach((x) => obj(x, ['amount']));
   if (d.events) {

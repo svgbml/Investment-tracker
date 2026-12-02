@@ -52,6 +52,10 @@ function makeDemoData() {
   let aaplBuy = null;
   /** @type {{ t: Date, net: number, qty: number } | null} */
   let intcSell = null;
+  // Veranderingen van het vrije saldo op het moment dat de sprong in de metingen staat (cashNow.hist hieronder)
+  /** @type {Array<{ t: number, d: number }>} */
+  const cashSteps = [];
+  const slotT = (day, s) => { const t = new Date(day); t.setHours(8, s * 10, 0, 0); return t.getTime() - 60000; };
 
   book.forEach(([tk, name, target, vol, ret, price]) => {
     const path = [];
@@ -74,13 +78,15 @@ function makeDemoData() {
       const aaplPre = (s) => tk === 'AAPL' && (di < nD - 2 || (di === nD - 2 && s < 30));
       // NVDA: vandaag rond 10:00 bijgekocht, nog zonder order in de geschiedenis (die komt later binnen);
       // het aantal stuks per meting laat zien dat de sprong een aankoop is en geen koersstijging
-      const nvdaPre = (s) => tk === 'NVDA' && di === nD - 1 && lastSlots > 14 && s < 12;
+      const nvdaPre = (s) => tk === 'NVDA' && lastSlots > 14 && (di < nD - 1 || s < 12);
       const fac = (s) => (tk === 'PG' && (di < buyDay || (di === buyDay && s < 30)) ? 0.5 : aaplPre(s) ? 0.85 : nvdaPre(s) ? 0.6 : 1);
       // INTC: vandaag om ± 10:40 helemaal verkocht; daarna komt hij niet meer in de metingen voor
       const sold = tk === 'INTC' && di === nD - 1 && lastSlots > 18;
       const vals = pts.map((x, s) => r2(x * scale * fac(s))).filter((_, s) => !sold || s < 16);
-      if (sold) { const t = new Date(day); t.setHours(10, 40, 0, 0); intcSell = { t, net: vals[vals.length - 1], qty: +(Number(target) / Number(price)).toFixed(6) }; }
-      if (tk === 'AAPL' && di === nD - 2) { const t = new Date(day); t.setHours(12, 55, 0, 0); aaplBuy = { t, net: r2(pts[30] * scale * 0.15) }; }
+      if (sold) { const t = new Date(day); t.setHours(10, 40, 0, 0); intcSell = { t, net: vals[vals.length - 1], qty: +(Number(target) / Number(price)).toFixed(6) }; cashSteps.push({ t: slotT(day, 16), d: intcSell.net }); }
+      if (tk === 'AAPL' && di === nD - 2) { const t = new Date(day); t.setHours(12, 55, 0, 0); aaplBuy = { t, net: r2(pts[30] * scale * 0.15) }; cashSteps.push({ t: slotT(day, 30), d: -aaplBuy.net }); }
+      if (tk === 'PG' && di === buyDay) cashSteps.push({ t: slotT(day, 30), d: -r2(pts[30] * scale * 0.5) });
+      if (tk === 'NVDA' && di === nD - 1 && lastSlots > 14) cashSteps.push({ t: slotT(day, 12), d: -r2(pts[12] * scale * 0.4) });
       vals.forEach((x) => { ath = Math.max(ath, x); atl = Math.min(atl, x); });
       if (di >= nD - 3) vals.forEach((x, s) => { const t = new Date(day); t.setHours(8, s * 10, 0, 0); const k = iso(t); intraday.push([k, tk, x, +(Number(target) / Number(price) * fac(s)).toFixed(6)]); add(tot.intra, k, { v: x }); });
       if (day >= cutoffH) {
@@ -133,7 +139,7 @@ function makeDemoData() {
     const sat = new Date(day); sat.setDate(sat.getDate() + 1);
     const wi = weeks.length;
     let newDep = 0;
-    if (wi === 3 || wi === 7 || wi === 11) { newDep = 50; cash += 50; }
+    if (wi === 3 || wi === 7 || wi === 11) { newDep = 50; cash += 50; cashSteps.push({ t: sat.getTime() + 9 * HOUR, d: 50 }); }
     if (prev && day.getTime() > dates[buyDay].getTime() && !weeks.some((w) => w.boughtKO)) { newDep += 20; }
     const acc = r2(r[3] + cash);
     if (deposits == null) deposits = r2(acc + 12);
@@ -544,6 +550,16 @@ function makeDemoData() {
   ].map(([h, tk, kind, breaking, source, headline], k) => Object.assign({ t: now.getTime() - Number(h) * HOUR, tk, source, headline: headline + ' (geen echt nieuws)', url: '#flash-' + k }, kind ? { kind } : {}, breaking ? { breaking } : {}));
   // Geld dat stilstaat (idee 6): het vrije saldo van de laatste week, al zeven weken minstens € 100
   const cashNow = weeks.length ? { cash: weeks[weeks.length - 1].cash, at: iso(now), parts: { free: r2(weeks[weeks.length - 1].cash * 0.8), pies: r2(weeks[weeks.length - 1].cash * 0.2), orders: 0 }, idle: { since: dIn(-47) + 'T09:10:00', low: r2(weeks[weeks.length - 1].cash * 0.9) } } : null;
+  // Verloop van het vrije saldo (de Worker houdt het bij elke meting bij): terug vanaf het saldo nu, langs de
+  // aankopen, verkopen en stortingen hierboven, zodat de grote grafiek bij een aan- of verkoop niet springt
+  if (cashNow) {
+    cashSteps.sort((a, b) => a.t - b.t);
+    const firstDay = days.length ? new Date(days[0][0]).getTime() - DAY : now.getTime() - 900 * DAY;
+    let c = r2(cashNow.cash - sum(cashSteps.map((x) => x.d)));
+    const hist = [[firstDay, c]];
+    cashSteps.forEach((x) => { c = r2(c + x.d); hist.push([x.t, c]); });
+    cashNow.hist = hist;
+  }
   return Object.assign({
     ok: true, generated: iso(now), currency: 'EUR', weeks, cashNow, positionsDate: iso(now), positions, today, events, market, marketNews, newsFlash, demoNotes, demoAccounts, demoPrefs, demoViews, demoPriv,
     orders: { columns: ['time', 'ticker', 'name', 'side', 'qty', 'price', 'currency', 'fxRate', 'net', 'realised', 'feeFx', 'feeOther', 'kind'], rows: orders },

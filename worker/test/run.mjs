@@ -106,6 +106,7 @@ await test('meting via /api/run en gegevens in twee delen met ETag', async () =>
   const c = await jsonOf(core);
   assert.equal(c.part, 'core');
   assert.equal(c.cashNow && c.cashNow.cash, 80, 'vrij saldo bij elke meting');
+  assert.ok(Array.isArray(c.cashNow.hist) && c.cashNow.hist.length >= 1 && c.cashNow.hist[c.cashNow.hist.length - 1][1] === 80, 'verloop van het vrije saldo: ' + JSON.stringify(c.cashNow.hist));
   assert.ok(c.positions.length === 2 && !('market' in c));
   const again = await req('/api/data?part=core', { headers: { 'If-None-Match': tag } });
   assert.equal(again.status, 304);
@@ -991,6 +992,21 @@ await test('mening van analisten: alleen een regel bij een verandering', async (
   // Geen gegevens meer: geschiedenis blijft staan
   prev = out; out = {}; f(prev, out, '2026-11-13');
   assert.equal(out.recHist.length, 2);
+});
+
+await test('verloop van het vrije saldo: alleen bij een verandering, niet ouder dan 400 dagen', async () => {
+  const T = WM._test;
+  const t0 = Date.parse('2026-11-24T09:00:00Z');
+  let h = T.cashHistNext(null, t0, 100);
+  assert.deepEqual(h, [[t0, 100]]);
+  h = T.cashHistNext({ hist: h }, t0 + 6e5, 100.4);
+  assert.equal(h.length, 1, 'klein verschil tussen twee opvragingen telt niet');
+  h = T.cashHistNext({ hist: h }, t0 + 12e5, 20);
+  assert.deepEqual(h[h.length - 1], [t0 + 12e5, 20], 'aankoop: nieuw punt');
+  h = T.cashHistNext({ hist: [[t0 - 401 * 864e5, 5]].concat(h) }, t0 + 18e5, 20);
+  assert.equal(h[0][0], t0, 'ouder dan 400 dagen valt weg');
+  h = T.cashHistNext({ hist: 'kapot' }, t0, 7);
+  assert.deepEqual(h, [[t0, 7]]);
 });
 
 // ---------- Bronnen, controle en reservekopieën (ideeën 61, 62, 145–155) ----------
