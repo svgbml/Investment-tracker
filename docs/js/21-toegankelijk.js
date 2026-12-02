@@ -324,7 +324,9 @@ function a11yRowsPass(root) {
     if (e.closest('[aria-hidden="true"]')) return;
     if (!e.getAttribute('role')) e.setAttribute('role', 'button');
     if (!e.hasAttribute('tabindex')) e.tabIndex = 0;
-    if (!e.getAttribute('aria-label')) e.setAttribute('aria-label', shortText(e) + ' – openen');
+    // Na a11yNamePass staat de uitleg als verborgen tekst in de rij (data-a11y-naam): dan geen label meer zetten,
+    // anders halen de twee rondes het label om de beurt weg en terug (dat liep eindeloos door op Bedrijven)
+    if (!e.getAttribute('aria-label') && !e.dataset.a11yNaam) e.setAttribute('aria-label', shortText(e) + ' – openen');
   });
 }
 // 95 en 86: een knop met zichtbare tekst moet die tekst ook in zijn naam hebben (anders kan wie met zijn stem
@@ -340,7 +342,10 @@ function a11yNamePass(root) {
     const cut = lab.indexOf(': ');
     const hint = cut > 0 && vis.startsWith(a11yNorm(lab.slice(0, cut))) ? lab.slice(cut + 2) : lab;
     e.removeAttribute('aria-label');
-    e.insertAdjacentHTML('beforeend', '<span class="sr-only sr-extra">. ' + esc(hint) + '</span>');
+    e.dataset.a11yNaam = '1';
+    // In een tabelrij mag geen losse span staan: dan in de laatste cel
+    const into = e.tagName === 'TR' && e.lastElementChild ? e.lastElementChild : e;
+    if (!into.querySelector(':scope > .sr-extra')) into.insertAdjacentHTML('beforeend', '<span class="sr-only sr-extra">. ' + esc(hint) + '</span>');
   });
 }
 function a11yBarsPass(root) {
@@ -437,6 +442,7 @@ function a11yLeerPass(root) {
 }
 
 let a11yBusy = false, a11yTimer = 0;
+let a11yMo = /** @type {MutationObserver|null} */ (null);
 function a11yPass() {
   a11yBusy = true;
   try {
@@ -452,6 +458,8 @@ function a11yPass() {
       a11yLeerPass(root);
     });
   } catch (err) { console.error('Toegankelijkheid: nalopen kon niet:', err); }
+  // De wijzigingen van deze ronde zelf niet als nieuwe aanleiding tellen (de waarnemer meldt ze pas na afloop)
+  if (a11yMo) a11yMo.takeRecords();
   a11yBusy = false;
 }
 function a11ySoon() {
@@ -460,6 +468,7 @@ function a11ySoon() {
 }
 (function a11yWatch() {
   const mo = new MutationObserver(() => { if (!a11yBusy) a11ySoon(); });
+  a11yMo = mo;
   A11Y_ROOTS.forEach((id) => { const el = $(id); if (el) mo.observe(el, { childList: true, subtree: true }); });
   a11ySoon();
 })();

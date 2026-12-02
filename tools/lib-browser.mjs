@@ -77,7 +77,17 @@ export async function openSite(browser, base, { size = 'desktop', theme = 'light
   page.on('pageerror', (e) => errors.push({ type: 'pageerror', text: String(e && e.message || e) }));
   // Thema en animaties vastzetten: anders volgt de site het apparaat en worden metingen onrustig
   // Met een vaste tijd zijn de voorbeeldgegevens elke keer gelijk (nodig om afbeeldingen te vergelijken)
-  if (fixedTime) await page.clock.setFixedTime(new Date(fixedTime));
+  if (fixedTime) {
+    await page.clock.setFixedTime(new Date(fixedTime));
+    // Ook de willekeur vast (idee 24): de site gebruikt Math.random voor onder meer de storingsdemo en
+    // de schudvolgorde van oefenvragen; met een vast startgetal is elke afbeelding van dezelfde code gelijk.
+    await page.addInitScript(() => {
+      let seed = 20261117;
+      Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+      // Geen live koersen (die tikken elke seconde in de demo) en geen rondleiding over de pagina
+      try { localStorage.setItem('tracker.live', '0'); localStorage.setItem('tracker.tour', '1'); } catch (e) { /* niets */ }
+    });
+  }
   await page.addInitScript(([t, m]) => {
     try { localStorage.setItem('tracker.theme', t); localStorage.setItem('tracker.motion', m); } catch (e) { /* niets */ }
   }, [theme, motion]);

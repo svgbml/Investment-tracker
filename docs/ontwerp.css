@@ -241,7 +241,6 @@ button.ds-c:hover b { color: var(--accent); }
   #page-home #hero-chart { grid-area: 1 / 1 / 2 / 5; height: 440px; margin: 0; }
   #page-home #hero-chart .chart-hover { z-index: 1; }
   #page-home #hero-chart > .chart-alt-btn { top: 24px; left: auto; right: max(40px, calc((100% - 1240px) / 2)); }
-  #page-home #hero-chart > .zoom-reset { top: 24px; right: calc(max(40px, calc((100% - 1240px) / 2)) + 72px); }
   /* De labels over de volle breedte van de grafiek, elk onder zijn eigen punt; de knoppen eronder */
   #page-home #hero-x { grid-area: 2 / 1 / 3 / 5; align-self: start; padding: 0; min-height: 34px; font-size: 13px; color: var(--ink-2); }
   #page-home #hero-x > .xp { top: 10px; }
@@ -251,7 +250,7 @@ button.ds-c:hover b { color: var(--accent); }
   #page-home #hero-chart > .measure-btn { top: 24px; left: auto; right: calc(max(40px, calc((100% - 1240px) / 2)) + 74px); }
   #page-home #hero-chart > .save-chart { top: 24px; left: auto; right: calc(max(40px, calc((100% - 1240px) / 2)) + 150px); }
   #page-home #hero-chart .save-menu { left: auto; right: 0; }
-  #page-home #hero-chart > .zoom-reset { right: calc(max(40px, calc((100% - 1240px) / 2)) + 232px); }
+  #page-home #hero-chart > .zoom-reset { top: 24px; right: calc(max(40px, calc((100% - 1240px) / 2)) + 232px); }
   #page-home #hero-note { grid-area: 5 / 2 / 6 / 4; padding: 4px 0 18px; }
   #page-home #hero-note:empty { padding: 0 0 18px; }
 

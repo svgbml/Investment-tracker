@@ -379,8 +379,10 @@ function cashModel() {
     const rest = B.c - A.c - sum(seg.map((x) => x.d));
     let at = last ? A.t + 1 : B.t;
     if (rest > 0) {
+      // Er kwam in deze periode geld bij dat de orders niet verklaren: dat staat er vóór de eerste aankoop waarbij het
+      // saldo anders onder nul zou komen (al is het een paar cent: anders springt de lijn bij die aankoop)
       let run = A.c;
-      const need = seg.find((x) => { run += x.d; return run < -0.5; });
+      const need = seg.find((x) => { run += x.d; return run < -0.005; });
       if (need) at = need.t - 1;
     }
     seg.forEach((x) => ev.push(x));
