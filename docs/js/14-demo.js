@@ -52,6 +52,11 @@ function makeDemoData() {
   let aaplBuy = null;
   /** @type {{ t: Date, net: number, qty: number } | null} */
   let intcSell = null;
+  // Veranderingen van het vrije saldo op het moment dat de sprong in de metingen staat (cashNow.hist hieronder)
+  /** @type {Array<{ t: number, d: number }>} */
+  /** @type {{ t: number, d: number, dep?: boolean }[]} */
+  const cashSteps = [];
+  const slotT = (day, s) => { const t = new Date(day); t.setHours(8, s * 10, 0, 0); return t.getTime() - 60000; };
 
   book.forEach(([tk, name, target, vol, ret, price]) => {
     const path = [];
@@ -74,13 +79,15 @@ function makeDemoData() {
       const aaplPre = (s) => tk === 'AAPL' && (di < nD - 2 || (di === nD - 2 && s < 30));
       // NVDA: vandaag rond 10:00 bijgekocht, nog zonder order in de geschiedenis (die komt later binnen);
       // het aantal stuks per meting laat zien dat de sprong een aankoop is en geen koersstijging
-      const nvdaPre = (s) => tk === 'NVDA' && di === nD - 1 && lastSlots > 14 && s < 12;
+      const nvdaPre = (s) => tk === 'NVDA' && lastSlots > 14 && (di < nD - 1 || s < 12);
       const fac = (s) => (tk === 'PG' && (di < buyDay || (di === buyDay && s < 30)) ? 0.5 : aaplPre(s) ? 0.85 : nvdaPre(s) ? 0.6 : 1);
       // INTC: vandaag om ± 10:40 helemaal verkocht; daarna komt hij niet meer in de metingen voor
       const sold = tk === 'INTC' && di === nD - 1 && lastSlots > 18;
       const vals = pts.map((x, s) => r2(x * scale * fac(s))).filter((_, s) => !sold || s < 16);
-      if (sold) { const t = new Date(day); t.setHours(10, 40, 0, 0); intcSell = { t, net: vals[vals.length - 1], qty: +(Number(target) / Number(price)).toFixed(6) }; }
-      if (tk === 'AAPL' && di === nD - 2) { const t = new Date(day); t.setHours(12, 55, 0, 0); aaplBuy = { t, net: r2(pts[30] * scale * 0.15) }; }
+      if (sold) { const t = new Date(day); t.setHours(10, 40, 0, 0); intcSell = { t, net: vals[vals.length - 1], qty: +(Number(target) / Number(price)).toFixed(6) }; cashSteps.push({ t: slotT(day, 16), d: intcSell.net }); }
+      if (tk === 'AAPL' && di === nD - 2) { const t = new Date(day); t.setHours(12, 55, 0, 0); aaplBuy = { t, net: r2(pts[30] * scale * 0.15) }; cashSteps.push({ t: slotT(day, 30), d: -aaplBuy.net }); }
+      if (tk === 'PG' && di === buyDay) cashSteps.push({ t: slotT(day, 30), d: -r2(pts[30] * scale * 0.5) });
+      if (tk === 'NVDA' && di === nD - 1 && lastSlots > 14) cashSteps.push({ t: slotT(day, 12), d: -r2(pts[12] * scale * 0.4) });
       vals.forEach((x) => { ath = Math.max(ath, x); atl = Math.min(atl, x); });
       if (di >= nD - 3) vals.forEach((x, s) => { const t = new Date(day); t.setHours(8, s * 10, 0, 0); const k = iso(t); intraday.push([k, tk, x, +(Number(target) / Number(price) * fac(s)).toFixed(6)]); add(tot.intra, k, { v: x }); });
       if (day >= cutoffH) {
@@ -133,7 +140,7 @@ function makeDemoData() {
     const sat = new Date(day); sat.setDate(sat.getDate() + 1);
     const wi = weeks.length;
     let newDep = 0;
-    if (wi === 3 || wi === 7 || wi === 11) { newDep = 50; cash += 50; }
+    if (wi === 3 || wi === 7 || wi === 11) { newDep = 50; cash += 50; cashSteps.push({ t: sat.getTime() - 6 * HOUR, d: 50, dep: true }); }
     if (prev && day.getTime() > dates[buyDay].getTime() && !weeks.some((w) => w.boughtKO)) { newDep += 20; }
     const acc = r2(r[3] + cash);
     if (deposits == null) deposits = r2(acc + 12);
@@ -170,8 +177,10 @@ function makeDemoData() {
     earnings: [['AAPL', 6, 2.35], ['MSFT', 9, 3.1], ['META', 12, 6.7], ['GOOGL', 15, 2.6], ['AMZN', 19, 1.9], ['NVDA', 23, 1.31], ['AVGO', 27, 1.95], ['PLTR', 34, 0.21], ['PG', 41, 1.9]]
       .map(([ticker, n, epsEst]) => ({ ticker, symbol: ticker, date: dIn(n), epsEst, revEst: null })),
     lastEarnings: [{ ticker: 'AAPL', date: dIn(-84), eps: 1.85, epsEst: 1.77 }, { ticker: 'MSFT', date: dIn(-81), eps: 3.46, epsEst: 3.66 }],
-    dividends: [{ ticker: 'PG', exDate: dIn(10), payDate: dIn(29), perShare: 1.06, estEur: 0.68, announced: true },
+    dividends: [{ ticker: 'PG', exDate: dIn(10), payDate: dIn(29), perShare: 1.1, estEur: 0.71, announced: true, prevPerShare: 1.06, chgPct: 3.77, chgEur: 0.03 },
       { ticker: 'JPM', exDate: dIn(4), payDate: dIn(16), perShare: 1.5, estEur: 1.18, announced: true }],
+    // Aangekondigde splitsing (voorbeeld)
+    splits: [{ ticker: 'AVGO', symbol: 'AVGO', date: dIn(18), num: 4, den: 1, watch: false }],
   };
 
   // Markt: sectoren, branches en vergelijkbare bedrijven
@@ -390,6 +399,25 @@ function makeDemoData() {
   // Marktoverzicht, maatstaven, deponeringen, 13F, economische agenda, pies, cijferdata en rente (voorbeelden)
   Object.assign(extraDemo.idx.series, { VIXCLS: idxSer(17, 0, 0).map(([d], k) => [d, +(16 + 4 * Math.sin(k / 9) + rnd() * 2).toFixed(2)]), DGS10: idxSer(4.3, 0, 0.006), ECBDFR: idxSer(2, 0, 0).map(([d]) => [d, 2]) });
   [['URTH', 160, 0.0003], ['VT', 125, 0.0003], ['VGK', 72, 0.0002], ['EWN', 52, 0.0002]].forEach(([sym, v0, dr]) => { market.prices[sym] = idxSer(v0, dr, 0.009); });
+  // Verkochte aandelen (idee 11): een koers voor CRM en INTC, alsof ze op de volglijst staan
+  [['CRM', 270, 0.0004], ['INTC', 26, -0.0002]].forEach(([sym, v0, dr]) => { if (!market.prices[sym]) market.prices[sym] = idxSer(v0, dr, 0.014); });
+  // Stijl van je portefeuille (idee 17): vier fondsen die met de voorbeeldportefeuille meebewegen, met een kanteling
+  // naar groei en grote bedrijven; in dollars (de site rekent ze met de wisselkoers terug naar euro)
+  {
+    const fxU = new Map(fxRates.USD);
+    const st = { SPY: 520, IWF: 340, IWD: 180, IWM: 210 };
+    Object.keys(st).forEach((k) => { market.prices[k] = []; });
+    tDays.forEach((r, i) => {
+      const day = String(r[0]).slice(0, 10), rate = fxU.get(day);
+      const prev = tDays[i - 1];
+      if (prev && prev[3] > 0) {
+        const pr = r[3] / prev[3] - 1;
+        const spy = 0.7 * pr + gauss() * 0.005, g = 0.6 * (pr - spy) + gauss() * 0.003, sz = -0.3 * (pr - spy) + gauss() * 0.003;
+        st.SPY *= 1 + spy; st.IWF *= 1 + spy + g / 2; st.IWD *= 1 + spy - g / 2; st.IWM *= 1 + spy + sz;
+      }
+      if (rate) Object.keys(st).forEach((k) => market.prices[k].push([day, +(st[k] * rate).toFixed(2)]));
+    });
+  }
   const demoSyms = Object.keys(META_INFO);
   const forms = [['10-Q', '', -9], ['8-K', '2.02', -10], ['8-K', '5.02', -34], ['DEF 14A', '', -60], ['10-K', '', -110]];
   const filingsPer = {};
@@ -432,6 +460,7 @@ function makeDemoData() {
   // Voorbeeldvoorkeuren voor de extra onderdelen op Plannen (gebeurtenissen, spaargeld, potjes per doel)
   const yNow0 = new Date().getFullYear();
   const demoPrefs = {
+    stijl: true,
     // Aantekeningen in de grote grafiek (idee 21)
     chartNotes: [
       { id: 'dn1', day: dIn(-6).slice(0, 10), tekst: 'Voorbeeld: extra inleg na de daling' },
@@ -490,11 +519,14 @@ function makeDemoData() {
   // Privacy en veiligheid: voorbeelden voor het meldingslogboek, het logboek, de apparaten en de vergelijking
   const demoPriv = {
     alerts: {
-      rules: { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 23, quietTo: 7, digest: false, digestHour: 18, ma: 200, maWatch: true, breakeven: true, dip: 15, top: true, rsi: false, trail: 15, gain: 25, conc: 30, cashIdle: 14, pieDrift: 5, pieBuy: true, pieSrc: true },
+      rules: { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 23, quietTo: 7, digest: false, digestHour: 18, ma: 200, maWatch: true, breakeven: true, dip: 15, top: true, rsi: false, trail: 15, gain: 25, conc: 30, pfDip: 10, divChange: true, corp: true, cashIdle: 14, pieDrift: 5, pieBuy: true, pieSrc: true },
       queue: [{ at: dIn(0), title: 'Voorbeeld: PLTR +6,1% vandaag' }],
       log: [
         { at: dIn(0), title: 'Voorbeeld: PLTR +6,1% vandaag', body: 'Palantir stijgt +6,1% sinds het slot van de vorige handelsdag.', mode: 'stille uren', devices: 0 },
         { at: dIn(-1), title: 'Voorbeeld: 3 meldingen van je tracker', body: '\u2022 AVGO +5,4% vandaag \u2022 MSFT: morgen kwartaalcijfers \u2022 Je verdeling wijkt af van je doel', mode: 'bundel', devices: 2, items: 3 },
+        { at: dIn(-1), title: 'Voorbeeld: PG: dividend verhoogd met 3,8%', body: 'Van 1.06 naar 1.1 per aandeel, voor jouw aantal +€ 0,03 per uitkering (bruto).', mode: 'direct', devices: 2 },
+        { at: dIn(-3), title: 'Voorbeeld: Portefeuille 10,4% onder de top', body: 'Je account staat 10,4% onder de hoogste stand, stortingen en opnames niet meegeteld. Je krijgt bericht als die stand weer is bereikt.', mode: 'direct', devices: 2 },
+        { at: dIn(-2), title: 'Voorbeeld: AVGO: aandelensplitsing', body: '4 nieuwe aandelen voor elk aandeel. Je aantal en de koers veranderen, de waarde van je positie niet.', mode: 'direct', devices: 2 },
         { at: dIn(-2), title: 'Voorbeeld: NVDA: morgen kwartaalcijfers', body: 'Verwachte winst per aandeel 1,31.', mode: 'direct', devices: 2 },
         { at: dIn(-5), title: 'Voorbeeld: MSFT boven 440', body: 'Je koersalarm ging af.', mode: 'direct', devices: 1 },
       ],
@@ -544,6 +576,18 @@ function makeDemoData() {
   ].map(([h, tk, kind, breaking, source, headline], k) => Object.assign({ t: now.getTime() - Number(h) * HOUR, tk, source, headline: headline + ' (geen echt nieuws)', url: '#flash-' + k }, kind ? { kind } : {}, breaking ? { breaking } : {}));
   // Geld dat stilstaat (idee 6): het vrije saldo van de laatste week, al zeven weken minstens € 100
   const cashNow = weeks.length ? { cash: weeks[weeks.length - 1].cash, at: iso(now), parts: { free: r2(weeks[weeks.length - 1].cash * 0.8), pies: r2(weeks[weeks.length - 1].cash * 0.2), orders: 0 }, idle: { since: dIn(-47) + 'T09:10:00', low: r2(weeks[weeks.length - 1].cash * 0.9) } } : null;
+  // Verloop van het vrije saldo (de Worker houdt het bij elke meting bij): terug vanaf het saldo nu, langs de
+  // aankopen, verkopen en stortingen hierboven, zodat de grote grafiek bij een aan- of verkoop niet springt
+  if (cashNow) {
+    cashSteps.sort((a, b) => a.t - b.t);
+    const firstDay = days.length ? new Date(days[0][0]).getTime() - DAY : now.getTime() - 900 * DAY;
+    let c = r2(cashNow.cash - sum(cashSteps.map((x) => x.d)));
+    const hist = [[firstDay, c]];
+    cashSteps.forEach((x) => { c = r2(c + x.d); hist.push([x.t, c]); });
+    cashNow.hist = hist;
+    // Stortingen met hun tijdstip (de Worker bewaart ze uit de transactiegeschiedenis van Trading 212): vrijdagavond vóór de weekmeting
+    extraDemo.ext2.deposits = cashSteps.filter((x) => x.dep).map((x) => [x.t, x.d]);
+  }
   return Object.assign({
     ok: true, generated: iso(now), currency: 'EUR', weeks, cashNow, positionsDate: iso(now), positions, today, events, market, marketNews, newsFlash, demoNotes, demoAccounts, demoPrefs, demoViews, demoPriv,
     orders: { columns: ['time', 'ticker', 'name', 'side', 'qty', 'price', 'currency', 'fxRate', 'net', 'realised', 'feeFx', 'feeOther', 'kind'], rows: orders },

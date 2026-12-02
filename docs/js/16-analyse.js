@@ -4,7 +4,7 @@
 'use strict';
 
 // Toestand van deze pagina (keuzes die niet worden opgeslagen)
-const anState = { contrib: 'ytd', heatYear: null, bench: null, pA: 'ytd', pB: 'prev', mcKey: '', mcRes: null, mcBusy: false, dcaSym: 'SP500', dcaAmt: 100, dcaMonths: 12,
+const anState = { contrib: 'ytd', heatYear: null, heatDay: null, bench: null, pA: 'ytd', pB: 'prev', mcKey: '', mcRes: null, mcBusy: false, dcaSym: 'SP500', dcaAmt: 100, dcaMonths: 12,
   fireWr: 0.035, b3Partner: false, b3Year: null, rebNew: 0, rebCash: false, wrapYear: null, txKind: 'all', txQuery: '' };
 const userPrefs = () => (M && M.settings && M.settings.prefs) || {};
 async function savePrefs(patch) {
@@ -46,11 +46,12 @@ function twrSeries(tk) {
     const f = F.get(dayKey(x.t)) || 0;
     // Op een dag met een aan- of verkoop: neem de lezing met of zonder dat bedrag die de kleinste beweging geeft
     // (een order kan een dag eerder of later in de waarde zitten dan op de orderdatum)
-    let r = prev > 0 ? (x.close - f) / prev - 1 : null;
-    if (r != null && f) { const r0 = x.close / prev - 1; if (Math.abs(r0) < Math.abs(r)) r = r0; }
+    let r = prev > 0 ? (x.close - f) / prev - 1 : null, e = x.close - prev - f;
+    if (r != null && f) { const r0 = x.close / prev - 1; if (Math.abs(r0) < Math.abs(r)) { r = r0; e = x.close - prev; } }
     if (r != null && Math.abs(r) > MAX_DAY_MOVE) r = null; // gat of onbekende storting: overslaan
     if (r != null) idx *= 1 + r;
-    out.push({ t: x.t, v: idx, r });
+    // e: het resultaat van die dag in euro (zonder het bedrag van een aan- of verkoop)
+    out.push({ t: x.t, v: idx, r, e: r != null ? e : null });
   });
   c.set(tk, out);
   return out;
@@ -372,38 +373,110 @@ function realUnrealTile() {
     '</tbody></table></div><p class="sub" style="margin-top:8px">Trading 212 rekent met de gemiddelde aankoopprijs. Gerealiseerd en kosten per order volgens Trading 212; dividend netto zoals ontvangen.</p></section>';
 }
 
-// ---------- Kalender van een heel jaar ----------
+// ---------- Kalender van een heel jaar (idee 3: uitgebreid) ----------
+// Elke handelsdag een vakje, gekleurd naar het tijdgewogen dagrendement. Aanwijzen geeft procent en euro; klikken
+// opent de dag eronder: grootste stijgers en dalers, je aan- en verkopen en stortingen. Daaronder per maand procent en
+// euro, de beste en slechtste dag, de langste reeksen, het gemiddelde per weekdag en alle dagen als tabel.
+const WD_NAMES = ['ma', 'di', 'wo', 'do', 'vr'];
+function heatDayInfo(key) {
+  const flow = (tk) => tradeFlows(tk).get(key) || 0;
+  const movers = M.companies.map((c) => {
+    const d = seriesOf(c.tk).daily;
+    const i = d.findIndex((x) => dayKey(x.t) === key);
+    if (i < 1 || !(d[i - 1].close > 0)) return null;
+    const f = flow(c.tk), e = d[i].close - d[i - 1].close - f;
+    const pct = (d[i].close - f) / d[i - 1].close - 1;
+    return Math.abs(pct) <= MAX_DAY_MOVE ? { tk: c.tk, e, pct } : null;
+  }).filter((x) => x && Math.abs(x.e) >= 0.005).sort((a, b) => b.e - a.e);
+  const trades = M.tx && M.tx.trades ? M.tx.trades.filter((x) => dayKey(x.t) === key) : [];
+  const deps = (M.deposits || []).filter((x) => dayKey(x.t) === key);
+  return { up: movers.filter((x) => x.e > 0).slice(0, 3), down: movers.filter((x) => x.e < 0).reverse().slice(0, 3), trades, deps };
+}
+function heatDayPanel(key, R) {
+  const p = R.find((x) => dayKey(x.t) === key);
+  if (!p) return '';
+  const I = heatDayInfo(key);
+  const mv = (list) => list.length ? list.map((x) => String(tpl`<button type="button" class="linklike" data-ticker="${x.tk}">${x.tk}</button> <span class="${tone(x.e)}">${seur(x.e)} (${spct(x.pct)})</span>`)).join(', ') : '–';
+  // [label, html]: de waarden zijn al veilig gemaakt (tpl of esc)
+  const rows = [
+    ['Resultaat', '<span class="' + tone(p.r) + '">' + esc((isNum(p.e) ? seur(p.e) + ' ' : '') + '(' + spct(p.r) + ')') + '</span>'],
+    ['Grootste stijgers', mv(I.up)],
+    ['Grootste dalers', mv(I.down)],
+  ];
+  if (I.trades.length) rows.push(['Aan- en verkopen', esc(I.trades.map((x) => (x.side === 'SELL' ? 'verkoop ' : 'koop ') + x.tk + ' ' + eur(Math.abs(x.net || 0))).join(', '))]);
+  if (I.deps.length) rows.push(['Stortingen', esc(I.deps.map((x) => (x.v > 0 ? 'storting ' : 'opname ') + eur(Math.abs(x.v))).join(', '))]);
+  return '<div class="yheat-day"><div class="plan-head"><h4>' + esc(fD.format(p.t) + ' ' + new Date(p.t).getFullYear()) + '</h4><button type="button" class="linklike" data-heat-day="">Sluiten</button></div>' +
+    '<dl class="kv">' + rows.map(([k, v]) => '<div><dt>' + esc(k) + '</dt><dd>' + v + '</dd></div>').join('') + '</dl>' + '<p class="sub">Stijgers en dalers: je huidige posities, zonder het bedrag van een aan- of verkoop.</p></div>';
+}
 function yearHeatTile() {
   const R = twrReturns(TOTAL);
   if (R.length < 5) return '';
   const years = [...new Set(R.map((p) => new Date(p.t).getFullYear()))].sort((a, b) => b - a);
   const Y = anState.heatYear && years.includes(anState.heatYear) ? anState.heatYear : years[0];
-  const map = new Map(R.map((p) => [dayKey(p.t), p.r]));
+  const RY = R.filter((p) => new Date(p.t).getFullYear() === Y);
+  const map = new Map(RY.map((p) => [dayKey(p.t), p]));
   const start = new Date(Y, 0, 1); start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  const sel = anState.heatDay && map.has(anState.heatDay) ? anState.heatDay : null;
   let cells = '';
   const monthAt = [];
   for (let w = 0; w < 53; w++) {
     for (let d = 0; d < 5; d++) {
       const day = new Date(start); day.setDate(start.getDate() + w * 7 + d);
       if (d === 0 && day.getDate() <= 7 && day.getFullYear() === Y) monthAt.push([w, day.getMonth()]);
-      const r = map.get(dayKey(day.getTime()));
+      const k = dayKey(day.getTime());
+      const p = map.get(k);
       if (day.getFullYear() !== Y) cells += '<span class="off"></span>';
-      else if (isNum(r)) cells += '<span class="' + heatCls(r) + '" data-tip="' + esc(fD.format(day) + ': ' + spct(r)) + '"></span>';
+      else if (p) cells += '<span class="' + heatCls(p.r) + (k === sel ? ' sel' : '') + '" data-heat-day="' + k + '" data-tip="' + esc(fD.format(day) + ': ' + spct(p.r) + (isNum(p.e) ? ', ' + seur(p.e) : '')) + '"></span>';
       else cells += '<span data-tip="' + esc(fD.format(day) + ': geen meting') + '"></span>';
     }
   }
+  // Per maand: samengesteld rendement en de som in euro
   const months = [];
   for (let m = 0; m < 12; m++) {
-    const ps = R.filter((p) => { const d = new Date(p.t); return d.getFullYear() === Y && d.getMonth() === m; });
-    months.push(ps.length ? ps.reduce((a, p) => a * (1 + p.r), 1) - 1 : null);
+    const ps = RY.filter((p) => new Date(p.t).getMonth() === m);
+    months.push(ps.length ? { r: ps.reduce((a, p) => a * (1 + p.r), 1) - 1, e: sum(ps.map((p) => p.e || 0)) } : null);
   }
+  // Kerncijfers van het jaar
+  const up = RY.filter((p) => p.r > 0).length, down = RY.filter((p) => p.r < 0).length;
+  const best = RY.reduce((b, p) => (!b || p.r > b.r ? p : b), null), worst = RY.reduce((b, p) => (!b || p.r < b.r ? p : b), null);
+  const streak = (sign) => { let best = 0, cur = 0, end = null, bestEnd = null; RY.forEach((p) => { if (Math.sign(p.r) === sign) { cur++; end = p.t; if (cur > best) { best = cur; bestEnd = end; } } else cur = 0; }); return { n: best, end: bestEnd }; };
+  const su = streak(1), sd = streak(-1);
+  const wd = WD_NAMES.map((n, i) => { const ps = RY.filter((p) => (new Date(p.t).getDay() + 6) % 7 === i); return { n, avg: ps.length ? mean(ps.map((p) => p.r)) : null, k: ps.length }; });
+  const yr = RY.reduce((a, p) => a * (1 + p.r), 1) - 1, ye = sum(RY.map((p) => p.e || 0));
+  const dayTxt = (p) => p ? fD.format(p.t) + ': ' + spct(p.r) + (isNum(p.e) ? ', ' + seur(p.e) : '') : '–';
+  const facts = rawKv([
+    ['Heel ' + Y, spct(yr) + ', ' + seur(ye), tone(yr)],
+    ['Dagen omhoog en omlaag', up + ' omhoog, ' + down + ' omlaag' + (RY.length ? ' (' + Math.round(up / RY.length * 100) + '% omhoog)' : '')],
+    ['Beste dag', dayTxt(best), 'gain'],
+    ['Slechtste dag', dayTxt(worst), 'loss'],
+    ['Langste reeks omhoog', su.n ? su.n + ' dagen, tot ' + fD.format(su.end) : '–'],
+    ['Langste reeks omlaag', sd.n ? sd.n + ' dagen, tot ' + fD.format(sd.end) : '–'],
+  ]);
+  const wdMax = Math.max(1e-9, ...wd.map((x) => Math.abs(x.avg || 0)));
+  const wdHtml = '<div class="yheat-wd" role="list" aria-label="Gemiddeld rendement per weekdag">' + wd.map((x) => '<div role="listitem"><span class="muted small">' + x.n + '</span>' +
+    '<span class="yheat-wd-bar"><i class="' + (x.avg < 0 ? 'neg' : 'pos') + '" style="height:' + (isNum(x.avg) ? (Math.abs(x.avg) / wdMax * 100).toFixed(0) : 0) + '%"></i></span>' +
+    '<b class="' + tone(x.avg) + '">' + esc(isNum(x.avg) ? spct(x.avg) : '–') + '</b></div>').join('') + '</div>';
+  const table = '<details class="yheat-tbl"><summary>Alle dagen van ' + Y + ' als tabel</summary><div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Dag</th><th scope="col" class="num">Rendement</th><th scope="col" class="num">In euro</th></tr></thead><tbody>' +
+    RY.slice().reverse().map((p) => '<tr><th scope="row">' + esc(fD.format(p.t)) + '</th><td class="num ' + tone(p.r) + '">' + esc(spct(p.r)) + '</td><td class="num ' + tone(p.e) + '">' + esc(isNum(p.e) ? seur(p.e) : '–') + '</td></tr>').join('') +
+    '</tbody></table></div></details>';
   return '<section class="tile pad full yheat-tile"><div class="plan-head"><h3>Elke dag van ' + Y + '</h3>' + segX('anHeatYear', years.slice(0, 4).map((y) => [String(y), String(y)]), String(Y), 'Jaar') + '</div>' +
     '<div class="yheat-wrap"><div class="yheat-m" aria-hidden="true">' + monthAt.map(([w, m]) => '<span style="grid-column:' + (w + 1) + '">' + esc(fMon.format(new Date(Y, m, 1)).replace('.', '')) + '</span>').join('') + '</div>' +
-    '<div class="yheat" role="img" aria-label="' + esc('Resultaat per dag in ' + Y) + '">' + cells + '</div></div>' +
-    '<div class="ymonths">' + months.map((v, m) => '<div><span class="muted small">' + esc(fMon.format(new Date(Y, m, 1)).replace('.', '')) + '</span><b class="' + tone(v) + '">' + esc(isNum(v) ? spct1(v) : '–') + '</b></div>').join('') + '</div>' +
-    '<div class="heat-key" aria-hidden="true">gedaald <i class="heat-l3"></i><i class="heat-l2"></i><i class="heat-l1"></i><i class="heat-g1"></i><i class="heat-g2"></i><i class="heat-g3"></i> gestegen</div>' +
-    '<p class="sub" style="margin-top:6px">Tijdgewogen dagresultaat van je beleggingen; per maand samengesteld.</p></section>';
+    '<div class="yheat" role="img" aria-label="' + esc('Resultaat per dag in ' + Y + '; de tabel eronder geeft dezelfde cijfers') + '">' + cells + '</div></div>' +
+    '<div class="heat-key" aria-hidden="true">gedaald <i class="heat-l3"></i><i class="heat-l2"></i><i class="heat-l1"></i><i class="heat-g1"></i><i class="heat-g2"></i><i class="heat-g3"></i> gestegen · klik op een dag voor de details</div>' +
+    (sel ? heatDayPanel(sel, RY) : '') +
+    '<div class="ymonths">' + months.map((v, m) => '<div><span class="muted small">' + esc(fMon.format(new Date(Y, m, 1)).replace('.', '')) + '</span><b class="' + tone(v && v.r) + '">' + esc(v ? spct1(v.r) : '–') + '</b>' +
+      '<span class="small ' + tone(v && v.e) + '">' + esc(v ? seur(v.e) : '') + '</span></div>').join('') + '</div>' +
+    '<div class="yheat-more"><div>' + facts + '</div><div><h4>Gemiddeld per weekdag</h4>' + wdHtml + '</div></div>' + table +
+    '<p class="sub" style="margin-top:6px">Tijdgewogen dagresultaat van je beleggingen: aan- en verkopen tellen niet als stijging of daling; per maand samengesteld. In euro: de verandering van die dag zonder het bedrag van een aan- of verkoop.</p></section>';
 }
+document.addEventListener('click', (e) => {
+  const t = /** @type {Element} */ (e.target);
+  const c = t && t.closest ? t.closest('[data-heat-day]') : null;
+  if (!c) return;
+  const k = /** @type {HTMLElement} */ (c).dataset.heatDay;
+  anState.heatDay = k && k !== anState.heatDay ? k : null;
+  refresh('analyse');
+});
 
 // ---------- Twee periodes vergelijken ----------
 const PCHOICES = [['1m', '30 dagen'], ['3m', '3 maanden'], ['ytd', 'Dit jaar'], ['prev', 'Vorig jaar'], ['12m', '12 maanden']];

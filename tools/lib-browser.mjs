@@ -77,7 +77,17 @@ export async function openSite(browser, base, { size = 'desktop', theme = 'light
   page.on('pageerror', (e) => errors.push({ type: 'pageerror', text: String(e && e.message || e) }));
   // Thema en animaties vastzetten: anders volgt de site het apparaat en worden metingen onrustig
   // Met een vaste tijd zijn de voorbeeldgegevens elke keer gelijk (nodig om afbeeldingen te vergelijken)
-  if (fixedTime) await page.clock.setFixedTime(new Date(fixedTime));
+  if (fixedTime) {
+    await page.clock.setFixedTime(new Date(fixedTime));
+    // Ook de willekeur vast (idee 24): de site gebruikt Math.random voor onder meer de storingsdemo en
+    // de schudvolgorde van oefenvragen; met een vast startgetal is elke afbeelding van dezelfde code gelijk.
+    await page.addInitScript(() => {
+      let seed = 20261117;
+      Math.random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+      // Geen live koersen (die tikken elke seconde in de demo) en geen rondleiding over de pagina
+      try { localStorage.setItem('tracker.live', '0'); localStorage.setItem('tracker.tour', '1'); } catch (e) { /* niets */ }
+    });
+  }
   await page.addInitScript(([t, m]) => {
     try { localStorage.setItem('tracker.theme', t); localStorage.setItem('tracker.motion', m); } catch (e) { /* niets */ }
   }, [theme, motion]);
@@ -106,6 +116,8 @@ export const realErrors = (errors) => errors.filter((e) => e.type !== 'warning' 
 
 // Horizontale overloop: kan de bezoeker zijwaarts schuiven? Alleen dan steekt er echt iets uit.
 // (Een tegel die alleen door een vergrotende transform breder meet, is geen overloop: die kun je niet wegschuiven.)
+// Ook afgesneden inhoud telt: html en body hebben overflow-x: clip, dan schuift de pagina niet maar valt wat
+// uitsteekt (bijvoorbeeld een knop) gewoon buiten beeld. Dat ziet body.scrollWidth wel.
 export async function overflow(page) {
   return page.evaluate(() => {
     const d = /** @type {HTMLElement} */ (document.scrollingElement || document.documentElement);
@@ -113,7 +125,8 @@ export async function overflow(page) {
     d.scrollLeft = 9999;
     const over = d.scrollLeft;
     d.scrollLeft = was;
-    if (over <= 2) return null;
+    const clipped = document.body.scrollWidth - window.innerWidth;
+    if (over <= 2 && clipped <= 2) return null;
     // Zoeken welk element uitsteekt, dat helpt bij het oplossen. Onzichtbare lagen tellen niet mee:
     // de weergave achter een detailpagina staat op opacity 0 en is dus niet te zien of te raken.
     const visible = (el) => {
@@ -128,9 +141,12 @@ export async function overflow(page) {
       const h = /** @type {HTMLElement} */ (el);
       if (!h.offsetParent && el !== document.body) return false;
       const r = el.getBoundingClientRect();
-      return r.width > 0 && r.right > window.innerWidth + 2 && visible(el);
+      if (!(r.width > 0 && r.right > window.innerWidth + 2 && visible(el))) return false;
+      // Binnen een strook die zelf schuift of afsnijdt (tabs, tabellen) is uitsteken de bedoeling
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX)) return false;
+      return true;
     }).slice(0, 5).map(name);
     if (!wide.length) return null;
-    return { over, wide };
+    return { over: Math.max(over, clipped), wide };
   });
 }

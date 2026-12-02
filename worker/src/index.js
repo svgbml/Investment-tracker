@@ -18,6 +18,8 @@
  * De tabellen maakt de Worker zelf aan.
  */
 
+import { EXTRA_COMPANIES } from './bedrijven.js';
+
 const TZ = 'Europe/Amsterdam';
 const LIVE_WEEKDAYS = [1, 2, 3, 4, 5];
 // Handelsuren (Europa en VS): daarbuiten haalt de Worker naast het meten ook orders en marktgegevens op
@@ -1117,7 +1119,18 @@ async function tick(env, now, force) {
         const prevCash = await cashNowOf(env), c = r2(cash);
         const was = prevCash && prevCash.idle && prevCash.idle.since ? prevCash.idle : null;
         const idle = c >= CASH_IDLE_MIN ? (was ? { since: was.since, low: Math.min(Number(was.low) || c, c) } : { since: isoLocal(ts), low: c }) : null;
-        await setKv(env, 'cash_now', JSON.stringify(Object.assign({ cash: c, at: isoLocal(ts), parts: cs.parts }, cs.t212 != null ? { t212: cs.t212 } : {}, idle ? { idle } : {})));
+        const hist = cashHistNext(prevCash, ts, c);
+        // Daling van de hele portefeuille (idee 5): de stand gaat mee in dezelfde kv-regel
+        let dd = null;
+        try {
+          let deps = [];
+          try { deps = JSON.parse((await getKv(env, 'deposits')) || '[]'); } catch (e) { deps = []; }
+          const st = ddNext(prevCash && prevCash.dd, r2(total) + c, Array.isArray(deps) ? deps : [], ts);
+          dd = st.dd;
+          const m = await alertDrawdown(env, st, now);
+          if (m) msgs.push(m);
+        } catch (e) { console.error('daling', e); }
+        await setKv(env, 'cash_now', JSON.stringify(Object.assign({ cash: c, at: isoLocal(ts), parts: cs.parts }, cs.t212 != null ? { t212: cs.t212 } : {}, idle ? { idle } : {}, { hist }, dd ? { dd } : {})));
       } catch (e) { console.error('saldo', e); }
       try { const m = await alertMoves(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('meldingen', e); }
       try { const m = await checkPriceAlerts(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('koersalarm', e); }
@@ -1504,6 +1517,54 @@ function cashOf(sum, posValue) {
 }
 // Laatst gemeten vrij saldo (bij elke meting bijgewerkt), met idle: sinds wanneer het minstens CASH_IDLE_MIN is
 const CASH_IDLE_MIN = 100;
+// Verloop van het vrije saldo voor de grote grafiek (beleggingen plus vrij saldo): [tijd in ms, saldo], alleen als het
+// saldo minstens CASH_HIST_STEP veranderde (een aan- of verkoop, storting of dividend; het kleine verschil tussen twee
+// opvragingen telt niet). Staat in dezelfde kv-regel als het saldo zelf, dus geen extra schrijfacties.
+const CASH_HIST_STEP = 1, CASH_HIST_MAX = 1000, CASH_HIST_DAYS = 400;
+function cashHistNext(prev, ts, cash) {
+  const list = (prev && Array.isArray(prev.hist) ? prev.hist : []).filter((h) => Array.isArray(h) && isFinite(h[0]) && isFinite(h[1]) && h[0] >= ts - CASH_HIST_DAYS * 864e5 && h[0] < ts);
+  const last = list[list.length - 1];
+  if (!last || Math.abs(last[1] - cash) >= CASH_HIST_STEP) list.push([ts, cash]);
+  return list.slice(-CASH_HIST_MAX);
+}
+// Daling van de hele portefeuille (idee 5). Gerekend met de winst in euro: accountwaarde (beleggingen plus vrij saldo)
+// min de netto inleg uit kv 'deposits', zodat een storting of opname geen stijging of daling is. De top is de hoogste
+// winst tot nu toe; de daling is het verschil, gedeeld door de accountwaarde op dat moment. Trading 212 toont een storting
+// soms al als saldo voordat hij in 'deposits' staat; komt hij later binnen met een tijd voor de top, dan zakt de top
+// evenveel mee (anders ziet het binnenkomen van die storting eruit als een daling).
+// Bewaard: peak (winst op de top), pv (accountwaarde op de top), pAt (tijd van de top), ms (nieuwste storting die
+// al meetelde), hit (er ging een melding uit voor deze top, voor de herstelmelding).
+const DD_MIN_VALUE = 100;
+function ddNext(prev, v, deps, ts) {
+  const rows = deps.filter((d) => Array.isArray(d) && isFinite(d[0]) && isFinite(d[1]));
+  const nd = rows.reduce((t, d) => t + Number(d[1]), 0);
+  const ms = rows.reduce((m, d) => Math.max(m, Number(d[0])), 0);
+  const g = r2(v - nd);
+  if (!prev || !isFinite(Number(prev.peak)) || !isFinite(Number(prev.pAt))) return { dd: { peak: g, pv: r2(v), pAt: ts, ms, hit: false }, pct: 0, rec: null };
+  const seen = Number(prev.ms) || 0;
+  const late = rows.filter((d) => d[0] > seen && d[0] <= prev.pAt).reduce((t, d) => t + Number(d[1]), 0);
+  const peak = r2(Number(prev.peak) - late);
+  if (g >= peak) return { dd: { peak: g, pv: r2(v), pAt: ts, ms, hit: false }, pct: 0, rec: prev.hit ? { pAt: prev.pAt, v } : null };
+  const pv = Number(prev.pv) || 0;
+  return { dd: { peak, pv, pAt: prev.pAt, ms, hit: !!prev.hit }, pct: pv > 0 ? (peak - g) / pv * 100 : 0, eur: r2(peak - g), rec: null };
+}
+async function alertDrawdown(env, st, now) {
+  if (!(await pushSubs(env)).length) return '';
+  const rules = await alertRules(env);
+  const lim = Number(rules.pfDip) || 0;
+  if (st.rec) {
+    const when = new Date(st.rec.pAt).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: TZ });
+    await alertOnce(env, 'pfrec|' + st.rec.pAt, { title: 'Portefeuille weer op de top', body: 'Je account staat weer op of boven de hoogste stand van ' + when + ' (stortingen en opnames niet meegeteld).', tag: 'pfdd', url: '#overzicht' }, now);
+    return 'Herstel van de portefeuille gemeld.';
+  }
+  if (!lim || st.dd.hit || st.dd.pv < DD_MIN_VALUE || !(st.pct >= lim)) return '';
+  const when = new Date(st.dd.pAt).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: TZ });
+  const pct = st.pct.toFixed(1).replace('.', ',');
+  await alertOnce(env, 'pfdd|' + st.dd.pAt, { title: 'Portefeuille ' + pct + '% onder de top', body: 'Je account staat ' + pct + '% (€ ' + st.eur.toFixed(0) + ') onder de hoogste stand van ' + when +
+    ', stortingen en opnames niet meegeteld. Je krijgt bericht als die stand weer is bereikt. Een rekensignaal, geen advies.', tag: 'pfdd', url: '#overzicht' }, now);
+  st.dd.hit = true;
+  return 'Daling van de portefeuille gemeld (' + pct + '%).';
+}
 async function cashNowOf(env) {
   try { const c = JSON.parse((await getKv(env, 'cash_now')) || 'null'); return c && isFinite(Number(c.cash)) ? c : null; } catch (e) { return null; }
 }
@@ -1536,8 +1597,29 @@ async function weeklySnapshot(env, now, force) {
 }
 
 // Netto stortingen uit de transacties, met correctie voor opnames die nog "Pending" zijn.
+// Stortingen en opnames met hun tijdstip (kv 'deposits', [tijd in ms, bedrag], storting positief, opname negatief).
+// De site zet een storting zo op het juiste moment in de grote grafiek en in het verloop van het vrije saldo.
+function depositRows(tx) {
+  return (tx || []).map((t) => {
+    if (!t || !['DEPOSIT', 'WITHDRAW', 'TRANSFER'].includes(t.type)) return null;
+    const ms = Date.parse(t.dateTime || t.date || ''), a = num(t.amount);
+    const v = t.type === 'DEPOSIT' ? Math.abs(a) : t.type === 'WITHDRAW' ? -Math.abs(a) : a;
+    return isFinite(ms) && v ? [ms, r2(v)] : null;
+  }).filter(Boolean);
+}
+const DEPOSITS_MAX = 1000;
+async function saveDeposits(env, rows, full) {
+  let old = [];
+  try { old = JSON.parse((await getKv(env, 'deposits')) || '[]'); } catch (e) { old = []; }
+  if (!Array.isArray(old)) old = [];
+  const map = new Map((full ? [] : old).concat(rows).filter((r) => Array.isArray(r) && isFinite(r[0]) && isFinite(r[1])).map((r) => [r[0] + '|' + r[1], [r[0], r[1]]]));
+  const next = [...map.values()].sort((a, b) => a[0] - b[0]).slice(-DEPOSITS_MAX);
+  if (JSON.stringify(next) !== JSON.stringify(old)) await setKv(env, 'deposits', JSON.stringify(next));
+  return next.length;
+}
 async function netDepositsNow(env) {
   const tx = await t212All(env, '/api/v0/equity/history/transactions?limit=50');
+  try { await saveDeposits(env, depositRows(tx), true); } catch (e) { console.error('stortingen', e); }
   let total = 0;
   const withdrawCounts = {};
   for (const t of tx) {
@@ -1813,7 +1895,7 @@ async function buildData(env) {
     positions,
     cashNow: await cashNowOf(env),
     today,
-    newsFlash: await (async () => { try { return JSON.parse((await getKv(env, 'news_flash')) || '{}').items || []; } catch (e) { return []; } })(),
+    newsFlash: await (async () => { try { return flashBreakingNow(JSON.parse((await getKv(env, 'news_flash')) || '{}').items || []); } catch (e) { return []; } })(),
   };
 }
 
@@ -1855,11 +1937,49 @@ async function seriesFull(env) {
 
 // ---------- Aankomende gebeurtenissen (1x per dag) ----------
 
+// Dividend verhoogd of verlaagd (idee 13) vanaf dit percentage tegenover de vorige uitkering
+const DIV_CHG_MIN = 1;
+// Meldingen uit de agenda: dividend verhoogd of verlaagd, en een aangekondigde splitsing (ideeën 12 en 13)
+function splitText(x) {
+  const r = (n) => String(Math.round(n * 1000) / 1000).replace('.', ',');
+  return x.num >= x.den ? r(x.num / x.den) + ' nieuwe aandelen voor elk aandeel' : '1 nieuw aandeel voor elke ' + r(x.den / x.num) + ' (omgekeerde splitsing)';
+}
+async function alertEvents(env, out) {
+  if (!(await pushSubs(env)).length) return 0;
+  const rules = await alertRules(env);
+  let n = 0;
+  if (rules.divChange !== false) {
+    for (const d of (out.dividends || []).filter((x) => x.announced && x.chgPct != null && !x.watch).slice(0, 5)) {
+      const up = d.chgPct > 0, pct = Math.abs(d.chgPct).toFixed(1).replace('.', ',');
+      const big = d.chgPct >= 100;
+      await alertOnce(env, 'divchg|' + d.ticker + '|' + (d.exDate || d.payDate), {
+        title: d.ticker + ': dividend ' + (up ? 'verhoogd' : 'verlaagd') + ' met ' + pct + '%',
+        body: 'Van ' + d.prevPerShare + ' naar ' + d.perShare + ' per aandeel' + (d.chgEur != null ? ', voor jouw aantal ' + (up ? '+' : '−') + '€ ' + Math.abs(d.chgEur).toFixed(2).replace('.', ',') + ' per uitkering (bruto)' : '') + '.' +
+          (big ? ' Een sprong als deze is soms een eenmalig extra dividend.' : ''),
+        url: '#bedrijf/' + encodeURIComponent(d.ticker), tag: 'div-' + d.ticker,
+      });
+      n++;
+    }
+  }
+  if (rules.corp !== false) {
+    for (const x of (out.splits || []).slice(0, 5)) {
+      const when = new Date(x.date + 'T12:00:00Z').toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: TZ });
+      await alertOnce(env, 'split|' + x.symbol + '|' + x.date, {
+        title: x.ticker + ': aandelensplitsing op ' + when,
+        body: splitText(x) + '. Je aantal en de koers veranderen, de waarde van je positie niet.' + (x.watch ? ' (volglijst)' : ''),
+        url: '#bedrijf/' + encodeURIComponent(x.ticker), tag: 'split-' + x.symbol,
+      });
+      n++;
+    }
+  }
+  return n;
+}
+
 // Ontvangen dividenden komen uit Trading 212. Aankomende kwartaalcijfers en dividenden komen van
 // Financial Modeling Prep (gratis sleutel, 250 verzoeken per dag); per aandeel 2 verzoeken.
 async function refreshEvents(env) {
   const today = parts(new Date()).day;
-  const out = { updated: isoLocal(Date.now()), fmp: !!env.FMP_KEY, errors: [], received: [], earnings: [], dividends: [], lastEarnings: [] };
+  const out = { updated: isoLocal(Date.now()), fmp: !!env.FMP_KEY, errors: [], received: [], earnings: [], dividends: [], lastEarnings: [], splits: [] };
 
   const positions = await t212(env, '/api/v0/equity/positions');
   const held = positions.map((p) => {
@@ -1905,9 +2025,14 @@ async function refreshEvents(env) {
         const last = dv.filter((x) => x.date && x.date < today).sort((a, b) => b.date.localeCompare(a.date))[0];
         for (const x of up.slice(0, 2)) {
           const ps = per(x);
-          out.dividends.push({ ticker: h.ticker, symbol: sym, exDate: x.date || null, payDate: x.paymentDate || null,
+          // Verhoogd of verlaagd (idee 13): tegenover de vorige uitkering bij FMP (zelfde munt), alleen bij dezelfde frequentie
+          const prevX = dv.filter((y) => y.date && x.date && y.date < x.date && per(y) != null).sort((a, b) => b.date.localeCompare(a.date))[0];
+          const pps = prevX && (!x.frequency || !prevX.frequency || x.frequency === prevX.frequency) ? per(prevX) : null;
+          const chg = ps != null && pps ? (ps - pps) / pps * 100 : null;
+          out.dividends.push(Object.assign({ ticker: h.ticker, symbol: sym, exDate: x.date || null, payDate: x.paymentDate || null,
             perShare: ps, frequency: x.frequency || null,
-            estEur: ps != null && h.eurPerUnit ? r2(ps * h.qty * h.eurPerUnit) : null, announced: true });
+            estEur: ps != null && h.eurPerUnit ? r2(ps * h.qty * h.eurPerUnit) : null, announced: true },
+          chg != null && Math.abs(chg) >= DIV_CHG_MIN ? { prevPerShare: pps, chgPct: r2(chg), chgEur: h.eurPerUnit && h.qty ? r2((ps - pps) * h.qty * h.eurPerUnit) : null, watch: !!h.watch } : {}));
         }
         if (!up.length && last && per(last) != null) {
           out.dividends.push({ ticker: h.ticker, symbol: sym, exDate: null, payDate: null, lastEx: last.date,
@@ -1917,6 +2042,20 @@ async function refreshEvents(env) {
       } catch (e) { out.errors.push(sym + ' dividend: ' + e.message); failed.add(h.ticker); if (/limiet|401|403/.test(e.message)) { held.forEach((x) => failed.add(x.ticker)); break; } }
     }
   }
+  // Aangekondigde aandelensplitsingen (idee 12): één verzoek voor de komende 75 dagen, alleen je aandelen en je volglijst
+  if (env.FMP_KEY && failed.size < held.length + watchList.length) {
+    try {
+      const to = new Date(Date.now() + 75 * 864e5).toISOString().slice(0, 10);
+      const want = new Map(held.concat(watchList).map((h) => [SYMBOL_MAP[h.ticker] || h.ticker, h]));
+      const sp = await fmp(env, '/splits-calendar?from=' + today + '&to=' + to);
+      out.splits = sp.filter((x) => x && want.has(x.symbol) && x.date && x.date >= today && num(x.numerator) > 0 && num(x.denominator) > 0)
+        .map((x) => ({ ticker: want.get(x.symbol).ticker, symbol: x.symbol, date: String(x.date).slice(0, 10), num: num(x.numerator), den: num(x.denominator), watch: !!want.get(x.symbol).watch }))
+        .sort((a, b) => a.date.localeCompare(b.date)).slice(0, 20);
+    } catch (e) {
+      out.errors.push('Splitsingen: ' + e.message);
+      out.splits = ((prev && prev.splits) || []).filter((x) => x.date >= today);
+    }
+  } else out.splits = ((prev && prev.splits) || []).filter((x) => x.date >= today);
   // Reserve: datum en verwachting van de volgende kwartaalcijfers van Finnhub, voor aandelen waarvoor FMP niets gaf
   if (env.FINNHUB_KEY) {
     const need = held.filter((x) => !x.etf).concat(watchList).filter((h) => (!env.FMP_KEY || failed.has(h.ticker)) && !out.earnings.some((e) => e.ticker === h.ticker)).slice(0, 15);
@@ -1952,6 +2091,7 @@ async function refreshEvents(env) {
   } catch (e) { await setKv(env, 'etf_error', String(e.message || e)); }
   await flushFmp(env);
   await setKv(env, 'events', JSON.stringify(out));
+  try { await alertEvents(env, out); } catch (e) { console.error('meldingen agenda', e); }
   // Data van eerdere kwartaalcijfers bewaren (FMP en Finnhub geven alleen de laatste), voor de koersreactie op de site
   try {
     const eh = JSON.parse((await getKv(env, 'earn_hist')) || '{}');
@@ -2027,6 +2167,8 @@ async function syncOrders(env) {
   await batchChunks(env, stmts);
   if (stmts.length) await invalidateOrders(env);
   if (full) await setKv(env, 'orders_full', '1');
+  // De nieuwste stortingen en opnames (één pagina); de hele lijst komt elke week mee met de weekmeting
+  try { const tr = await t212(env, '/api/v0/equity/history/transactions?limit=50'); await saveDeposits(env, depositRows(tr.items), false); } catch (e) { console.error('stortingen', e); }
   await setKv(env, 'orders_synced', parts(new Date()).day);
   let ledger = '';
   try { ledger = await ledgerCheck(env, false); } catch (e) { console.error('boekhouding', e); }
@@ -2149,7 +2291,8 @@ async function saveSettings(env, body) {
       dip: a.dip === undefined ? ALERT_DEFAULTS.dip : num2(a.dip, 0, 90) || 0, top: a.top !== false, rsi: a.rsi === true,
       trail: a.trail === undefined ? ALERT_DEFAULTS.trail : num2(a.trail, 0, 90) || 0, gain: a.gain === undefined ? ALERT_DEFAULTS.gain : num2(a.gain, 0, 1000) || 0,
       conc: a.conc === undefined ? ALERT_DEFAULTS.conc : num2(a.conc, 0, 100) || 0, cashIdle: a.cashIdle === undefined ? ALERT_DEFAULTS.cashIdle : num2(a.cashIdle, 0, 365) || 0,
-      pieDrift: a.pieDrift === undefined ? ALERT_DEFAULTS.pieDrift : num2(a.pieDrift, 0, 50) || 0, pieBuy: a.pieBuy !== false, pieSrc: a.pieSrc !== false };
+      pieDrift: a.pieDrift === undefined ? ALERT_DEFAULTS.pieDrift : num2(a.pieDrift, 0, 50) || 0, pieBuy: a.pieBuy !== false, pieSrc: a.pieSrc !== false,
+      pfDip: a.pfDip === undefined ? ALERT_DEFAULTS.pfDip : num2(a.pfDip, 0, 90) || 0, divChange: a.divChange !== false, corp: a.corp !== false };
   }
   if (body && typeof body.mailAmounts === 'boolean') clean.mailAmounts = body.mailAmounts;
   if (body && typeof body.depositReminder === 'boolean') clean.depositReminder = body.depositReminder;
@@ -2292,7 +2435,7 @@ async function extraData(env) {
   // Deponeringen, 13F, economische agenda, pies en kwartaalcijferdata
   out.ext2 = {};
   try {
-    const { results: e2 } = await env.DB.prepare("SELECT key, value FROM kv WHERE key IN ('filings', 'f13', 'econ', 'pies', 'earn_hist', 'interest_csv', 'congress')").all();
+    const { results: e2 } = await env.DB.prepare("SELECT key, value FROM kv WHERE key IN ('filings', 'f13', 'econ', 'pies', 'earn_hist', 'interest_csv', 'congress', 'deposits')").all();
     e2.forEach((r) => { try { out.ext2[r.key === 'earn_hist' ? 'earnHist' : r.key === 'interest_csv' ? 'interest' : r.key] = JSON.parse(r.value); } catch (e) { /* overslaan */ } });
   } catch (e) { /* leeg */ }
   const { results: ext } = await env.DB.prepare("SELECT key, value FROM kv WHERE key LIKE 'rs\\_%' ESCAPE '\\' OR key LIKE 'fin\\_%' ESCAPE '\\' OR key IN ('fx', 'hicp', 'idx', 'market_news')").all();
@@ -2990,7 +3133,7 @@ async function secCikOf(env, sym) {
   try { ciks = JSON.parse((await getKv(env, 'sec_cik')) || '{}'); } catch (e) { ciks = {}; }
   if (ciks[sym]) return String(ciks[sym]).padStart(10, '0');
   let list = [];
-  try { list = JSON.parse((await getKv(env, 'companies')) || '[]'); } catch (e) { list = []; }
+  try { list = JSON.parse((await getBig(env, 'companies')) || '[]'); } catch (e) { list = []; }
   const alt = sym.replace('-', '.');
   const hit = list.find((x) => x[0] === sym || x[0] === alt);
   return hit && hit[2] ? String(hit[2]).padStart(10, '0') : null;
@@ -3501,8 +3644,11 @@ async function extraStocks(env) {
   // Aandelen in je eigen pies (settings.prefs.pies) die je niet hebt: koersen voor de backtest en de orders
   piePrefSyms(s).forEach((sym) => { if (!list.some((w) => w.symbol === sym)) list.push({ ticker: sym, symbol: sym, watch: true, pie: true }); });
   if (s && s.benchmark && !list.some((w) => w.symbol === s.benchmark)) list.push({ ticker: s.benchmark, symbol: s.benchmark, watch: true, bench: true });
+  // Stijl van je portefeuille (site, Analyse): vier indexfondsen, alleen als je dat aanzette (prefs.stijl)
+  if (s && s.prefs && s.prefs.stijl === true) STYLE_SYMS.forEach((sym) => { if (!list.some((w) => w.symbol === sym)) list.push({ ticker: sym, symbol: sym, watch: true, bench: true }); });
   return list;
 }
+const STYLE_SYMS = ['SPY', 'IWF', 'IWD', 'IWM'];
 
 // ---------- Slimmer plannen (idee 146) ----------
 // Aandelen die je bezit krijgen elke ronde onderzoek; de volglijst hoogstens één keer per twee dagen,
@@ -3628,9 +3774,10 @@ async function planMarket(env) {
   // Economische agenda (FRED, met sleutel) en Trading 212-pies, één keer per dag
   if (env.FRED_KEY) tasks.push('econ');
   if (env.T212_KEY && env.T212_SECRET) tasks.push('pies');
-  if (flags.trading && env.T212_KEY && env.T212_SECRET) {
+  if (env.T212_KEY && env.T212_SECRET) {
+    // Instrumentenlijst (handelen en zoeken voor de volglijst): één keer per week, alleen de kleine metaregel lezen
     let ins = null;
-    try { ins = JSON.parse((await getKv(env, 'instruments')) || 'null'); } catch (e) { ins = null; }
+    try { ins = JSON.parse((await getKv(env, 'instruments_meta')) || 'null'); } catch (e) { ins = null; }
     if (!ins || (ins.updated || '') < new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)) tasks.push('instr');
   }
   if (eodBackupKeys(env)) {
@@ -4079,8 +4226,8 @@ function isDst(localIso) {
 
 export const _test = { alertHoldings, maCross, rsiLast, yearRange, isoWeek, f13Extra, piePrefSyms, figiTask, congressParse, unzipEntry, pdfText, ptrRows, robotsAllows, senateIndex, senatePtrRows, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
   tradingDay, usTradingDay, shiftDay, weekdayOf, srcPause, srcFail, srcOk, srcState, srcHistState, checkPositions, splitRatio,
-  planResearch, uniqTasks, dbWatch, testKey, r2Backup, r2Info, r2Preview, healthInfo, budgetInfo, buildData, bumpMarket, ensureMarketTables, ensureIndexes, countingDb, flushCalls, srcFail, searchCompanies, checkPriceAlerts, saveMode, buildAllowed, seriesRows, todayState, seriesFull, newsKind, newsBreaking, flashMerge, newsWatch, marketDataCached, marketData, invalidateSeries, cfTrend, setBig, getBig, invalidateOrders,
-  housekeeping, lastRows, ledgerCheck, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
+  planResearch, uniqTasks, dbWatch, testKey, r2Backup, r2Info, r2Preview, healthInfo, budgetInfo, buildData, bumpMarket, ensureMarketTables, ensureIndexes, countingDb, flushCalls, srcFail, searchCompanies, t212Symbol, t212Companies, fetchInstruments, checkPriceAlerts, saveMode, buildAllowed, seriesRows, todayState, seriesFull, newsKind, newsBreaking, flashBreakingNow, flashMerge, newsWatch, marketDataCached, marketData, invalidateSeries, cfTrend, setBig, getBig, invalidateOrders,
+  housekeeping, lastRows, ledgerCheck, cashHistNext, depositRows, saveDeposits, extraStocks, ddNext, alertDrawdown, alertEvents, splitText, alertTenders, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear: () => { kvMemo = new WeakMap(); }, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
 
 
 // =====================================================================
@@ -4166,7 +4313,7 @@ async function sendPush(env, msg) {
 
 // Stille uren staan uit (quietFrom gelijk aan quietTo) en meldingen gaan los, niet gebundeld
 const ALERT_DEFAULTS = { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 0, quietTo: 0, digest: false, digestHour: 18, ratings: true, news: 'all', ma: 200, maWatch: true, breakeven: true,
-  dip: 15, top: true, rsi: false, trail: 0, gain: 0, conc: 0, cashIdle: 0, pieDrift: 5, pieBuy: true, pieSrc: true };
+  dip: 15, top: true, rsi: false, trail: 0, gain: 0, conc: 0, cashIdle: 0, pieDrift: 5, pieBuy: true, pieSrc: true, pfDip: 10, divChange: true, corp: true };
 async function alertRules(env) { const s = await getSettings(env); return Object.assign({}, ALERT_DEFAULTS, (s && s.alerts) || {}); }
 
 // Eén keer per sleutel (bijvoorbeeld "move|2026-11-17|AAPL"); de laatste 400 sleutels worden onthouden.
@@ -4593,9 +4740,10 @@ function scaleMoney(d) {
   (d.peil || []).forEach((p) => { obj(p, ['total', 'investments', 'cash']); p.positions = []; });
   Object.values(d.posExtra || {}).forEach((x) => obj(x, ['fx', 'cost', 'qty']));
   obj(d.cashNow, ['cash', 't212']);
-  if (d.cashNow) { obj(d.cashNow.parts, ['free', 'pies', 'orders']); obj(d.cashNow.idle, ['low']); }
+  if (d.cashNow) { obj(d.cashNow.parts, ['free', 'pies', 'orders']); obj(d.cashNow.idle, ['low']); (d.cashNow.hist || []).forEach((h) => { h[1] = sc(h[1]); }); }
   (((d.ext2 || {}).pies || {}).list || []).forEach((x) => obj(x, ['invested', 'value', 'result', 'cash', 'divGained', 'goal']));
   ((d.ext2 || {}).interest || []).forEach((x) => obj(x, ['amount']));
+  ((d.ext2 || {}).deposits || []).forEach((x) => { if (Array.isArray(x)) x[1] = sc(x[1]); });
   if (d.events) {
     (d.events.received || []).forEach((x) => obj(x, ['amount', 'qty', 'wht']));
     (d.events.dividends || []).forEach((x) => obj(x, ['estEur']));
@@ -5165,72 +5313,10 @@ async function refreshCompanies(env) {
   const r = await getJson('https://www.sec.gov/files/company_tickers.json', { 'User-Agent': 'investment-tracker (' + env.SEC_CONTACT + ')', Accept: 'application/json' });
   if (!r.ok || !r.body) { await noteExtError(env, 'sec', 'Bedrijvenlijst: SEC gaf ' + r.status); return 1; }
   const list = Object.values(r.body).filter((x) => x && x.ticker && x.title).map((x) => [String(x.ticker).toUpperCase().replace('-', '.'), String(x.title).slice(0, 70), Number(x.cik_str) || 0]);
-  await setKv(env, 'companies', JSON.stringify(list));
+  await setBig(env, 'companies', JSON.stringify(list));   // ruim 10.000 regels: in stukken (max 2 MB per rij)
   await setKv(env, 'companies_meta', JSON.stringify({ n: list.length, updated: parts(new Date()).day, source: 'SEC' }));
   return 1;
 }
-// Vaste lijst met Europese noteringen (symbolen zoals FMP en Finnhub ze schrijven): de SEC-lijst kent alleen Amerikaanse bedrijven,
-// en zo vind je ze ook zonder Finnhub-sleutel. Alleen om te zoeken; geen advies.
-const EXTRA_COMPANIES = [
-  ['ASML.AS', 'ASML Holding', 'Amsterdam'], ['ADYEN.AS', 'Adyen', 'Amsterdam'], ['SHELL.AS', 'Shell', 'Amsterdam'],
-  ['INGA.AS', 'ING Groep', 'Amsterdam'], ['PHIA.AS', 'Philips', 'Amsterdam'], ['HEIA.AS', 'Heineken', 'Amsterdam'],
-  ['AD.AS', 'Ahold Delhaize', 'Amsterdam'], ['WKL.AS', 'Wolters Kluwer', 'Amsterdam'], ['REN.AS', 'RELX', 'Amsterdam'],
-  ['UNA.AS', 'Unilever', 'Amsterdam'], ['PRX.AS', 'Prosus', 'Amsterdam'], ['ASM.AS', 'ASM International', 'Amsterdam'],
-  ['BESI.AS', 'BE Semiconductor Industries', 'Amsterdam'], ['ABN.AS', 'ABN AMRO', 'Amsterdam'], ['ASRNL.AS', 'ASR Nederland', 'Amsterdam'],
-  ['NN.AS', 'NN Group', 'Amsterdam'], ['AGN.AS', 'Aegon', 'Amsterdam'], ['KPN.AS', 'KPN', 'Amsterdam'], ['RAND.AS', 'Randstad', 'Amsterdam'],
-  ['IMCD.AS', 'IMCD', 'Amsterdam'], ['DSFIR.AS', 'DSM-Firmenich', 'Amsterdam'], ['AKZA.AS', 'Akzo Nobel', 'Amsterdam'],
-  ['MT.AS', 'ArcelorMittal', 'Amsterdam'], ['UMG.AS', 'Universal Music Group', 'Amsterdam'], ['EXO.AS', 'Exor', 'Amsterdam'],
-  ['INPST.AS', 'InPost', 'Amsterdam'], ['BAMNB.AS', 'Koninklijke BAM', 'Amsterdam'], ['FUR.AS', 'Fugro', 'Amsterdam'],
-  ['SBMO.AS', 'SBM Offshore', 'Amsterdam'], ['AALB.AS', 'Aalberts', 'Amsterdam'], ['ARCAD.AS', 'Arcadis', 'Amsterdam'], ['VPK.AS', 'Vopak', 'Amsterdam'],
-  ['CRBN.AS', 'Corbion', 'Amsterdam'], ['BFIT.AS', 'Basic-Fit', 'Amsterdam'], ['TOM2.AS', 'TomTom', 'Amsterdam'],
-  ['FLOW.AS', 'Flow Traders', 'Amsterdam'], ['ALFEN.AS', 'Alfen', 'Amsterdam'], ['PNL.AS', 'PostNL', 'Amsterdam'], ['HEIJM.AS', 'Heijmans', 'Amsterdam'],
-  ['AMG.AS', 'AMG Critical Materials', 'Amsterdam'], ['CTPNV.AS', 'CTP', 'Amsterdam'], ['LIGHT.AS', 'Signify', 'Amsterdam'],
-  ['ALLFG.AS', 'Allfunds', 'Amsterdam'], ['WHA.AS', 'Wereldhave', 'Amsterdam'], ['FER.AS', 'Ferrovial', 'Amsterdam'],
-  ['STLAM.AS', 'Stellantis', 'Amsterdam'], ['ABI.BR', 'AB InBev', 'Brussel'], ['UCB.BR', 'UCB', 'Brussel'], ['KBC.BR', 'KBC Groep', 'Brussel'],
-  ['ARGX.BR', 'argenx', 'Brussel'], ['SOLB.BR', 'Solvay', 'Brussel'], ['SYENS.BR', 'Syensqo', 'Brussel'], ['GBLB.BR', 'GBL', 'Brussel'],
-  ['AGS.BR', 'Ageas', 'Brussel'], ['ACKB.BR', 'Ackermans & van Haaren', 'Brussel'], ['DIE.BR', "D'Ieteren", 'Brussel'], ['ELI.BR', 'Elia', 'Brussel'],
-  ['UMI.BR', 'Umicore', 'Brussel'], ['WDP.BR', 'WDP', 'Brussel'], ['AED.BR', 'Aedifica', 'Brussel'], ['COFB.BR', 'Cofinimmo', 'Brussel'],
-  ['PROX.BR', 'Proximus', 'Brussel'], ['LOTB.BR', 'Lotus Bakeries', 'Brussel'], ['SOF.BR', 'Sofina', 'Brussel'], ['BEKB.BR', 'Bekaert', 'Brussel'],
-  ['MELE.BR', 'Melexis', 'Brussel'], ['GLPG.BR', 'Galapagos', 'Brussel'], ['SAP.DE', 'SAP', 'Xetra'], ['SIE.DE', 'Siemens', 'Xetra'],
-  ['ALV.DE', 'Allianz', 'Xetra'], ['DTE.DE', 'Deutsche Telekom', 'Xetra'], ['MBG.DE', 'Mercedes-Benz', 'Xetra'], ['BMW.DE', 'BMW', 'Xetra'],
-  ['VOW3.DE', 'Volkswagen (pref.)', 'Xetra'], ['BAS.DE', 'BASF', 'Xetra'], ['BAYN.DE', 'Bayer', 'Xetra'], ['IFX.DE', 'Infineon', 'Xetra'],
-  ['ADS.DE', 'adidas', 'Xetra'], ['MUV2.DE', 'Munich Re', 'Xetra'], ['DBK.DE', 'Deutsche Bank', 'Xetra'], ['CBK.DE', 'Commerzbank', 'Xetra'],
-  ['DB1.DE', 'Deutsche Börse', 'Xetra'], ['DHL.DE', 'DHL Group', 'Xetra'], ['RWE.DE', 'RWE', 'Xetra'], ['EOAN.DE', 'E.ON', 'Xetra'],
-  ['HEN3.DE', 'Henkel (pref.)', 'Xetra'], ['MRK.DE', 'Merck KGaA', 'Xetra'], ['RHM.DE', 'Rheinmetall', 'Xetra'], ['HNR1.DE', 'Hannover Rück', 'Xetra'],
-  ['SY1.DE', 'Symrise', 'Xetra'], ['BEI.DE', 'Beiersdorf', 'Xetra'], ['CON.DE', 'Continental', 'Xetra'], ['P911.DE', 'Porsche AG', 'Xetra'],
-  ['PAH3.DE', 'Porsche SE', 'Xetra'], ['DTG.DE', 'Daimler Truck', 'Xetra'], ['SHL.DE', 'Siemens Healthineers', 'Xetra'],
-  ['ENR.DE', 'Siemens Energy', 'Xetra'], ['MTX.DE', 'MTU Aero Engines', 'Xetra'], ['VNA.DE', 'Vonovia', 'Xetra'], ['ZAL.DE', 'Zalando', 'Xetra'],
-  ['QIA.DE', 'Qiagen', 'Xetra'], ['HEI.DE', 'Heidelberg Materials', 'Xetra'], ['FRE.DE', 'Fresenius', 'Xetra'],
-  ['SRT3.DE', 'Sartorius (pref.)', 'Xetra'], ['PUM.DE', 'Puma', 'Xetra'], ['HFG.DE', 'HelloFresh', 'Xetra'], ['DHER.DE', 'Delivery Hero', 'Xetra'],
-  ['HAG.DE', 'Hensoldt', 'Xetra'], ['R3NK.DE', 'Renk', 'Xetra'], ['MC.PA', 'LVMH', 'Parijs'], ['OR.PA', "L'Oréal", 'Parijs'],
-  ['RMS.PA', 'Hermès', 'Parijs'], ['TTE.PA', 'TotalEnergies', 'Parijs'], ['SAN.PA', 'Sanofi', 'Parijs'], ['AIR.PA', 'Airbus', 'Parijs'],
-  ['SU.PA', 'Schneider Electric', 'Parijs'], ['AI.PA', 'Air Liquide', 'Parijs'], ['BNP.PA', 'BNP Paribas', 'Parijs'], ['SAF.PA', 'Safran', 'Parijs'],
-  ['EL.PA', 'EssilorLuxottica', 'Parijs'], ['CS.PA', 'AXA', 'Parijs'], ['DG.PA', 'Vinci', 'Parijs'], ['KER.PA', 'Kering', 'Parijs'],
-  ['RI.PA', 'Pernod Ricard', 'Parijs'], ['BN.PA', 'Danone', 'Parijs'], ['CAP.PA', 'Capgemini', 'Parijs'], ['ACA.PA', 'Crédit Agricole', 'Parijs'],
-  ['GLE.PA', 'Société Générale', 'Parijs'], ['ENGI.PA', 'Engie', 'Parijs'], ['ORA.PA', 'Orange', 'Parijs'], ['HO.PA', 'Thales', 'Parijs'],
-  ['DSY.PA', 'Dassault Systèmes', 'Parijs'], ['SGO.PA', 'Saint-Gobain', 'Parijs'], ['ML.PA', 'Michelin', 'Parijs'], ['LR.PA', 'Legrand', 'Parijs'],
-  ['VIE.PA', 'Veolia', 'Parijs'], ['PUB.PA', 'Publicis', 'Parijs'], ['CA.PA', 'Carrefour', 'Parijs'], ['RNO.PA', 'Renault', 'Parijs'],
-  ['AM.PA', 'Dassault Aviation', 'Parijs'], ['STMPA.PA', 'STMicroelectronics', 'Parijs'], ['RACE.MI', 'Ferrari', 'Milaan'],
-  ['ENEL.MI', 'Enel', 'Milaan'], ['ISP.MI', 'Intesa Sanpaolo', 'Milaan'], ['UCG.MI', 'UniCredit', 'Milaan'], ['ENI.MI', 'Eni', 'Milaan'],
-  ['G.MI', 'Generali', 'Milaan'], ['LDO.MI', 'Leonardo', 'Milaan'], ['PRY.MI', 'Prysmian', 'Milaan'], ['MONC.MI', 'Moncler', 'Milaan'],
-  ['ITX.MC', 'Inditex', 'Madrid'], ['SAN.MC', 'Banco Santander', 'Madrid'], ['IBE.MC', 'Iberdrola', 'Madrid'], ['BBVA.MC', 'BBVA', 'Madrid'],
-  ['TEF.MC', 'Telefónica', 'Madrid'], ['REP.MC', 'Repsol', 'Madrid'], ['AMS.MC', 'Amadeus', 'Madrid'], ['NESN.SW', 'Nestlé', 'Zürich'],
-  ['NOVN.SW', 'Novartis', 'Zürich'], ['ROG.SW', 'Roche', 'Zürich'], ['UBSG.SW', 'UBS', 'Zürich'], ['ABBN.SW', 'ABB', 'Zürich'],
-  ['ZURN.SW', 'Zurich Insurance', 'Zürich'], ['CFR.SW', 'Richemont', 'Zürich'], ['SIKA.SW', 'Sika', 'Zürich'], ['LONN.SW', 'Lonza', 'Zürich'],
-  ['GIVN.SW', 'Givaudan', 'Zürich'], ['HOLN.SW', 'Holcim', 'Zürich'], ['ALC.SW', 'Alcon', 'Zürich'], ['PGHN.SW', 'Partners Group', 'Zürich'],
-  ['AZN.L', 'AstraZeneca', 'Londen'], ['SHEL.L', 'Shell', 'Londen'], ['HSBA.L', 'HSBC', 'Londen'], ['ULVR.L', 'Unilever', 'Londen'],
-  ['BP.L', 'BP', 'Londen'], ['GSK.L', 'GSK', 'Londen'], ['RIO.L', 'Rio Tinto', 'Londen'], ['BATS.L', 'British American Tobacco', 'Londen'],
-  ['DGE.L', 'Diageo', 'Londen'], ['REL.L', 'RELX', 'Londen'], ['LSEG.L', 'London Stock Exchange Group', 'Londen'], ['BARC.L', 'Barclays', 'Londen'],
-  ['LLOY.L', 'Lloyds Banking Group', 'Londen'], ['NWG.L', 'NatWest', 'Londen'], ['VOD.L', 'Vodafone', 'Londen'], ['RR.L', 'Rolls-Royce', 'Londen'],
-  ['BA.L', 'BAE Systems', 'Londen'], ['TSCO.L', 'Tesco', 'Londen'], ['NG.L', 'National Grid', 'Londen'], ['GLEN.L', 'Glencore', 'Londen'],
-  ['AAL.L', 'Anglo American', 'Londen'], ['PRU.L', 'Prudential', 'Londen'], ['IAG.L', 'International Airlines Group', 'Londen'],
-  ['NOVO-B.CO', 'Novo Nordisk', 'Kopenhagen'], ['DSV.CO', 'DSV', 'Kopenhagen'], ['MAERSK-B.CO', 'A.P. Møller-Maersk', 'Kopenhagen'],
-  ['VWS.CO', 'Vestas Wind Systems', 'Kopenhagen'], ['ORSTED.CO', 'Ørsted', 'Kopenhagen'], ['CARL-B.CO', 'Carlsberg', 'Kopenhagen'],
-  ['GMAB.CO', 'Genmab', 'Kopenhagen'], ['ERIC-B.ST', 'Ericsson', 'Stockholm'], ['VOLV-B.ST', 'Volvo', 'Stockholm'],
-  ['ATCO-A.ST', 'Atlas Copco', 'Stockholm'], ['INVE-B.ST', 'Investor AB', 'Stockholm'], ['SAAB-B.ST', 'Saab', 'Stockholm'],
-  ['EVO.ST', 'Evolution', 'Stockholm'], ['NOKIA.HE', 'Nokia', 'Helsinki'], ['NESTE.HE', 'Neste', 'Helsinki'], ['KNEBV.HE', 'Kone', 'Helsinki'],
-  ['EQNR.OL', 'Equinor', 'Oslo'], ['DNB.OL', 'DNB Bank', 'Oslo'], ['NHY.OL', 'Norsk Hydro', 'Oslo'],
-];
 async function searchCompanies(env, q, url) {
   const query = String(q || '').trim().slice(0, 40);
   if (!query) return [];
@@ -5238,7 +5324,7 @@ async function searchCompanies(env, q, url) {
   const seen = new Map();
   const add = (sym, name, ex, src) => { const k = String(sym || '').toUpperCase(); if (!k || seen.has(k) || !/^[A-Z0-9][A-Z0-9.\-]{0,11}$/.test(k)) return; seen.set(k, { sym: k, name: name || '', exchange: ex || '', src }); };
   let list = [];
-  try { list = JSON.parse((await getKv(env, 'companies')) || '[]'); } catch (e) { list = []; }
+  try { list = JSON.parse((await getBig(env, 'companies')) || '[]'); } catch (e) { list = []; }
   // Ook de bedrijven uit je fondsen en de profielen die de Worker al heeft
   try {
     const { results } = await env.DB.prepare("SELECT key, value FROM kv WHERE key IN ('etf_SP500', 'etf_NDX')").all();
@@ -5247,6 +5333,13 @@ async function searchCompanies(env, q, url) {
   list = list.concat(EXTRA_COMPANIES);
   const exact = list.filter((x) => x[0] === Q || x[0].split('.')[0] === Q), starts = list.filter((x) => !exact.includes(x) && x[0].startsWith(Q)), named = list.filter((x) => !exact.includes(x) && !x[0].startsWith(Q) && String(x[1]).toUpperCase().includes(Q));
   exact.concat(starts.slice(0, 15), named.slice(0, 20)).forEach((x) => add(x[0], x[1], typeof x[2] === 'string' ? x[2] : 'VS', 'lijst'));
+  // Weinig gevonden: ook in alles wat Trading 212 aanbiedt (alleen lezen als het nodig is, de lijst is groot)
+  if (seen.size < 8) {
+    let t = [];
+    try { t = JSON.parse((await getBig(env, 'companies_t212')) || '[]'); } catch (e) { t = []; }
+    const tx = t.filter((x) => x[0] === Q || x[0].split('.')[0] === Q), ts = t.filter((x) => !tx.includes(x) && x[0].startsWith(Q)), tn = t.filter((x) => !tx.includes(x) && !x[0].startsWith(Q) && String(x[1]).toUpperCase().includes(Q));
+    tx.concat(ts.slice(0, 10), tn.slice(0, 15)).forEach((x) => add(x[0], x[1], x[2], 'Trading 212'));
+  }
   if (seen.size < 8 && env.FINNHUB_KEY && !(await srcDown(env, 'finnhub'))) {
     const r = await getJson(FINNHUB_BASE + '/search?q=' + encodeURIComponent(query) + '&token=' + encodeURIComponent(env.FINNHUB_KEY));
     if (r.ok && r.body && Array.isArray(r.body.result)) r.body.result.filter((x) => /Common Stock|ADR|ETP|ETF/i.test(x.type || '')).slice(0, 20).forEach((x) => add(x.symbol, x.description, x.displaySymbol !== x.symbol ? x.displaySymbol : '', 'Finnhub'));
@@ -5321,14 +5414,57 @@ async function morningPush(env, at) {
 const NEWS_WATCH_N = 5, FLASH_DAYS = 7, FLASH_MAX = 80, NEWS_PUSH_MAX = 3, NEWS_FRESH_MS = 3 * 3600e3;
 const OFFICIAL_SRC = /business ?wire|pr ?newswire|globe ?newswire|accesswire|access newswire|newsfile|cision|press release|company release/i;
 const RUMOUR_RE = /\b(reportedly|rumou?rs?|rumou?red|speculation|speculates?|unconfirmed|people (familiar|with knowledge|close to)|according to (people|sources|a person|persons)|sources? (say|said|says|tell|told)|said to be|is said to|in (early |advanced )?talks|weighs?|weighing|mulls?|mulling|considering|explores? (a )?(sale|bid|options|deal)|exploring (a )?(sale|bid|options|deal)|could be (sold|acquired|taken)|naar verluidt|geruchten?|zou (worden )?overwegen|in gesprek)\b/i;
-const BREAKING_RE = /\b(ceo|chief executive|cfo|chairman|founder|resigns?|resignation|steps? down|ousted|fired|reinstated?|reinstates|appoints?|named (as )?(ceo|chief)|merger|merge|acquires?|acquisition|takeover|buyout|bids? for|tender offer|bankrupt(cy)?|chapter 11|insolven|fda (approv|reject|clear)|recall|investigation|probe|subpoena|indict|lawsuit|sues|sued|sec charges|antitrust|guidance|profit warning|warns|halts?|halted|suspends?|delist|stock split|dividend (cut|suspen)|layoffs?|job cuts|data breach|hack(ed)?|cyberattack|sanction|export (ban|curb|control)|ontslag|overname|faillissement|onderzoek naar)\b/i;
+// Breaking is streng: een gebeurtenis die nu plaatsvindt (zin met werkwoord), niet een kop die alleen een woord als
+// "CEO", "overname" of "onderzoek" noemt. Beschouwingen, lijstjes, vragen en de herhaalde oproepen van advocatenkantoren
+// voor een groepsclaim tellen nooit als breaking (ze kunnen wel een gerucht of officieel bericht zijn).
+const BREAKING_RE = new RegExp('\\b(' + [
+  // Bestuur: vertrek of aanstelling van de top
+  '(ceo|chief executive|cfo|chief financial officer|chair(man|woman)?|founder)\\b.{0,40}\\b(resigns?|resigned|steps? down|stepping down|to step down|ousted|fired|departs?|exits?|to leave|leaves|reinstated|retires?|to retire|dies|died)',
+  '(resigns?|steps? down|ousted|fired|reinstated|reinstates)\\b.{0,30}\\b(ceo|chief executive|cfo|chair)',
+  '(names?|appoints?|taps|picks) (a )?new (ceo|chief executive|cfo)', 'named (as )?(ceo|chief executive)', 'new ceo',
+  // Overname en fusie: een afspraak of bod, niet elk woord "acquisition"
+  '(agrees?|agreed|deal|plans?|offers?|moves?|bids?) to (buy|acquire|merge)', 'to acquire', 'to be (acquired|bought|taken private)', 'takeover (bid|offer)', 'hostile bid',
+  'tender offer', 'merger (agreement|deal)', 'to merge with', '(all-cash|all-stock|\\$[\\d.]+ ?(billion|bn|million)) (deal|offer|bid)', 'buyout (offer|deal)', 'take(s|n)? private',
+  // Faillissement, toezicht en rechter
+  'files? for (chapter 11|bankruptcy)', 'chapter 11', 'bankrupt(cy)? filing', 'insolvency', 'sec charges', 'charged by (the )?sec', 'indicted', 'indictment',
+  'doj (sues|charges|probe)', '(sues|sued by) (the )?(doj|ftc|sec|justice department|eu|european commission)', 'antitrust (suit|lawsuit|charges|ruling|fine)', 'fined \\$', 'raid(s|ed)? (offices|headquarters)',
+  // Medicijnen en producten
+  'fda (approves|approval|rejects|rejection|declines|clears)', 'complete response letter', '(issues?|announces?|expands?) (a )?recall', 'recalls? [\\d,.]+ (million )?(vehicles|cars|units|products)',
+  // Cijfers en uitkering
+  '(cuts|lowers|slashes|withdraws|suspends|pulls|scraps) (its |full-year |annual |\\d{4} )?(guidance|outlook|forecast)', 'profit warning', 'dividend (cut|suspension|suspended)',
+  '(cuts|slashes|suspends|eliminates) (its )?dividend', 'restate(s|ment)', '\\d+-for-\\d+ (stock )?split', '(announces|approves|declares) .{0,20}stock split',
+  // Handel
+  'trading (halted|suspended)', 'halts trading', 'delist(ed|ing)', 'short seller report',
+  // Bedrijfsvoering
+  '(to cut|cuts|cutting|slash(es)?|lay(s|ing)? off) [\\d,.]+%? (of )?(its )?(jobs|workers|employees|staff|workforce)', 'data breach', 'cyberattack', 'ransomware',
+  '(new|tighter|expanded) export (ban|curbs?|controls?|restrictions)',
+  // Nederlands
+  'treedt af', 'stapt op', 'ontslagen', 'faillissement', 'overnamebod', 'neemt .{1,40} over', 'winstwaarschuwing',
+].join('|') + ')', 'i');
+// Koppen die nooit breaking zijn: vragen, beschouwingen en lijstjes, vooruitblikken, koersdoelen en claimadvocaten
+const NOT_BREAKING_RE = /\?\s*$|\b(should you|is it time|time to buy|buy the dip|stocks? to (buy|watch|own)|here'?s (why|what|how)|what (to know|it means|investors)|why (is |are |did )?.{0,40}(stock|shares)|top \d+|\d+ (stocks|reasons|things)|could|might|analyst says|price target|preview|ahead of|week ahead|recap|live( updates)?|opinion|explainer|vs\.?|versus|lessons from|history shows|a look at|shareholder alert|investor alert|investors? (who|with) (lost|losses)|class action|deadline|law firm|securities fraud|investigation (of|on behalf)|rosen|pomerantz|bragar|levi & korsinsky|kessler topaz|faruqi|bronstein|glancy|schall|robbins|portnoy|halper|gross law|kirby mcinerney|block & leviton|bernstein liebhard|frank r\. cruz|howard g\. smith)\b/i;
+const NOT_BREAKING_SRC = /motley ?fool|fool\.com|zacks|investorplace|seeking ?alpha|tipranks|gurufocus|insider ?monkey|simply ?wall|stocknews|benzinga ratings|24\/7 wall/i;
 function newsKind(n) {
   const src = String((n && n.source) || ''), head = String((n && n.headline) || '');
   if (OFFICIAL_SRC.test(src) || /^(press release|form 8-k)\b/i.test(head)) return 'official';
   if (RUMOUR_RE.test(head + ' ' + String((n && n.summary) || ''))) return 'rumour';
   return null;
 }
-function newsBreaking(n) { return BREAKING_RE.test(String((n && n.headline) || '')); }
+function newsBreaking(n) {
+  const h = String((n && n.headline) || ''), src = String((n && n.source) || '');
+  return BREAKING_RE.test(h) && !NOT_BREAKING_RE.test(h) && !NOT_BREAKING_SRC.test(src);
+}
+// Breaking opnieuw beoordelen met de huidige regels (berichten van voor een aanscherping), en per aandeel hoogstens één
+// breaking per etmaal: hetzelfde nieuws komt vaak via meerdere bronnen binnen; de oudste kop houdt het label.
+function flashBreakingNow(items) {
+  const last = new Map();
+  return (Array.isArray(items) ? items : []).slice().sort((a, b) => a.t - b.t).map((x) => {
+    const o = Object.assign({}, x);
+    delete o.breaking;
+    if (newsBreaking(o) && !(last.has(o.tk) && o.t - last.get(o.tk) < 864e5)) { o.breaking = true; last.set(o.tk, o.t); }
+    return o;
+  }).sort((a, b) => b.t - a.t);
+}
 // Nieuwe berichten (Finnhub-vorm) toevoegen aan de lijst; geeft de berichten terug die er nog niet in stonden
 function flashMerge(fl, tk, list, at) {
   const items = Array.isArray(fl.items) ? fl.items : [];
@@ -5364,7 +5500,8 @@ async function newsPush(env, fresh, at) {
     if (!o.breaking || o.t < at - NEWS_FRESH_MS || mute.has(o.source.toLowerCase())) continue;
     if (how === 'official' && o.kind !== 'official') continue;
     const label = o.kind === 'official' ? 'officieel bericht' : o.kind === 'rumour' ? 'gerucht' : 'belangrijk nieuws';
-    const key = 'news|' + (await sha256Hex(o.url)).slice(0, 16);
+    // Hoogstens één melding per aandeel per dag: hetzelfde nieuws komt vaak via meerdere bronnen binnen
+    const key = 'newsday|' + o.tk + '|' + parts(new Date(o.t)).day;
     if (await alertOnce(env, key, { title: o.tk + ': ' + label + (held.has(o.tk) ? '' : ' (volglijst)'), body: o.headline, url: '#nieuws', tag: 'news-' + o.tk, urgent: true }, at)) n++;
   }
   return n;
@@ -5709,11 +5846,13 @@ async function healthInfo(env) {
 
 // ---------- Deponeringen bij de SEC per bedrijf (jaar- en kwartaalverslagen, 8-K) ----------
 // CIK-nummers uit de bedrijvenlijst; per stap hoogstens 5 bedrijven, de langst niet bijgewerkte eerst.
-const FILING_FORMS = /^(10-K|10-Q|8-K|20-F|6-K|40-F|S-1|DEF 14A)$/;
+const FILING_FORMS = /^(10-K|10-Q|8-K|20-F|6-K|40-F|S-1|DEF 14A|SC TO-T|SC TO-I|SC 14D9|SCHEDULE TO-T|SCHEDULE TO-I|SCHEDULE 14D9)$/;
+// Overnamebod of terugkoop via een bod (idee 12): een bieder (TO-T), het bedrijf zelf (TO-I) en de reactie van het bestuur (14D9)
+const TENDER_FORMS = /^(SC|SCHEDULE) (TO-T|TO-I|14D9)$/;
 async function secFilings(env) {
   if (!env.SEC_CONTACT) return 0;
   let list = [];
-  try { list = JSON.parse((await getKv(env, 'companies')) || '[]'); } catch (e) { list = []; }
+  try { list = JSON.parse((await getBig(env, 'companies')) || '[]'); } catch (e) { list = []; }
   const cik = new Map(list.filter((x) => x[2]).map((x) => [x[0], x[2]]));
   const syms = [...new Set((await heldStocks(env)).concat(await watchStocks(env)).map((h) => h.symbol))].filter((s) => cik.has(s));
   let cur = {};
@@ -5723,6 +5862,7 @@ async function secFilings(env) {
   const todo = syms.filter((s) => !per[s] || per[s].checked < today)
     .sort((a, b) => ((per[a] && per[a].checked) || '').localeCompare((per[b] && per[b].checked) || '')).slice(0, 5);
   let used = 0;
+  const tenders = [];
   for (const sym of todo) {
     const c = cik.get(sym);
     const r = await getJson('https://data.sec.gov/submissions/CIK' + String(c).padStart(10, '0') + '.json', { 'User-Agent': 'investment-tracker (' + env.SEC_CONTACT + ')', Accept: 'application/json' });
@@ -5736,12 +5876,31 @@ async function secFilings(env) {
       out.push({ date: f.filingDate[i], form: f.form[i], desc: String((f.primaryDocDescription && f.primaryDocDescription[i]) || '').slice(0, 80), items: String((f.items && f.items[i]) || '').slice(0, 40),
         url: 'https://www.sec.gov/Archives/edgar/data/' + c + '/' + acc + '/' + ((f.primaryDocument && f.primaryDocument[i]) || '') });
     }
+    const seen = new Set(((per[sym] && per[sym].list) || []).map((x) => x.url));
+    if (per[sym]) for (const x of out.filter((y) => TENDER_FORMS.test(y.form) && !seen.has(y.url) && y.date >= new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10))) tenders.push(Object.assign({ sym }, x));
     per[sym] = { checked: today, list: out };
   }
+  if (tenders.length) { try { await alertTenders(env, tenders); } catch (e) { console.error('overnamebod', e); } }
   // Symbolen die je niet meer volgt of hebt weghalen
   Object.keys(per).forEach((k) => { if (!syms.includes(k)) delete per[k]; });
   await setKv(env, 'filings', JSON.stringify({ updated: isoLocal(Date.now()), per }));
   return used;
+}
+
+// Nieuwe deponering van een overnamebod (de eerste ronde per bedrijf meldt niets: dat is de bestaande lijst)
+async function alertTenders(env, list) {
+  if (!(await pushSubs(env)).length) return 0;
+  if ((await alertRules(env)).corp === false) return 0;
+  const tk = new Map((await heldStocks(env)).map((h) => [h.symbol, h.ticker]));
+  for (const x of list.slice(0, 3)) {
+    const kind = /14D9/.test(x.form) ? 'reactie van het bestuur op een bod' : /TO-I/.test(x.form) ? 'bod van het bedrijf op eigen aandelen' : 'overnamebod';
+    await alertOnce(env, 'tender|' + x.url, {
+      title: (tk.get(x.sym) || x.sym) + ': ' + kind,
+      body: 'Bij de SEC gedeponeerd op ' + x.date + ' (' + x.form + '). Lees de voorwaarden en de termijn in het stuk; zonder actie verandert er meestal niets aan je positie.',
+      url: '#bedrijf/' + encodeURIComponent(tk.get(x.sym) || x.sym), tag: 'tender-' + x.sym,
+    });
+  }
+  return list.length;
 }
 
 // ---------- 13F: wat grote beleggers (volgens hun kwartaalopgave bij de SEC) bezitten ----------
@@ -6603,23 +6762,53 @@ async function cancelOrder(env, id) {
   if (!r.ok) throw new Error(t212Error(r));
   return { cancelled: String(id) };
 }
-// Lijst van verhandelbare instrumenten (één keer per week), om een Trading 212-ticker bij een symbool te vinden
+// Lijst van verhandelbare instrumenten (één keer per week), om een Trading 212-ticker bij een symbool te vinden en om
+// bedrijven te zoeken voor de volglijst. Alleen lezen, dus ook zonder de handelsfunctie; alleen de Trading 212-sleutel is nodig.
 async function fetchInstruments(env) {
-  if (!(await featureFlags(env)).trading) return 0;
+  if (!env.T212_KEY || !env.T212_SECRET) return 0;
   let list;
   try { list = await t212(env, '/api/v0/equity/metadata/instruments'); } catch (e) { await noteExtError(env, 'trading', String(e && e.message || e).slice(0, 120)); return 1; }
   const rows = (Array.isArray(list) ? list : []).filter((x) => x && x.ticker && /STOCK|ETF/i.test(x.type || 'STOCK'))
     .map((x) => [x.ticker, String(x.shortName || '').toUpperCase(), String(x.name || '').slice(0, 60), x.currencyCode || '', /ETF/i.test(x.type || '') ? 'ETF' : 'STOCK']);
-  await setKv(env, 'instruments', JSON.stringify({ updated: parts(new Date()).day, rows }));
+  if (!rows.length) return 1;   // lege lijst: de vorige houden
+  const day = parts(new Date()).day;
+  // Meer dan 10.000 instrumenten: in stukken bewaren (max 2 MB per rij), met een kleine regel om de datum te lezen
+  await setBig(env, 'instruments', JSON.stringify({ updated: day, rows }));
+  const comp = t212Companies(rows);
+  await setBig(env, 'companies_t212', JSON.stringify(comp));
+  await setKv(env, 'instruments_meta', JSON.stringify({ updated: day, n: rows.length, companies: comp.length }));
   return 1;
+}
+// Trading 212-ticker naar het symbool dat FMP en Finnhub gebruiken. Amerikaanse aandelen ("AAPL_US_EQ") zijn zeker;
+// van de Europese alleen de beurzen waarvan de letter achter de ticker vaststaat: l Londen, d Xetra, a Amsterdam, p Parijs.
+// De rest laten we weg in plaats van te gokken; die vind je via de vaste lijst of Finnhub.
+const T212_EXCH = { l: ['.L', 'Londen'], d: ['.DE', 'Xetra'], a: ['.AS', 'Amsterdam'], p: ['.PA', 'Parijs'] };
+function t212Symbol(ticker) {
+  const m = /^([A-Z0-9.]+?)([a-z]?)_(US_)?EQ$/.exec(String(ticker || ''));
+  if (!m) return null;
+  let sym = null, ex = '';
+  if (m[3] && !m[2]) { sym = m[1]; ex = 'VS'; }
+  else if (!m[3] && T212_EXCH[m[2]]) { sym = m[1] + T212_EXCH[m[2]][0]; ex = T212_EXCH[m[2]][1]; }
+  return sym && /^[A-Z0-9][A-Z0-9.\-]{0,11}$/.test(sym) ? { sym, ex } : null;
+}
+function t212Companies(rows) {
+  const seen = new Set(), out = [];
+  rows.forEach((r) => {
+    if (r[4] !== 'STOCK') return;
+    const t = t212Symbol(r[0]);
+    if (!t || seen.has(t.sym)) return;
+    seen.add(t.sym);
+    out.push([t.sym, String(r[2] || r[1] || '').slice(0, 60), t.ex]);
+  });
+  return out;
 }
 async function searchInstruments(env, q) {
   await tradeGuard(env);
   const Q = String(q || '').trim().toUpperCase().slice(0, 40);
   if (!Q) return [];
   let I = null;
-  try { I = JSON.parse((await getKv(env, 'instruments')) || 'null'); } catch (e) { I = null; }
-  if (!I) { await fetchInstruments(env); try { I = JSON.parse((await getKv(env, 'instruments')) || 'null'); } catch (e) { I = null; } }
+  try { I = JSON.parse((await getBig(env, 'instruments')) || 'null'); } catch (e) { I = null; }
+  if (!I) { await fetchInstruments(env); try { I = JSON.parse((await getBig(env, 'instruments')) || 'null'); } catch (e) { I = null; } }
   const rows = (I && I.rows) || [];
   const exact = rows.filter((r) => r[1] === Q), starts = rows.filter((r) => r[1] !== Q && r[1].startsWith(Q)), named = rows.filter((r) => !r[1].startsWith(Q) && r[2].toUpperCase().includes(Q));
   return exact.concat(starts.slice(0, 6), named.slice(0, 6)).slice(0, 12).map((r) => ({ ticker: r[0], short: r[1], name: r[2], cur: r[3], kind: r[4] }));

@@ -77,8 +77,10 @@ interface TrackerEvents {
   errors?: string[];
   received?: Array<{ ticker?: string; date?: string; amount?: number; perShare?: number; qty?: number; [k: string]: any }>;
   earnings?: Array<{ ticker?: string; symbol?: string; date?: string; epsEst?: number; revEst?: number; src?: string; [k: string]: any }>;
-  dividends?: Array<{ ticker?: string; date?: string; amount?: number; perShare?: number; declared?: string; exDate?: string; frequency?: string; [k: string]: any }>;
+  dividends?: Array<{ ticker?: string; date?: string; amount?: number; perShare?: number; declared?: string; exDate?: string; frequency?: string; prevPerShare?: number; chgPct?: number; chgEur?: number | null; [k: string]: any }>;
   lastEarnings?: Array<{ ticker?: string; date?: string; eps?: number; epsEst?: number; [k: string]: any }>;
+  /** Aangekondigde aandelensplitsingen (FMP), num nieuwe voor den oude. */
+  splits?: Array<{ ticker?: string; symbol?: string; date?: string; num?: number; den?: number; watch?: boolean }>;
   [k: string]: any;
 }
 
@@ -133,7 +135,8 @@ interface TrackerData {
   positions?: any[];
   positionsDate?: string;
   today?: any[];
-  cashNow?: { cash?: number; at?: string; [k: string]: any } | null;
+  /** hist: verloop van het vrije saldo, [tijd in ms, saldo], alleen bij een verandering (zie cashHistNext in de Worker). */
+  cashNow?: { cash?: number; at?: string; hist?: Array<[number, number]>; [k: string]: any } | null;
   /** Per ticker: aankoopkoers en wisselkoers in eigen munt (zie de velden fx, avg, price, cur, since, cost). */
   posExtra?: { [ticker: string]: any };
   peil?: Array<{ date?: string; total?: number; investments?: number; cash?: number; [k: string]: any }>;
@@ -188,7 +191,7 @@ interface ContractCore {
   positions: ContractPosition[];
   positionsDate: string | null;
   today: ContractToday[];
-  cashNow: { cash: number; at: string; idle?: { since: string; low: number }; [k: string]: unknown } | null;
+  cashNow: { cash: number; at: string; idle?: { since: string; low: number }; hist?: Array<[number, number]>; [k: string]: unknown } | null;
   posExtra: { [ticker: string]: ContractOpen };
   settings: ContractOpen;
   features: { flags: { [k: string]: boolean }; has: { [k: string]: boolean } };

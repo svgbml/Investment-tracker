@@ -73,6 +73,27 @@ const { base, close } = await serveDocs(docs ? resolve(docs) + '/' : undefined);
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
 let n = 0;
 
+// Wachten tot de pagina stilstaat (idee 24): geen wijziging in de DOM en dezelfde hoogte gedurende 600 ms
+// (hoogstens 8 seconden). Tegels die later klaar zijn (een rekenwerker, een lui geladen script, rafWork)
+// verschoven anders de rest van de pagina, waardoor twee afbeeldingen van dezelfde code verschilden.
+async function settle(page) {
+  const ms = await page.evaluate(() => new Promise((done) => {
+    let last = performance.now(), h = document.documentElement.scrollHeight;
+    const mo = new MutationObserver(() => { last = performance.now(); });
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+    const start = performance.now();
+    const tick = () => {
+      const nh = document.documentElement.scrollHeight;
+      if (nh !== h) { h = nh; last = performance.now(); }
+      if (performance.now() - last >= 600 || performance.now() - start > 8000) { mo.disconnect(); done(Math.round(performance.now() - start)); } else setTimeout(tick, 100);
+    };
+    setTimeout(tick, 100);
+  }));
+  await page.evaluate(() => document.fonts && document.fonts.ready);
+  if (process.env.SETTLE_LOG) console.log('  stil na ' + ms + ' ms');
+  return ms;
+}
+
 for (const size of ['desktop', 'telefoon']) {
   for (const theme of ['light', 'dark']) {
     const { page, ctx } = await openSite(browser, base, { size, theme, fixedTime: VAST_MOMENT });
@@ -81,7 +102,7 @@ for (const size of ['desktop', 'telefoon']) {
     await page.addStyleTag({ content: '.dash-sec { content-visibility: visible !important; }' });
     for (const p of PAGES) {
       await gotoPage(page, size, p);
-      await page.waitForTimeout(250);
+      await settle(page);
       await page.screenshot({ path: join(uit, [p.key, size, theme].join('-') + '.png'), fullPage: true, animations: 'disabled' });
       n++;
     }
@@ -97,6 +118,7 @@ for (const size of ['desktop', 'telefoon']) {
       if (tk) {
         await page.waitForFunction(() => { const d = document.getElementById('detail'); return d && !d.hidden; }, null, { timeout: 8000 });
         await page.waitForTimeout(700);
+        await settle(page);
         await page.screenshot({ path: join(uit, ['detail', size, theme].join('-') + '.png'), fullPage: true, animations: 'disabled' });
         n++;
       }

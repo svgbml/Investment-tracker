@@ -5,7 +5,7 @@
 //
 // Wat getest wordt:
 //   XIRR, TWR, drawdown, risicoklasse (srri), samenhang (correlatie), kwantiel,
-//   Monte Carlo (mcSimulate), box 3, het geschiedenismodel (histModel), eigenschappen met 500 willekeurige gevallen (XIRR, TWR, FIFO) en de opmaakhulpjes eur, seur, spct, spct1, money, PCT0, P1, esc en tpl.
+//   Monte Carlo (mcSimulate), box 3, het geschiedenismodel (histModel), eigenschappen met 500 willekeurige gevallen (XIRR, TWR, FIFO, vrij saldo door de tijd) en de opmaakhulpjes eur, seur, spct, spct1, money, PCT0, P1, esc en tpl.
 //
 // Draaien: node tools/test-reken.mjs
 //          node tools/test-reken.mjs --alles    ook de geslaagde tests tonen
@@ -21,6 +21,8 @@ const { page, ctx, errors } = await openSite(browser, base, { size: 'desktop', t
 await page.evaluate(() => loadViewScripts('analyse'));
 
 const results = await page.evaluate(() => {
+  // Bij een mislukte saldotest de gegevens van dat geval meegeven, zodat het na te rekenen is
+  globalThis.SALDO_DEBUG = true;
   const out = [];
   const near = (a, b, eps) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= (eps == null ? 1e-9 : eps);
   // Intl zet een vast spatieteken tussen munt en getal; voor het vergelijken maken we dat een gewone spatie
@@ -258,6 +260,64 @@ const results = await page.evaluate(() => {
       return true;
     });
   } finally { M = echtM; }
+
+  // ================= Vrij saldo door de tijd (cashModel, idee 25) =================
+  // Willekeurige aankopen, verkopen en stortingen over 10 weken met vaste koersen. Dan geldt: de lijn beleggingen plus
+  // vrij saldo springt niet bij een aan- of verkoop, het saldo komt nooit onder nul, en een storting is wel een sprong.
+  // M wordt tijdelijk vervangen door de verzonnen gegevens en daarna teruggezet.
+  {
+    const KEYS = ['cash', 'cashAt', 'cashHist', 'tx', 'deposits', 'weeks', 'lastT', '_cash'];
+    const keep = Object.fromEntries(KEYS.map((k) => [k, M[k]]));
+    const W7 = 7 * DAY, t0 = Date.UTC(2026, 0, 5, 9);
+    const geval = (r, metTijd, metVerloop) => {
+      const ev = [];   // { t, kind: 'dep'|'buy'|'sell', v }
+      let cash = 0, inv = 0;
+      ev.push({ t: t0, kind: 'dep', v: 1000 }); cash = 1000;
+      for (let i = 1; i < 60; i++) {
+        const t = t0 + i * DAY + Math.floor(r() * 8) * HOUR + 30 * 60000;
+        const x = r();
+        if (x < 0.12) { const v = Math.round(50 + r() * 450); ev.push({ t, kind: 'dep', v }); cash += v; }
+        else if (x < 0.55 && cash > 10) { const v = Math.round(cash * (0.2 + r() * 0.8) * 100) / 100; ev.push({ t, kind: 'buy', v }); cash -= v; inv += v; }
+        else if (x < 0.8 && inv > 10) { const v = Math.round(inv * (0.1 + r() * 0.6) * 100) / 100; ev.push({ t, kind: 'sell', v }); cash += v; inv -= v; }
+      }
+      const end = t0 + 62 * DAY;
+      const state = (t) => { let c = 0, iv = 0, nd = 0; ev.forEach((e) => { if (e.t <= t) { if (e.kind === 'dep') { c += e.v; nd += e.v; } else if (e.kind === 'buy') { c -= e.v; iv += e.v; } else { c += e.v; iv -= e.v; } } }); return { c, iv, nd }; };
+      const weeks = [];
+      for (let t = t0 + 5 * DAY; t < end; t += W7) { const st = state(t); weeks.push({ t, cash: Math.round(st.c * 100) / 100, netDeposits: st.nd }); }
+      const trades = ev.filter((e) => e.kind !== 'dep').map((e) => ({ t: e.t, net: e.v, side: e.kind === 'sell' ? 'SELL' : 'BUY' }));
+      Object.assign(M, {
+        cash: Math.round(state(end).c * 100) / 100, cashAt: end, lastT: end, weeks,
+        tx: { has: true, trades, list: trades, byTk: new Map() },
+        deposits: metTijd ? ev.filter((e) => e.kind === 'dep').map((e) => ({ t: e.t, v: e.v })) : [],
+        // Met het verloop van de Worker: elke verandering van het saldo (oplopend in tijd, zoals deriveModel het zet)
+        cashHist: metVerloop ? ev.map((e) => ({ t: e.t, c: Math.round(state(e.t).c * 100) / 100 })) : [],
+      });
+      delete M._cash;
+      const K = cashModel();
+      if (!K) return 'geen model';
+      const line = (t) => state(t).iv + K.at(t);
+      for (const e of ev) {
+        if (e.t === t0) continue;
+        const jump = line(e.t + 1) - line(e.t - 1);
+        if (e.kind !== 'dep' && Math.abs(jump) > 0.02) return e.kind + ' op dag ' + Math.round((e.t - t0) / DAY) + ' geeft een sprong van ' + jump.toFixed(2) + (globalThis.SALDO_DEBUG ? ' ' + JSON.stringify({ e, voor: K.at(e.t - 1), na: K.at(e.t + 1), echt: [state(e.t - 1).c, state(e.t + 1).c], weeks: weeks.map((w) => [Math.round((w.t - t0) / DAY), w.cash]), ev: ev.map((x) => [((x.t - t0) / DAY).toFixed(2), x.kind, x.v]).slice(0, 40) }) : '');
+        if (e.kind === 'dep' && metTijd && Math.abs(jump - e.v) > 0.02) return 'storting van ' + e.v + ' geeft een sprong van ' + jump.toFixed(2);
+      }
+      for (let t = t0 - DAY; t <= end; t += 3 * HOUR) if (K.at(t) < 0) return 'saldo onder nul op ' + new Date(t).toISOString();
+      if (metTijd) for (let t = t0; t <= end; t += 5 * HOUR) { const d = K.at(t) - state(t).c; if (Math.abs(d) > 0.02) return 'saldo wijkt ' + d.toFixed(2) + ' af op ' + new Date(t).toISOString(); }
+      // Zonder tijdstippen van stortingen: na de eerste weekmeting komt elke storting ergens terug als sprong, samen
+      // even groot (daarvoor rekent het model terug langs de orders en blijft wat over is als beginsaldo staan)
+      if (!metTijd) { const a = weeks[0].t; const tot = line(end) - line(a); const want = state(end).nd - state(a).nd; if (Math.abs(tot - want) > 0.05) return 'na de eerste weekmeting ' + tot.toFixed(2) + ' tegenover gestort ' + want; }
+      return true;
+    };
+    try {
+      eigenschap('saldoverloop met stortingen met tijdstip: geen sprong bij aan- en verkoop, storting wel', (r) => geval(r, true, false));
+      eigenschap('saldoverloop zonder tijdstip van stortingen: geen sprong bij aan- en verkoop, nooit onder nul', (r) => geval(r, false, false));
+      eigenschap('saldoverloop met het verloop van de Worker', (r) => geval(r, true, true));
+    } finally {
+      KEYS.forEach((k) => { if (keep[k] === undefined) delete M[k]; else M[k] = keep[k]; });
+      delete M._cash; if (keep._cash !== undefined) M._cash = keep._cash;
+    }
+  }
 
   // ================= Geschiedenismodel (bouwsteen fase 3) =================
   {

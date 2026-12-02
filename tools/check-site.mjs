@@ -51,6 +51,15 @@ if (vers.size !== 1 || !cache || !vers.has(cache[1]) || !ver || ver[1] !== cache
 for (const m of index.matchAll(/src="(js\/[^"?]+)/g)) if (!files.includes(m[1].slice(3))) fail('index.html laadt ' + m[1] + ', dat bestand bestaat niet');
 files.forEach((f) => { if (!sw.includes('./js/' + f)) fail('js/' + f + ' staat niet in de cachelijst van sw.js'); });
 
+// 3b. De bedrijvenlijst van de site is dezelfde als die van de Worker (maak hem opnieuw met node tools/bedrijven.mjs)
+{
+  const { bedrijvenJson } = await import('./bedrijven.mjs');
+  let cur = '';
+  try { cur = readFileSync(join(root, 'bedrijven.json'), 'utf8'); } catch (e) { cur = ''; }
+  if (cur !== bedrijvenJson()) fail('docs/bedrijven.json wijkt af van worker/src/bedrijven.js; draai node tools/bedrijven.mjs');
+  if (!sw.includes('./bedrijven.json')) fail('bedrijven.json staat niet in de cachelijst van sw.js');
+}
+
 // 4a. index.html: elk blok-element afgesloten en geen id dubbel (na samenvoegen bleven er eens een <section> en een </div> scheef staan)
 {
   const html = index.replace(/<!--[\s\S]*?-->/g, '');
