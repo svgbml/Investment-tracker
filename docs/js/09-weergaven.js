@@ -513,12 +513,16 @@ function renderAccount() {
   const facts = kvList([
     ['Beleggingen nu', eur(M.totalValue)],
     ['Vrij saldo', M.cash != null ? eur(cash) + ' (stand ' + (M.cashAt && M.cashAt > (lw ? lw.t : 0) + DAY ? fDT.format(M.cashAt) : fDM.format(M.cashAt || lw.t)) + ')' : 'na de eerste weekmeting'],
+  ].concat(M.cashParts ? [
+    // Zoals Trading 212 het saldo opsplitst; geld dat net in een pie is gezet staat soms zowel in pies als bij de orders
+    ['Saldo bij Trading 212', 'vrij ' + eur(M.cashParts.free || 0) + ' · in pies ' + eur(M.cashParts.pies || 0) + ' · voor orders ' + eur(M.cashParts.orders || 0)],
+  ] : []).concat(isNum(M.cashT212) ? [['Totaal volgens Trading 212', eur(M.cashT212) + ' (vrij saldo is dit totaal min de posities)']] : []).concat([
     ['Netto gestort', lw ? eur(lw.netDeposits) : '–'],
     ['Resultaat nu', lw ? seur(total - lw.netDeposits) + ' (' + spct1((total - lw.netDeposits) / lw.netDeposits) + ')' : '–', lw ? tone(total - lw.netDeposits) : ''],
     ['Ongerealiseerd', seur(unreal), tone(unreal)],
     ['Posities', String(M.companies.length)],
     ['Grootste positie', sorted[0] ? sorted[0].tk + ', ' + pctOf(sorted[0].value) : '–'],
-  ]);
+  ]));
 
   const secTile = (M.mk.ok ? sectorTiles()[0] : '') + accountsSummaryTile() + idleCashTile();
   const tiles = [

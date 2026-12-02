@@ -1111,13 +1111,13 @@ async function tick(env, now, force) {
       // Vrij saldo bij elke meting (anders alleen in de weeksnapshot, en dan klopt de accountwaarde niet na een aankoop)
       try {
         const sum = await t212(env, '/api/v0/equity/account/summary');
-        const cash = num(sum.cash && sum.cash.availableToTrade) + num(sum.cash && sum.cash.inPies) + num(sum.cash && sum.cash.reservedForOrders);
+        const cs = cashOf(sum, positions.reduce((t, x) => t + num(x.walletImpact && x.walletImpact.currentValue), 0)), cash = cs.cash;
         // Geld dat stilstaat (idee 6): sinds wanneer staat er minstens CASH_IDLE_MIN vrij, en wat was de laagste stand
         // sindsdien (dat bedrag stond de hele tijd stil). Gaat mee in dezelfde kv-regel, dus geen extra schrijfactie.
         const prevCash = await cashNowOf(env), c = r2(cash);
         const was = prevCash && prevCash.idle && prevCash.idle.since ? prevCash.idle : null;
         const idle = c >= CASH_IDLE_MIN ? (was ? { since: was.since, low: Math.min(Number(was.low) || c, c) } : { since: isoLocal(ts), low: c }) : null;
-        await setKv(env, 'cash_now', JSON.stringify(Object.assign({ cash: c, at: isoLocal(ts) }, idle ? { idle } : {})));
+        await setKv(env, 'cash_now', JSON.stringify(Object.assign({ cash: c, at: isoLocal(ts), parts: cs.parts }, cs.t212 != null ? { t212: cs.t212 } : {}, idle ? { idle } : {})));
       } catch (e) { console.error('saldo', e); }
       try { const m = await alertMoves(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('meldingen', e); }
       try { const m = await checkPriceAlerts(env, rows, now); if (m) msgs.push(m); } catch (e) { console.error('koersalarm', e); }
@@ -1327,8 +1327,8 @@ async function takePeildatum(env, year) {
   const sum = await t212(env, '/api/v0/equity/account/summary');
   await sleep(1100);
   const positions = await t212(env, '/api/v0/equity/positions');
-  const cash = num(sum.cash && sum.cash.availableToTrade) + num(sum.cash && sum.cash.inPies) + num(sum.cash && sum.cash.reservedForOrders);
   const inv = positions.reduce((s, x) => s + num(x.walletImpact.currentValue), 0);
+  const cash = cashOf(sum, inv).cash;
   const rec = {
     date: year + '-01-01', taken: isoLocal(Date.now()), cash: r2(cash), investments: r2(inv), total: r2(inv + cash),
     positions: positions.map((x) => ({ ticker: shortTicker(x.instrument.ticker), name: x.instrument.name, isin: x.instrument.isin || null,
@@ -1487,6 +1487,21 @@ async function batchChunks(env, stmts) {
   for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
 }
 
+// Vrij saldo uit het accountoverzicht van Trading 212. Zonder totaal: vrij + in pies + gereserveerd voor orders.
+// Geeft Trading 212 zelf een totaal (totalValue), dan is dat leidend: vrij saldo = dat totaal min de posities. Zo telt
+// geld dat tegelijk als "in pies" en als "gereserveerd voor orders" staat (net gestort en in een pie gezet, de orders
+// lopen nog) niet dubbel, en klopt de accountwaarde met wat de app van Trading 212 laat zien.
+function cashOf(sum, posValue) {
+  const c = (sum && sum.cash) || {};
+  const parts = { free: r2(num(c.availableToTrade)), pies: r2(num(c.inPies)), orders: r2(num(c.reservedForOrders)) };
+  const summed = r2(parts.free + parts.pies + parts.orders);
+  const tot = numOrNull(sum && sum.totalValue);
+  if (tot != null && tot > 0 && isFinite(posValue)) {
+    const cash = r2(Math.max(0, tot - posValue));
+    return { cash, parts, t212: r2(tot), summed };
+  }
+  return { cash: summed, parts, t212: null, summed };
+}
 // Laatst gemeten vrij saldo (bij elke meting bijgewerkt), met idle: sinds wanneer het minstens CASH_IDLE_MIN is
 const CASH_IDLE_MIN = 100;
 async function cashNowOf(env) {
@@ -1502,11 +1517,11 @@ async function weeklySnapshot(env, now, force) {
   await sleep(1100);
   const positions = await t212(env, '/api/v0/equity/positions');
   const netDeposits = await netDepositsNow(env);
-  const cash = num(sum.cash && sum.cash.availableToTrade) + num(sum.cash && sum.cash.inPies) + num(sum.cash && sum.cash.reservedForOrders);
   // Waarde en kostprijs uit de posities zelf: investments.currentValue en totalCost van
   // Trading 212 bevatten ook cash (bijv. in pies), dus die optellen bij de cash telt dubbel.
   const posValue = positions.reduce((s, p) => s + num(p.walletImpact.currentValue), 0);
   const posCost = positions.reduce((s, p) => s + num(p.walletImpact.totalCost), 0);
+  const cash = cashOf(sum, posValue).cash;
   const account = r2(posValue + cash);
 
   const stmts = [env.DB.prepare('INSERT OR REPLACE INTO weeks (date, account_value, net_deposits, cash, cost_basis, source) VALUES (?,?,?,?,?,?)')
@@ -4577,7 +4592,8 @@ function scaleMoney(d) {
   (d.weeks || []).forEach((w) => obj(w, ['accountValue', 'netDeposits', 'cash', 'costBasis', 'investmentsValue', 'unrealized', 'totalResult', 'weekChange', 'newDeposits', 'weekResult']));
   (d.peil || []).forEach((p) => { obj(p, ['total', 'investments', 'cash']); p.positions = []; });
   Object.values(d.posExtra || {}).forEach((x) => obj(x, ['fx', 'cost', 'qty']));
-  obj(d.cashNow, ['cash']);
+  obj(d.cashNow, ['cash', 't212']);
+  if (d.cashNow) { obj(d.cashNow.parts, ['free', 'pies', 'orders']); obj(d.cashNow.idle, ['low']); }
   (((d.ext2 || {}).pies || {}).list || []).forEach((x) => obj(x, ['invested', 'value', 'result', 'cash', 'divGained', 'goal']));
   ((d.ext2 || {}).interest || []).forEach((x) => obj(x, ['amount']));
   if (d.events) {

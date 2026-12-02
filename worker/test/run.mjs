@@ -2762,6 +2762,39 @@ await test('geen dubbele metingen: onveranderd alleen het totaal, elk uur alles,
   }
 });
 
+await test('vrij saldo: het totaal van Trading 212 is leidend, geld in een pie met lopende orders telt niet dubbel', async () => {
+  const T = WM._test;
+  const round = async (t, summary) => {
+    routes = [[/t212\.test\/api\/v0\/equity\/positions/, reply(T212_POS)], [/t212\.test\/api\/v0\/equity\/account\/summary/, reply(summary)]];
+    setKv('hk_hour', String(T.hourStart(t)));
+    const pending = [];
+    await W.scheduled({ cron: '*/10 * * * *', scheduledTime: t }, env, { waitUntil: (p) => { pending.push(p); } });
+    await Promise.all(pending);
+    return JSON.parse(kv('cash_now'));
+  };
+  const t1 = Date.parse('2031-03-06T10:00:00Z');
+  try {
+    // Posities samen 920; 101 net gestort en in een pie gezet: staat zowel in pies als gereserveerd voor de orders
+    let c = await round(t1, { currency: 'EUR', cash: { availableToTrade: 20, inPies: 101, reservedForOrders: 101 }, totalValue: 1041 });
+    assert.equal(c.cash, 121, 'vrij saldo = totaal van Trading 212 min de posities');
+    assert.equal(c.t212, 1041);
+    assert.deepEqual(c.parts, { free: 20, pies: 101, orders: 101 }, 'de onderdelen gaan mee voor de uitleg');
+    // Zonder totaal in het antwoord: de som zoals voorheen
+    c = await round(t1 + 600e3, { currency: 'EUR', cash: { availableToTrade: 20, inPies: 5, reservedForOrders: 10 } });
+    assert.equal(c.cash, 35);
+    assert.ok(!('t212' in c));
+    // Totaal lager dan de posities (andere momentopname): nooit een negatief saldo
+    c = await round(t1 + 1200e3, { currency: 'EUR', cash: { availableToTrade: 0 }, totalValue: 900 });
+    assert.equal(c.cash, 0);
+  } finally {
+    DB.db.prepare('DELETE FROM intraday WHERE ts >= ?').run(t1);
+    setKv('meas_last', '');
+    setKv('cash_now', JSON.stringify({ cash: 80, at: '2026-11-18T12:00:00' }));
+    await T.invalidateSeries(env);
+    routes = [];
+  }
+});
+
 await test('geld dat stilstaat: sinds wanneer minstens 100 euro vrij staat en de laagste stand (idee 6)', async () => {
   const T = WM._test;
   const round = async (t, cash) => {
