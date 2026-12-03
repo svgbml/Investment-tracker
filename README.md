@@ -170,6 +170,14 @@ Zet ze aan op de website onder *Instellingen → Koppelingen en functies*. Sleut
 | Waar komt dit getal vandaan, logaritmische schaal, en leren van je eigen cijfers: crash naspelen, lessen, denkfouten, jaarbrief en een overzicht voor je naasten | Trading 212; maandkoersen van de OESO (vast in de site) | niets extra |
 | Eén bedrijf, pie of doel delen met een eigen link; zien welke bedrijven je allebei hebt | je eigen Worker | niets extra |
 | Geschiedenis ophalen bij Trading 212, ontbrekende meetdagen berekenen, een dag verbeteren of uitsluiten (met logboek en terugdraaien), export naar Portfolio Performance en Ghostfolio, dagboek als Markdown | Trading 212 | leesrecht op je geschiedenis |
+| Soorten beleggingen: aandelen, aandelenfondsen, obligaties, goud, grondstoffen en geldmarkt, met een eigen correctie per positie; obligaties uitgelegd; de samenstelling van elk aandelenfonds inlezen; hoe anders je bent dan de S&P 500 | Trading 212, OpenFIGI; je eigen invoer uit het factsheet | niets extra |
+| Politici en insiders achteraf: hoeveel de koers al bewoog voor de melding, en daarna | Huis en Senaat, SEC, koersen van de Worker | een koersbron |
+| Nieuws over hetzelfde verhaal als één blok, sorteren op hoeveel geld je in het bedrijf hebt, vragen noteren voor de kwartaalcijfers, en per positie één zin waarom je hem hebt | Finnhub en de andere nieuwsbronnen; je eigen Worker | een nieuwsbron |
+| Controle van je cijfers: sluitende rekening, melding als een onderdeel stilstaat, rare koerssprongen, een bolletje bij oude gegevens, een maandafsluiting, en het databaseverbruik per onderdeel | je eigen Worker | pushmeldingen aan voor de meldingen |
+| Terugkijken: klik op een storting in de grafiek, rentebesluiten in de grafiek, resultaat op rustige en onrustige dagen, eigen hoofdstukken, wat omzetten opleverde, een jaar eerder begonnen, en in één keer of gespreid inleggen | Trading 212, FRED | niets extra |
+| Een gouden rand om de dagen waarop je beter was dan de S&P 500; gemiddelden per weekdag en uur laten zien of ze toeval kunnen zijn | Trading 212, FRED | niets extra |
+| Orderscherm: vooraf nagekeken (beurs open, aantal, vrij saldo), je verdeling voor en na de order, uitleg bij geweigerde orders, en aankopen uit één pie als één regel | Trading 212 | kopen en verkopen aan |
+| Discord-berichten met kleur en een link, je stand als stille melding die zichzelf vervangt, drie Android-widgets (KWGT) en bediening met één hand | je eigen Worker | een Discord-webhook, pushmeldingen of de app KWGT |
 | Jaararchief en maandelijkse herstelproef van je reservekopie; melding als je Worker achterloopt; anoniem foutpakket | Cloudflare R2; de site | R2-bucket `BACKUP` voor de eerste twee |
 
 ## Wat er in de repository staat

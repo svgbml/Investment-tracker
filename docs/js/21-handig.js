@@ -8,6 +8,15 @@
 // (gemaakt met node tools/changelog.mjs); hieronder staat alleen wat de gebruiker merkt.
 // Bij een nieuwe versie: zet de regels van die versie bovenaan, met VERSION uit js/01-basis.js als sleutel.
 const WHATS_NEW = {
+  v122: [
+    'Een gouden rand om de dagen waarop je beter was dan de S&P 500 (Overzicht, Resultaat per dag).',
+    'Goud en obligaties tellen niet meer mee als brede fondsen, en je kunt van elk aandelenfonds de lijst met bedrijven inlezen.',
+    'Je tracker controleert zichzelf: hij meldt het als je rekening niet sluit of als een onderdeel stilstaat.',
+    'Klik op een storting in de grafiek en zie wat dat geld deed. Gemiddelden laten zien of ze toeval kunnen zijn.',
+    'Nieuws over hetzelfde verhaal staat bij elkaar, en je ziet wat de koers al deed voordat je van een transactie van een politicus wist.',
+    'Het orderscherm kijkt vooraf na of je order kan, geweigerde orders krijgen uitleg en aankopen uit één pie zijn één regel.',
+    'Discord-berichten met kleur en een link, drie Android-widgets en bediening met één hand.',
+  ],
   v120: [
     'Netto gestort en Totaal resultaat tellen een nieuwe storting meteen mee, en niet pas na de weekmeting van zaterdag.',
     'Een aankoop telt niet meer als winst van die dag, en kleine bijkopen gelden niet meer als aandelensplitsing. Koersen die daardoor verkeerd stonden, worden hersteld.',

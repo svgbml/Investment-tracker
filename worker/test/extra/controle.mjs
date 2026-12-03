@@ -6,7 +6,7 @@ export default async ({ test, assert, kv, setKv, DB, env, nep, reply, req, jsonO
   const E = Object.assign(Object.create(env), { DISCORD_WEBHOOK: 'https://discord.com/api/webhooks/123456789012345678/' + 'a'.repeat(60) });
   const J = (k) => JSON.parse(kv(k) || 'null');
   const berichten = [];
-  const discord = () => nep([[/discord\.com/, (u, init) => { berichten.push(JSON.parse(init.body).content); return new Response(null, { status: 204 }); }]]);
+  const discord = () => nep([[/discord\.com/, (u, init) => { JSON.parse(init.body).embeds.forEach((b) => berichten.push(b.title + ' ' + b.description)); return new Response(null, { status: 204 }); }]]);
 
   await test('rekening: een storting die een dag later binnenkomt is geen sprong, een blijvend verschil wel', async () => {
     let st = rekVolgende(null, 12, 25, 'd1');
