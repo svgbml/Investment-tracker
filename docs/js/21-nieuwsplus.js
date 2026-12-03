@@ -140,9 +140,12 @@ function earnEventsOf(tk, held) {
   const eps = (R.eps || []).filter((x) => isNum(x.pct)).slice(0, 4);
   const lastEv = (ev.lastEarnings || []).filter(hit)[0] || null;
   const lastEps = (R.eps || []).map((x) => Object.assign({}, x, { t: ymd(x.period) })).filter((x) => x.t != null).sort((a, b) => b.t - a.t)[0] || null;
+  // period is het einde van het kwartaal; de dag van de cijfers zelf komt uit de agenda
+  const repT = lastEv ? ymd(lastEv.date) : null;
+  if (lastEps) lastEps.t = repT != null ? repT : Math.min(lastEps.t, today);
   const mv = typeof earningsMoves === 'function' ? earningsMoves(tk) : [];
   const usual = mv.length ? mean(mv.map((m) => Math.abs(m.move))) : null;
-  return { next, eps, lastEv, lastEps, moves: mv, usual };
+  return { next, eps, lastEv, repT, lastEps, moves: mv, usual };
 }
 const epsSurprise = (x) => (isNum(x.pct) ? spct1(x.pct / 100) : '–');
 // Tekst bij gerapporteerde cijfers; de SEC geeft alleen de werkelijke winst, zonder verwachting
@@ -186,7 +189,7 @@ function earnSeasonRows() {
     const E = earnEventsOf(k.tk, k.held);
     const t = E.next ? ymd(E.next.date) : null;
     if (t != null && t <= today + 28 * DAY) soon.push(Object.assign({}, k, { t, epsEst: E.next.epsEst, usual: E.usual, last: E.lastEps }));
-    const rep = E.lastEps && E.lastEps.t >= today - 28 * DAY ? E.lastEps : null;
+    const rep = E.lastEps && E.repT != null && E.repT >= today - 28 * DAY ? E.lastEps : null;
     if (rep) done.push(Object.assign({}, k, { t: rep.t, eps: rep }));
   });
   soon.sort((a, b) => a.t - b.t);

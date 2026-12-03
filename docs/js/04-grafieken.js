@@ -680,16 +680,16 @@ function patternTiles(tk, s) {
 
 // Kerncijfers van de portefeuille (kaarten), gedeeld door desktop en telefoon
 function kpiCards() {
-  const W = M.weeks, last = W[W.length - 1];
+  const W = M.weeks, newDep = depositsBetween(Date.now() - 7 * DAY, Date.now());
   const wk = (f) => W.filter((w) => isNum(w[f])).map((w) => ({ t: w.t, v: w[f] }));
   const unreal = sum(M.companies.map((c) => (isNum(c.unreal) ? c.unreal : 0)));
   const none = M.canImport ? 'Nog geen weekmeting' : 'De eerste weekmeting volgt zaterdag';
   return [
     clickable(stat('Accountwaarde', eur(M.accountNow), M.cash != null ? 'beleggingen ' + eur(M.totalValue) + ' + ' + eur(M.cash) + ' vrij saldo' : 'alleen beleggingen; vrij saldo volgt na een weekmeting', '',
       spark(wk('accountValue').concat(M.lastT ? [{ t: M.lastT, v: M.accountNow }] : []), C.accent)), '@account', 'Accountwaarde: bekijk waar je geld zit'),
-    last ? clickable(stat('Netto gestort', eur(last.netDeposits), isNum(last.newDeposits) && last.newDeposits ? seur(last.newDeposits) + ' in de laatste week' : 'geen storting in de laatste week', '', spark(wk('netDeposits'), C.ink2)), DEP, 'Netto gestort: bekijk je stortingen', 'Stortingen')
+    isNum(M.netDep) ? clickable(stat('Netto gestort', eur(M.netDep), Math.abs(newDep) >= 0.01 ? seur(newDep) + ' in de laatste week' : 'geen storting in de laatste week', '', spark(wk('netDeposits').concat(M.lastT ? [{ t: M.lastT, v: M.netDep }] : []), C.ink2)), DEP, 'Netto gestort: bekijk je stortingen', 'Stortingen')
       : stat('Netto gestort', '–', none, '', ''),
-    last ? clickable(stat('Totaal resultaat', seur(last.totalResult), spct(last.totalResultPct) + ' op je inleg', tone(last.totalResult), spark(wk('totalResult'), toneColor(last.totalResult))), RES, 'Totaal resultaat: bekijk waar het vandaan komt', 'Opbouw')
+    isNum(M.result) ? clickable(stat('Totaal resultaat', seur(M.result), spct(M.resultPct) + ' op je inleg', tone(M.result), spark(wk('totalResult').concat(M.lastT ? [{ t: M.lastT, v: M.result }] : []), toneColor(M.result))), RES, 'Totaal resultaat: bekijk waar het vandaan komt', 'Opbouw')
       : stat('Totaal resultaat', '–', none, '', ''),
     clickable(stat('Ongerealiseerd', seur(unreal), 'open posities, nu', tone(unreal), spark(wk('unrealized'), toneColor(unreal))), RES, 'Ongerealiseerd: bekijk het per positie', 'Per positie'),
   ];

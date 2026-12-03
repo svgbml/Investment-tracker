@@ -75,7 +75,7 @@ interface TrackerEvents {
   updated?: string;
   fmp?: boolean;
   errors?: string[];
-  received?: Array<{ ticker?: string; date?: string; amount?: number; perShare?: number; qty?: number; [k: string]: any }>;
+  received?: Array<{ ticker?: string; date?: string; amount?: number; perShare?: number | null; qty?: number | null; [k: string]: any }>;
   earnings?: Array<{ ticker?: string; symbol?: string; date?: string; epsEst?: number; revEst?: number; src?: string; [k: string]: any }>;
   dividends?: Array<{ ticker?: string; date?: string; amount?: number; perShare?: number; declared?: string; exDate?: string; frequency?: string; prevPerShare?: number; chgPct?: number; chgEur?: number | null; [k: string]: any }>;
   lastEarnings?: Array<{ ticker?: string; date?: string; eps?: number; epsEst?: number; [k: string]: any }>;

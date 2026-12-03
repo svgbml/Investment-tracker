@@ -139,7 +139,7 @@ function scaleMoney(d) {
   (d.weeks || []).forEach((w) => obj(w, ['accountValue', 'netDeposits', 'cash', 'costBasis', 'investmentsValue', 'unrealized', 'totalResult', 'weekChange', 'newDeposits', 'weekResult']));
   (d.peil || []).forEach((p) => { obj(p, ['total', 'investments', 'cash']); p.positions = []; });
   Object.values(d.posExtra || {}).forEach((x) => obj(x, ['fx', 'cost', 'qty']));
-  obj(d.cashNow, ['cash', 't212']);
+  obj(d.cashNow, ['cash', 't212', 'dep']);
   if (d.cashNow) { obj(d.cashNow.parts, ['free', 'pies', 'orders']); obj(d.cashNow.idle, ['low']); (d.cashNow.hist || []).forEach((h) => { h[1] = sc(h[1]); }); }
   (((d.ext2 || {}).pies || {}).list || []).forEach((x) => obj(x, ['invested', 'value', 'result', 'cash', 'divGained', 'goal']));
   ((d.ext2 || {}).interest || []).forEach((x) => obj(x, ['amount']));

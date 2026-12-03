@@ -66,7 +66,7 @@ function moversModel() {
   let mine = M.tot.changePct;
   if (bench && bench.c.base && M.tot.base && bench.c.base.kind !== M.tot.base.kind) {
     const k = M.lastT == null ? null : dayKey(M.lastT);
-    const pts = (M.intra.get(TOTAL) || []).filter((p) => dayKey(p.t) === k);
+    const pts = marketSeries(TOTAL, 'today').filter((p) => dayKey(p.t) === k);   // zonder de sprong van een aankoop
     mine = pts.length > 1 && pts[0].v > 0 ? pts[pts.length - 1].v / pts[0].v - 1 : null;
   }
   return { up, down, bench, mine, diff: bench && isNum(mine) && isNum(bench.c.changePct) ? mine - bench.c.changePct : null };
@@ -519,8 +519,8 @@ function renderAccount() {
     // Zoals Trading 212 het saldo opsplitst; geld dat net in een pie is gezet staat soms zowel in pies als bij de orders
     ['Saldo bij Trading 212', 'vrij ' + eur(M.cashParts.free || 0) + ' · in pies ' + eur(M.cashParts.pies || 0) + ' · voor orders ' + eur(M.cashParts.orders || 0)],
   ] : []).concat(isNum(M.cashT212) ? [['Totaal volgens Trading 212', eur(M.cashT212) + ' (vrij saldo is dit totaal min de posities)']] : []).concat([
-    ['Netto gestort', lw ? eur(lw.netDeposits) : '–'],
-    ['Resultaat nu', lw ? seur(total - lw.netDeposits) + ' (' + spct1((total - lw.netDeposits) / lw.netDeposits) + ')' : '–', lw ? tone(total - lw.netDeposits) : ''],
+    ['Netto gestort', isNum(M.netDep) ? eur(M.netDep) : '–'],
+    ['Resultaat nu', isNum(M.result) ? seur(M.result) + ' (' + spct1(M.resultPct) + ')' : '–', tone(M.result)],
     ['Ongerealiseerd', seur(unreal), tone(unreal)],
     ['Posities', String(M.companies.length)],
     ['Grootste positie', sorted[0] ? sorted[0].tk + ', ' + pctOf(sorted[0].value) : '–'],
@@ -990,8 +990,7 @@ function signedBars(parts) {
 }
 
 function renderResultView() {
-  const lw = M.lastWeek, total = M.accountNow;
-  const res = lw && isNum(lw.netDeposits) ? total - lw.netDeposits : null;
+  const total = M.accountNow, res = M.result;
   const unreal = sum(M.companies.map((c) => (isNum(c.unreal) ? c.unreal : 0)));
   const T = M.tx;
   const fxE = T.has && isNum(T.fx) ? T.fx : null;
@@ -1009,8 +1008,8 @@ function renderResultView() {
   const build = '<section class="tile pad span-2"><h3>Waar je resultaat vandaan komt</h3>' + signedBars(parts) +
     '<div style="margin-top:12px">' + kvList([
       ['Accountwaarde nu', eur(total)],
-      ['Netto gestort', lw ? eur(lw.netDeposits) : '–'],
-      ['Totaal resultaat', isNum(res) ? seur(res) + ' (' + spct1(res / lw.netDeposits) + ')' : '–', tone(res)],
+      ['Netto gestort', isNum(M.netDep) ? eur(M.netDep) : '–'],
+      ['Totaal resultaat', isNum(res) ? seur(res) + ' (' + spct1(M.resultPct) + ')' : '–', tone(res)],
       ['Waarvan open posities', seur(unreal), tone(unreal)],
       ['Betaalde kosten (zitten al in de bedragen)', T.has ? eur(T.fees) : '–'],
     ]) + '</div><p class="sub" style="margin-top:8px">Koers en valuta uit je posities, verkopen en kosten uit je orders, dividend uit Trading 212. "Overig" is wat overblijft: resultaat van vóór je orderhistorie, rente op je saldo en afronding.</p></section>';
@@ -1019,20 +1018,20 @@ function renderResultView() {
   const bestW = W.slice().sort((a, b) => b.weekResult - a.weekResult)[0], worstW = W.slice().sort((a, b) => a.weekResult - b.weekResult)[0];
   const perf = '<section class="tile pad"><h3>Rendement</h3><div class="inset">' +
     spark(M.weeks.filter((w) => isNum(w.totalResult)).map((w) => ({ t: w.t, v: w.totalResult })), toneColor(res), 'spark tall') + '</div>' + kvList([
-      ['Op je inleg', isNum(res) && lw.netDeposits ? spct1(res / lw.netDeposits) : '–', tone(res)],
+      ['Op je inleg', isNum(M.resultPct) ? spct1(M.resultPct) : '–', tone(res)],
       ['Zonder stortingen (tijdgewogen)', W.length ? spct1(idx - 1) + ' over ' + W.length + ' weken' : '–', tone(idx - 1)],
       ['Weken met winst', W.length ? W.filter((w) => w.weekResultPct > 0).length + ' van ' + W.length : '–'],
       ['Beste week', bestW ? seur(bestW.weekResult) + ', tot ' + fDM.format(bestW.t) : '–', 'gain'],
       ['Slechtste week', worstW ? seur(worstW.weekResult) + ', tot ' + fDM.format(worstW.t) : '–', 'loss'],
     ]) + '<p class="sub" style="margin-top:8px">Lijn: totaal resultaat per week. Tijdgewogen rendement telt stortingen niet mee, zodat je het kunt vergelijken met een fonds.</p></section>';
-  const head = pseudoHead('Totaal resultaat', isNum(res) ? seur(res) : '–', isNum(res) ? spct1(res / lw.netDeposits) + ' op ' + eur(lw.netDeposits) + ' netto gestort' : 'Na de eerste weekmeting.', tone(res));
+  const head = pseudoHead('Totaal resultaat', isNum(res) ? seur(res) : '–', isNum(res) ? spct1(M.resultPct) + ' op ' + eur(M.netDep) + ' netto gestort' : 'Na de eerste weekmeting.', tone(res));
   const extra = [realisedTile(), fxTile(), inflationTile()].filter(Boolean);
   return pseudoPage('Resultaat', head, [[build, perf], [plTile()].concat(extra)], [build, perf, plTile()].concat(extra));
 }
 
 function renderDepositView() {
-  const lw = M.lastWeek;
-  const W = M.weeks.filter((w) => isNum(w.newDeposits));
+  const lw = M.weeksNow[M.weeksNow.length - 1];
+  const W = M.weeksNow.filter((w) => isNum(w.newDeposits));
   const dep = W.filter((w) => Math.abs(w.newDeposits) >= 0.01);
   const ins = sum(dep.filter((w) => w.newDeposits > 0).map((w) => w.newDeposits)), outs = sum(dep.filter((w) => w.newDeposits < 0).map((w) => w.newDeposits));
   const first = M.weeks[0];
@@ -1040,7 +1039,7 @@ function renderDepositView() {
   const monthly = isNum(M.settings && M.settings.monthly) ? M.settings.monthly : null;
   const guess = typeof monthlyGuess === 'function' ? monthlyGuess() : null;
   const facts = '<section class="tile pad"><h3>In cijfers</h3>' + kvList([
-    ['Netto gestort nu', lw ? eur(lw.netDeposits) : '–'],
+    ['Netto gestort nu', isNum(M.netDep) ? eur(M.netDep) : '–'],
     ['Bij de start van de tracker', first ? eur(first.netDeposits) + ' (' + fDM.format(first.t) + ')' : '–'],
     ['Sindsdien gestort', seur(ins), 'gain'],
     ['Sindsdien opgenomen', outs ? seur(outs) : 'niets', outs ? 'loss' : ''],
@@ -1074,7 +1073,7 @@ function renderDepositView() {
   const list = '<section class="tile pad"><h3>Alle stortingen en opnames</h3>' + (dep.length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Week tot</th><th class="num">Bedrag</th><th class="num">Netto gestort daarna</th></tr></thead><tbody>' +
     dep.slice().reverse().map((w) => '<tr><td>' + esc(fD.format(w.t)) + '</td><td class="num ' + tone(w.newDeposits) + '">' + esc(seur(w.newDeposits)) + '</td><td class="num">' + esc(eur(w.netDeposits)) + '</td></tr>').join('') + '</tbody></table></div>'
     : '<p class="muted">Nog geen stortingen sinds de start van de tracker.</p>') + '<p class="sub" style="margin-top:8px">Per week, het verschil in netto gestort tussen twee weekmetingen.</p></section>';
-  const head = pseudoHead('Netto gestort', lw ? eur(lw.netDeposits) : '–', dep.length ? seur(ins + outs) + ' sinds de start van de tracker, ' + dep.length + (dep.length === 1 ? ' storting' : ' stortingen') + '.' : 'Nog geen stortingen sinds de start van de tracker.');
+  const head = pseudoHead('Netto gestort', isNum(M.netDep) ? eur(M.netDep) : '–', dep.length ? seur(ins + outs) + ' sinds de start van de tracker, ' + dep.length + (dep.length === 1 ? ' storting' : ' stortingen') + '.' : 'Nog geen stortingen sinds de start van de tracker.');
   return pseudoPage('Stortingen', head, [[dual, perM, facts], [list]], [facts, dual, perM, list]);
 }
 

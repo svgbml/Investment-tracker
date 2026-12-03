@@ -85,6 +85,7 @@ const WORKER = {
       .then(() => morningPush(env, at).catch((e) => console.error('ochtend', e)))
       .then(() => newsWatch(env, at.getTime()).catch((e) => console.error('nieuwswacht', e)))
       .then(async () => {
+        if (env.T212_KEY && (await getKv(env, 'orders_synced')) === '') { await setKv(env, 'orders_synced', 'bezig'); return syncOrders(env); }   // net iets gekocht of verkocht; lukt het niet, dan na de handelsuren
         if (marketHours(at)) return null;
         // Buiten de handelsuren: eerst (1x per dag) de orders, anders een portie marktgegevens
         if (env.T212_KEY && (await getKv(env, 'orders_synced')) !== parts(at).day) return syncOrders(env);
@@ -94,6 +95,7 @@ const WORKER = {
           for (const f of perDag()) { try { await f(env, at); } catch (e) { console.error('dagtaak ' + f.name, e); await noteExtError(env, 'dagtaak', f.name + ': ' + String(e && e.message || e).slice(0, 120)); } }
           return 'Dagtaken klaar.';
         }
+        if ((await getKv(env, 'events_meer')) === '1') return refreshEvents(env);   // de rest van de agenda, in porties
         if (await saveMode(env)) return 'Spaarstand: marktgegevens wachten tot na middernacht (UTC).';
         return marketStep(env);
       })

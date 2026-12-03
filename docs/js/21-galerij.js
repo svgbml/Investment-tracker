@@ -49,7 +49,7 @@ function galControls() {
       stat('Resultaat nu', seur(M.tot.change), spct(M.tot.changePct), tone(M.tot.change)) +
       stat('Vrij saldo', eur(M.cash), 'bij de broker', '') +
       stat('Zonder gegevens', '–', 'nog niets gemeten', '') + '</div>'],
-    ['Lijst met waarden (kvList)', kvList([['Accountwaarde', eur(M.accountNow)], ['Netto gestort', eur((M.lastWeek && M.lastWeek.netDeposits) || 0)],
+    ['Lijst met waarden (kvList)', kvList([['Accountwaarde', eur(M.accountNow)], ['Netto gestort', eur(M.netDep || 0)],
       ['Resultaat', seur(M.tot.change), tone(M.tot.change)], ['Onbekend', '–']])],
     ['Balken (bars)', bars([-0.02, 0.01, 0.035, -0.012, 0.004, null].map((v, i) => ({ v, tip: 'dag ' + (i + 1), color: toneColor(v) })))],
     ['Balken, één richting', bars(M.companies.slice(0, 6).map((x) => ({ v: x.value, tip: x.tk, color: C.accent })), true)],

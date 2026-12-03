@@ -103,6 +103,19 @@ await test('Trading 212: stortingen, orders met wisselkosten en ontvangen divide
   assert.equal(div.perShare, 0.25, 'bruto per aandeel uit grossAmountPerShare');
 });
 
+await test('Trading 212: een nieuwe storting telt mee bij de eerstvolgende meting', async () => {
+  const tx = fx('t212-transactions');
+  routes = t212Routes();
+  await req('/api/run', { method: 'POST' });
+  assert.equal((await jsonOf(await req('/api/data'))).cashNow.dep, 900);
+  const items = [{ type: 'DEPOSIT', amount: 300, dateTime: '2026-12-02T14:00:00Z', reference: 'd-3' }].concat(tx.items);
+  routes = [[/history\/transactions/, reply({ items, nextPagePath: null })]].concat(t212Routes());
+  await req('/api/run', { method: 'POST' });
+  const d = await jsonOf(await req('/api/data'));
+  assert.equal(d.cashNow.dep, 1200);
+  assert.ok(d.ext2.deposits.some((x) => x[1] === 300));
+});
+
 // ================= Finnhub =================
 await test('Finnhub: nieuws, aanbevelingen, cijfers, insiders, koersdoel en stemming', async () => {
   const e2 = Object.assign({}, env, { FINNHUB_KEY: 'fh' });

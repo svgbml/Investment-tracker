@@ -380,7 +380,7 @@ const priceOn = (pts, t) => { let p = null; for (const x of pts) { if (x.t <= t 
 
 function whatIf(id) {
   const pts = indexEur(id);
-  const W = M.weeks.filter((w) => isNum(w.netDeposits));
+  const W = M.weeksNow.filter((w) => isNum(w.netDeposits));
   if (pts.length < 20 || W.length < 2) return null;
   let units = 0;
   const line = [];
@@ -442,7 +442,7 @@ function yearStats(Y) {
   const isNow = Y === new Date().getFullYear();
   const endW = inY[inY.length - 1];
   const endV = isNow ? M.accountNow : endW ? endW.accountValue : null;
-  const endDep = endW ? endW.netDeposits : startW.netDeposits;
+  const endDep = isNow ? M.netDep : endW ? endW.netDeposits : startW.netDeposits;
   const dep = isNum(endDep) && isNum(startW.netDeposits) ? endDep - startW.netDeposits : null;
   const res = isNum(endV) && isNum(dep) ? endV - startW.accountValue - dep : null;
   let idx = 1; inY.filter((w) => w !== startW && isNum(w.weekResultPct)).forEach((w) => { idx *= 1 + w.weekResultPct; });
@@ -608,7 +608,7 @@ function inflationTile() {
   const priceRise = startIdx ? last.v / startIdx.v - 1 : null;
   const nominal = W.length ? idx - 1 : null;
   const real = isNum(nominal) && isNum(priceRise) ? (1 + nominal) / (1 + priceRise) - 1 : null;
-  const dep = M.lastWeek && isNum(M.lastWeek.netDeposits) ? M.lastWeek.netDeposits : null;
+  const dep = M.netDep;
   return '<section class="tile pad"><h3>Na inflatie' + ageTagOf(data.hicp, AGE_LIMIT.daily) + '</h3>' +
     '<div class="fx-head"><span class="v big">' + esc(isNum(infl) ? P1.format(infl) : '–') + '</span><span class="muted small">inflatie Nederland, 12 maanden tot ' + esc(fMonY.format(last.t)) + '</span></div>' +
     '<div class="chart" data-chart="hicp" style="height:110px"></div><div class="xlabels" data-x="hicp"></div>' +

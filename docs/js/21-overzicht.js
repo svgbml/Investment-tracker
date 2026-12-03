@@ -46,7 +46,7 @@ function heroCmpFitRange(k) {
   try { localStorage.setItem(LS_HERO_CMP, 'none'); } catch (e) { /* niet erg */ }
 }
 
-const MIN_CMP_MS = 20 * DAY;   // korter dan dit heeft geen zin: maatstaf en stortingen komen één keer per dag binnen
+const MIN_CMP_MS = 5 * DAY;   // korter dan dit heeft geen zin: de maatstaf komt één keer per dag binnen
 
 // Extra lijnen voor de grote grafiek. De punten krijgen dezelfde tijdstippen als de hoofdlijn,
 // want lineChart legt alle reeksen op de tijdas van de eerste reeks.
@@ -55,14 +55,13 @@ function heroCmpSets(pts, range) {
   if (heroCmp === 'yoy') return heroYoy();
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
   if (heroCmp === 'res') return heroResult(pts);
-  if (t1 - t0 < MIN_CMP_MS) return { sets: [], note: 'De vergelijkingslijn werkt vanaf de periode “30 dagen”: je maatstaf en je stortingen worden één keer per dag bijgewerkt.' };
+  if (t1 - t0 < MIN_CMP_MS) return { sets: [], note: 'De vergelijkingslijn werkt vanaf vijf dagen aan metingen.' };
   if (heroCmp === 'dep') {
-    const W = M.weeks.filter((w) => isNum(w.netDeposits) && w.t <= t1 + DAY).map((w) => ({ t: w.t, v: w.netDeposits }));
-    if (W.filter((w) => w.t >= t0 - 10 * DAY).length < 2) return { sets: [], note: 'Nog te weinig weekmetingen om je inleg over deze periode te tekenen.' };
-    const line = pts.map((p) => { const w = priceOn(W, p.t); return { t: p.t, v: w ? w.v : null }; });
+    if (!isNum(netDepAt(t1))) return { sets: [], note: 'Je inleg volgt na de eerste weekmeting.' };
+    const line = pts.map((p) => ({ t: p.t, v: netDepAt(p.t) }));
     return {
       sets: [{ pts: line, color: C.ink2, dash: true, width: 2, label: 'Netto gestort' }],
-      note: 'Streeplijn: netto gestort op je hele rekening (dus inclusief vrij saldo), uit je weekmetingen. De ruimte tussen de lijnen is grofweg wat de markt heeft gedaan.',
+      note: 'Streeplijn: netto gestort op je hele rekening (dus inclusief vrij saldo). De ruimte tussen de lijnen is grofweg wat de markt heeft gedaan.',
     };
   }
   const k = typeof benchPick === 'function' ? benchPick() : null;
@@ -359,7 +358,7 @@ function investStart() {
 // Maanden met een storting, en hoeveel maanden op rij (de lopende maand mag nog komen)
 function depositStreak() {
   const by = new Map();
-  M.weeks.forEach((w) => {
+  M.weeksNow.forEach((w) => {
     if (!isNum(w.newDeposits) || w.newDeposits <= 0.009) return;
     const k = monKey(w.t);
     by.set(k, (by.get(k) || 0) + w.newDeposits);
@@ -460,7 +459,7 @@ function streakTile() {
         ['Samen gestort', eur(S.total)],
       ]) + '</div>' +
       '<p class="sub" style="margin-top:8px">Dit gaat alleen over je stortingen, niet over kopen of verkopen. Een maand zonder storting breekt de reeks, maar zegt niets over je resultaat.</p>'
-    : '<p class="muted">Nog geen storting gezien in je weekmetingen. De Worker leest je netto inleg elke zaterdag uit Trading 212.</p>';
+    : '<p class="muted">Nog geen storting gezien. De Worker leest je netto inleg bij elke meting uit Trading 212.</p>';
   return '<section class="tile pad"><h3>Stortingen op rij</h3>' + body + '</section>';
 }
 

@@ -35,16 +35,19 @@ function mkOverviewTile() {
 const CB_MEETINGS = [
   ['2026-02-05', 'ECB'], ['2026-03-19', 'ECB'], ['2026-04-30', 'ECB'], ['2026-06-11', 'ECB'], ['2026-07-23', 'ECB'], ['2026-09-10', 'ECB'], ['2026-10-29', 'ECB'], ['2026-12-17', 'ECB'],
   ['2026-01-28', 'Fed'], ['2026-03-18', 'Fed'], ['2026-04-29', 'Fed'], ['2026-06-17', 'Fed'], ['2026-07-29', 'Fed'], ['2026-09-16', 'Fed'], ['2026-10-28', 'Fed'], ['2026-12-09', 'Fed'],
+  ['2027-02-04', 'ECB'], ['2027-03-18', 'ECB'], ['2027-04-29', 'ECB'], ['2027-06-10', 'ECB'], ['2027-07-22', 'ECB'], ['2027-09-09', 'ECB'], ['2027-10-28', 'ECB'], ['2027-12-16', 'ECB'],
+  ['2027-01-27', 'Fed'], ['2027-03-17', 'Fed'], ['2027-04-28', 'Fed'], ['2027-06-09', 'Fed'], ['2027-07-28', 'Fed'], ['2027-09-15', 'Fed'], ['2027-10-27', 'Fed'], ['2027-11-17', 'Fed'],
 ];
 const ECON_NL = [[/Consumer Price Index/i, 'Inflatie VS (CPI)'], [/Employment Situation/i, 'Banenrapport VS'], [/Gross Domestic Product/i, 'Economische groei VS (bbp)'],
-  [/FOMC/i, 'Rentebesluit Fed'], [/Personal Income/i, 'Inkomen en uitgaven VS (PCE-inflatie)'], [/Producer Price/i, 'Producentenprijzen VS']];
+  [/Personal Income/i, 'Inkomen en uitgaven VS (PCE-inflatie)'], [/Producer Price/i, 'Producentenprijzen VS']];
 function econItems() {
   const today = dayStart(Date.now());
   const out = CB_MEETINGS.map(([d, who]) => ({ t: ymd(d), name: who === 'ECB' ? 'Rentebesluit ECB' : 'Rentebesluit Fed', who, src: 'kalender' }));
-  ((ext2().econ && ext2().econ.items) || []).forEach((x) => {
+  // FRED noemt voor de Fed elke dag als publicatiedag; de besluiten staan al in de kalender hierboven
+  ((ext2().econ && ext2().econ.items) || []).filter((x) => !/FOMC/i.test(x.name)).forEach((x) => {
     const nm = (ECON_NL.find((e) => e[0].test(x.name)) || [null, x.name])[1];
     const t = ymd(x.date);
-    if (t != null && !out.some((o) => o.name === nm && dayKey(o.t) === dayKey(t))) out.push({ t, name: nm, who: /FOMC/i.test(x.name) ? 'Fed' : 'VS', src: 'FRED' });
+    if (t != null && !out.some((o) => o.name === nm && dayKey(o.t) === dayKey(t))) out.push({ t, name: nm, who: 'VS', src: 'FRED' });
   });
   return out.filter((o) => o.t != null && o.t >= today).sort((a, b) => a.t - b.t).slice(0, 12);
 }

@@ -4,7 +4,7 @@ import { buildData, invalidateOrders } from './gegevens.js';
 import { getSettings } from './instellingen.js';
 import { QUOTES, QUOTES_MS, featureFlags, fetch, getBig, getKv, isoLocal, noteExtError, parts, setBig, setKv, srcDown, srcFail } from './kern.js';
 import { lastRows, numOrNull } from './markt.js';
-import { batchChunks, depositRows, num, r2, saveDeposits, shortTicker, sleep, t212 } from './meten.js';
+import { batchChunks, checkDeposits, num, r2, shortTicker, sleep, t212 } from './meten.js';
 import { ordersTrack, stopGuard, stopState } from './nieuws-extra.js';
 import { saveDataCache } from './toegang.js';
 
@@ -47,8 +47,8 @@ async function syncOrders(env) {
   await batchChunks(env, stmts);
   if (stmts.length) await invalidateOrders(env);
   if (full) await setKv(env, 'orders_full', '1');
-  // De nieuwste stortingen en opnames (één pagina); de hele lijst komt elke week mee met de weekmeting
-  try { const tr = await t212(env, '/api/v0/equity/history/transactions?limit=50'); await saveDeposits(env, depositRows(tr.items), false); } catch (e) { console.error('stortingen', e); }
+  // Ook een storting van buiten de handelsuren
+  try { await checkDeposits(env); } catch (e) { console.error('stortingen', e); }
   await setKv(env, 'orders_synced', parts(new Date()).day);
   let ledger = '';
   try { ledger = await ledgerCheck(env, false); } catch (e) { console.error('boekhouding', e); }

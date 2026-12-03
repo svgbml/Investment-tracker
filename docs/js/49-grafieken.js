@@ -7,7 +7,6 @@
 'use strict';
 
 const gxAt = (t) => (isNum(t) ? fDT.format(t) : 'onbekend');
-const gxWeek = () => M.weeks[M.weeks.length - 1] || null;
 const GX_T212 = 'Trading 212, via je eigen Worker';
 
 // Per sleutel: t titel, v waarde, r regels van de berekening [naam, waarde], how uitleg, src bron, at tijdstip
@@ -23,11 +22,11 @@ const GX_SRC = {
     how: (M.tot.fromPositions ? 'De koersbeweging van al je posities opgeteld' : 'De waarde nu min de vorige waarde') + (baseText(M.tot) ? ', ' + baseText(M.tot) : '') +
       (M.tot.fromPositions ? '. Wat je die dag kocht, verkocht of stortte telt niet als winst of verlies.' : '.'),
     src: GX_T212, at: gxAt(M.lastT) }),
-  '@deposits': () => { const w = gxWeek(); return { t: 'Netto gestort', v: eur(w && w.netDeposits),
-    how: 'Alles wat je naar Trading 212 overmaakte min wat je terughaalde.', src: GX_T212 + ' (stortingen en opnames)', at: w ? 'weekmeting van ' + fD.format(w.t) : 'na de eerste weekmeting' }; },
-  '@result': () => { const w = gxWeek(); return { t: 'Totaal resultaat', v: seur(w && w.totalResult),
-    r: w ? [['Accountwaarde', eur(w.accountValue)], ['Netto gestort', eur(w.netDeposits)], ['Verschil', seur(w.totalResult)]] : [],
-    how: 'Je accountwaarde min wat je netto stortte. Koerswinst, dividend, rente en kosten zitten er dus allemaal in.', src: GX_T212, at: w ? 'weekmeting van ' + fD.format(w.t) : 'na de eerste weekmeting' }; },
+  '@deposits': () => ({ t: 'Netto gestort', v: eur(M.netDep),
+    how: 'Alles wat je naar Trading 212 overmaakte min wat je terughaalde.', src: GX_T212 + ' (stortingen en opnames)', at: gxAt(M.lastT) }),
+  '@result': () => ({ t: 'Totaal resultaat', v: seur(M.result),
+    r: isNum(M.result) ? [['Accountwaarde', eur(M.accountNow)], ['Netto gestort', eur(M.netDep)], ['Verschil', seur(M.result)]] : [],
+    how: 'Je accountwaarde min wat je netto stortte. Koerswinst, dividend, rente en kosten zitten er dus allemaal in.', src: GX_T212, at: gxAt(M.lastT) }),
   unreal: () => { const L = M.companies.filter((c) => isNum(c.unreal)); return { t: 'Ongerealiseerd', v: seur(sum(L.map((c) => c.unreal))),
     r: [['Waarde nu', eur(sum(L.map((c) => c.value)))], ['Betaald voor wat je nog hebt', eur(sum(L.map((c) => c.value - c.unreal)))]],
     how: 'De waarde van je open posities min wat je ervoor betaalde. Het staat pas vast als je verkoopt.', src: GX_T212, at: gxAt(M.lastT) }; },

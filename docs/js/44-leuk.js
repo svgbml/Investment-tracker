@@ -76,7 +76,7 @@ function lkMunt() {
 
 // ---------- Groeiboom (idee 65): groeit alleen met inleg en dividend ----------
 function lkTreeModel() {
-  const dep = M.weeks.filter((w) => isNum(w.newDeposits) && w.newDeposits > 0);
+  const dep = M.weeksNow.filter((w) => isNum(w.newDeposits) && w.newDeposits > 0);
   const first = M.weeks[0] && isNum(M.weeks[0].netDeposits) ? Math.max(0, M.weeks[0].netDeposits - (M.weeks[0].newDeposits || 0)) : 0;
   const inleg = first + sum(dep.map((w) => w.newDeposits)), div = M.ev.received.length;
   // Elke verdubbeling van de inleg geeft een laag takken erbij
@@ -178,7 +178,7 @@ function lkMonths() {
 function lkCard(m) {
   const rnd = lkRnd(m.k), mv = m.l.map((p) => Math.abs(p.pct)), avg = sum(mv) / mv.length;
   const inM = (t) => monKey(t) === m.k;
-  const div = M.ev.received.filter((d) => inM(d.t)).length, dep = M.weeks.filter((w) => inM(w.t) && w.newDeposits > 0).length;
+  const div = M.ev.received.filter((d) => inM(d.t)).length, dep = M.weeksNow.filter((w) => inM(w.t) && w.newDeposits > 0).length;
   const wild = m.l.reduce((b, p) => (Math.abs(p.pct) > Math.abs(b.pct) ? p : b));
   const name = avg < 0.004 ? 'De stille maand' : avg < 0.008 ? 'De kalme maand' : avg < 0.014 ? 'De hobbelige maand' : 'De woelige maand';
   // Heuvels: hoe onrustiger de week, hoe hoger de top. Sterren: dividend. Vogels: weken met een storting.

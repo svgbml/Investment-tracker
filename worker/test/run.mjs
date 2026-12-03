@@ -1075,13 +1075,11 @@ await test('stortingen met tijdstip: storting plus, opname min, samenvoegen zond
   assert.deepEqual(rows.map((r) => r[1]), [100, -30, -20, -5.5]);
   assert.equal(rows[0][0], Date.parse('2026-11-20T10:00:00Z'));
   await DB.db.prepare("DELETE FROM kv WHERE key = 'deposits'").run();
-  assert.equal(await T.saveDeposits(env, rows, true), 4);
-  // Alleen de nieuwste 50 erbij (elke ronde van syncOrders): oude blijven, dubbele vallen weg
-  assert.equal(await T.saveDeposits(env, [rows[3], [Date.parse('2026-11-30T09:00:00Z'), 250]], false), 5);
+  assert.equal(await T.saveDeposits(env, rows), 4);
   const kv = JSON.parse(DB.db.prepare("SELECT value FROM kv WHERE key = 'deposits'").get().value);
-  assert.deepEqual(kv[kv.length - 1], [Date.parse('2026-11-30T09:00:00Z'), 250]);
+  assert.deepEqual(kv[kv.length - 1], rows[3]);
   // De volledige lijst uit netDepositsNow vervangt alles (een teruggedraaide storting verdwijnt dan ook)
-  assert.equal(await T.saveDeposits(env, rows.slice(0, 2), true), 2);
+  assert.equal(await T.saveDeposits(env, rows.slice(0, 2)), 2);
 });
 
 await test('stijl van je portefeuille: vier indexfondsen alleen als prefs.stijl aanstaat (idee 17)', async () => {
@@ -1239,6 +1237,10 @@ await test('splitsing en nieuwe ticker: geschiedenis mee aangepast, en niet twee
   assert.equal(T.splitRatio(10, 10, 1, 100), 0.1, '1:10');
   assert.equal(T.splitRatio(10, 100, 20, 100), null, 'bijkoop is geen splitsing');
   assert.equal(T.splitRatio(10, 100, 10, 50), null, 'alleen koers gehalveerd is geen splitsing');
+  assert.equal(T.splitRatio(0.16195461, 133.4, 0.18635759, 133.48), null, '15% bijkopen is geen splitsing');
+  assert.equal(T.splitRatio(0.2356, 69, 0.2184, 69.2), null, '7% verkopen ook niet');
+  assert.equal(T.splitRatio(10, 100, 12.5, 100), null, '25% bijkopen ook niet');
+  assert.equal(T.splitRatio(10, 100, 15, 64), 1.5, '3:2, met een koers die intussen 4% daalde');
   const ts0 = Math.floor((Date.now() - 2 * 3600e3) / 60000) * 60000;
   DB.db.prepare('INSERT OR REPLACE INTO intraday (ts, ticker, name, value, unrealized, price, qty) VALUES (?,?,?,?,?,?,?)').run(ts0, 'SPLT', 'Splitser', 1000, 0, 100, 10);
   DB.db.prepare('INSERT OR REPLACE INTO days (day, ticker, name, open, close, low, high, avg, range, range_pct, n, close_price) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run('2026-11-02', 'SPLT', 'Splitser', 1000, 1000, 1000, 1000, 1000, 0, 0, 1, 100);
@@ -1273,6 +1275,57 @@ await test('splitsing en nieuwe ticker: geschiedenis mee aangepast, en niet twee
   const r2 = await jsonOf(await req('/api/run', { method: 'POST' }));
   assert.ok(!/Splitsing/.test(r2.message), 'splitsing niet twee keer: ' + r2.message);
   assert.equal(DB.db.prepare('SELECT price FROM intraday WHERE ts = ? AND ticker = ?').get(ts0, 'SPLT').price, 50, 'koers niet nog eens gehalveerd');
+  routes = [];
+});
+
+await test('kleine bijkoop die eerder als splitsing gold: geschiedenis wordt één keer hersteld', async () => {
+  const T = WM._test;
+  await T.ensureMarketTables(env);
+  const slot = Date.UTC(2026, 11, 2, 15, 10);   // 16:10 in Amsterdam
+  const i = DB.db.prepare('INSERT OR REPLACE INTO intraday (ts, ticker, name, value, unrealized, price, qty) VALUES (?,?,?,?,?,?,?)');
+  i.run(slot - 6e5, 'FOUT', 'Fout', 20, 0, 100, 1.15); i.run(slot, 'FOUT', 'Fout', 20, 0, 115, 1.15);
+  const p = DB.db.prepare('INSERT OR REPLACE INTO ext_prices (symbol, day, price) VALUES (?,?,?)');
+  p.run('FOUT', '2026-12-01', 100); p.run('FOUT', '2026-12-02', 115);
+  setKv('corp_actions', JSON.stringify([{ key: 'a', kind: 'split', ticker: 'FOUT', ratio: 1.15, day: '2026-12-02', at: '2026-12-02T16:10:51' },
+    { key: 'b', kind: 'split', ticker: 'ECHT', ratio: 2, day: '2026-12-02', at: '2026-12-02T16:10:51' }]));
+  routes = t212Routes();
+  await req('/api/run', { method: 'POST' });
+  await req('/api/run', { method: 'POST' });
+  const prijs = (t) => Math.round(DB.db.prepare("SELECT price AS p FROM intraday WHERE ticker = 'FOUT' AND ts = ?").get(t).p * 100) / 100;
+  assert.equal(prijs(slot - 6e5), 115, 'van vóór de fout: hersteld');
+  assert.equal(prijs(slot), 115, 'van erna: niet aangeraakt');
+  const ext = DB.db.prepare("SELECT price AS p FROM ext_prices WHERE symbol = 'FOUT' ORDER BY day").all().map((x) => Math.round(x.p * 100) / 100);
+  assert.deepEqual(ext, [115, 115]);
+  assert.deepEqual(JSON.parse(kv('corp_actions')).map((x) => x.ticker), ['ECHT'], 'een echte splitsing blijft staan');
+  DB.db.exec("DELETE FROM intraday WHERE ticker = 'FOUT'; DELETE FROM ext_prices WHERE symbol = 'FOUT'");
+  setKv('corp_actions', '[]');
+  routes = [];
+});
+
+await test('agenda met 60 aandelen: in porties onder de grens van 50 verzoeken, daarna is alles aan de beurt geweest', async () => {
+  const T = WM._test;
+  const e2 = Object.assign({}, env, { FMP_KEY: 'fmp', FINNHUB_KEY: 'fh' });
+  const pos = Array.from({ length: 60 }, (_, k) => ({ instrument: { ticker: 'P' + k + '_US_EQ', name: 'Bedrijf ' + k, currency: 'USD' }, quantity: 1, currentPrice: 10, averagePricePaid: 9, walletImpact: { currentValue: 9, unrealizedProfitLoss: 0, totalCost: 9, fxImpact: 0 } }));
+  const later = new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10);
+  const oud = kv('events');
+  setKv('events', 'null'); setKv('events_meer', ''); setKv('src_state', '{}');
+  routes = [[/equity[/]positions/, () => reply(pos)], [/history[/]dividends/, () => reply({ items: [], nextPagePath: null })],
+    // De helft zit niet in het gratis abonnement van FMP
+    [/earnings[?]symbol=P[0-9]*[13579]&/, () => reply({}, 402)],
+    [/financialmodelingprep.*earnings[?]/, () => reply([{ date: later, epsEstimated: 1 }])], [/financialmodelingprep/, () => reply([])],
+    [/calendar[/]earnings/, () => reply({ earningsCalendar: [{ date: later, epsEstimate: 2 }] })]];
+  let rondes = 0, most = 0;
+  do {
+    calls = [];
+    await req('/api/events', { method: 'POST', env: e2 });
+    most = Math.max(most, calls.length); rondes++;
+  } while (kv('events_meer') === '1' && rondes < 12);
+  const ev = JSON.parse(kv('events'));
+  console.log('       ' + rondes + ' rondes, hoogstens ' + most + ' verzoeken');
+  assert.ok(most <= 34, 'hoogstens ' + most + ' verzoeken per ronde');
+  assert.equal(new Set(ev.earnings.map((x) => x.ticker)).size, pos.length, 'alle aandelen hebben een datum');
+  assert.deepEqual(ev.errors, []);
+  if (oud) setKv('events', oud); setKv('events_meer', '');
   routes = [];
 });
 
@@ -2540,6 +2593,9 @@ await test('vijf jaar, 30 posities: een ronde blijft ruim binnen de D1-daglimiet
   // (met ruimte voor de rondes erna: alle vier binnen de meettijden)
   for (let i = 0; i < 1000 && !(T.isLive(new Date(at)) && T.isLive(new Date(at + 5 * 60e3))); i++) at -= 600e3;
   assert.ok(T.isLive(new Date(at)), 'meettijd gevonden');
+  // Dagtaken zijn al klaar; anders hangt de uitkomst af van het uur waarop je de test draait
+  const dag = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Amsterdam' }).format(new Date(at));
+  setKv('dagtaken', dag); setKv('orders_synced', dag); setKv('events_meer', ''); setKv('mkt_queue', '[]'); setKv('mkt_planned', T.lastUsDay ? T.lastUsDay(new Date(at)) : dag);
   const round = async (t, hourly) => {
     setKv('hk_hour', hourly ? '' : String(T.hourStart(t)));
     const pending = [];
