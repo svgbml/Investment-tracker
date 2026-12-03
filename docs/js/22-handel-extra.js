@@ -349,8 +349,7 @@ function sellCheckTile() {
   const c = M.byTk.get(key);
   const saved = sellChecks()[key] || {};
   const A = saved.a || {};
-  const buys = M.tx.buys.filter((x) => x.tk === key);
-  const why = buys.map((x) => notesMap()[noteKey(x)]).filter(Boolean).pop();
+  const why = vgZin(key);
   const pr = positionReturn(key);
   return '<section class="tile pad full sell-check-tile" data-sc><div class="plan-head"><h3>Moet ik verkopen?</h3></div>' +
     '<label class="wm-l">Positie<select data-sc-key>' + opts.map((o) => '<option value="' + esc(o.tk) + '"' + (o.tk === key ? ' selected' : '') + '>' + esc(o.tk + ' · ' + o.name) + '</option>').join('') + '</select></label>' +

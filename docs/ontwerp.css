@@ -1233,6 +1233,24 @@ body.fast-open #detail { overflow: hidden; }
 /* einde 52-soorten */
 
 /* ---------- 53-volgen ---------- */
+.cg-tx .vg-lag { display: block; color: var(--ink-2); }
+.vg-lagzin { margin: 4px 0 8px; max-width: 72ch; }
+.vg-paneel { margin-top: 14px; }
+.vg-orde { margin: 8px 0; }
+.vg-orde .seg { width: fit-content; max-width: 100%; }
+.vg-veld { display: grid; gap: 6px; margin: 10px 0; font-size: 14px; color: var(--ink-2); }
+.vg-veld b { color: var(--ink); }
+.vg-veld :is(textarea, input) { width: 100%; max-width: 100%; }
+.vg-veld textarea { font: inherit; font-size: 15px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); resize: vertical; }
+.vg-cq { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 8px 32px; }
+.vg-oud { margin-top: 12px; }
+.vg-oud > summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.vg-oud p { margin: 8px 0 2px; }
+.vg-rij { display: grid; grid-template-columns: minmax(180px, 2fr) 3fr; gap: 6px 18px; align-items: center; padding: 8px 0; border-top: 1px solid var(--rule); }
+.vg-rij .sub { display: block; }
+[data-vg-waarom] .plan-actions { margin-top: 14px; }
+.vg-rij input { width: 100%; max-width: 100%; }
+@media (max-width: 700px) { .vg-rij { grid-template-columns: 1fr; } }
 /* einde 53-volgen */
 
 /* ---------- 54-controle ---------- */

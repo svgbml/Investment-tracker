@@ -95,10 +95,7 @@ function bcEarn(c) {
 function bcNews(tk, n) {
   const R = (data.research || {})[tk];
   // Hetzelfde bericht van meerdere bronnen maar één keer
-  const seen = new Set();
-  return ((R && R.news) || []).slice().sort((a, b) => b.t - a.t)
-    .filter((x) => { const k = String(x.headline || '').toLowerCase().replace(/\W+/g, ' ').trim(); if (!k || seen.has(k)) return false; seen.add(k); return true; })
-    .slice(0, n);
+  return newsClusters(((R && R.news) || []).filter((x) => x.headline).sort((a, b) => b.t - a.t).map((x) => Object.assign({ tk }, x))).slice(0, n).map((c) => c.lead);
 }
 function bcNewsHtml(tk, n) {
   const list = bcNews(tk, n);
@@ -137,6 +134,7 @@ function bcPanel(c) {
       cell('Sinds aankoop', isNum(c.resultPct) ? spct1(c.resultPct) : '–', tone(c.resultPct)),
       er ? cell(er[0], er[1]) : mv.bench ? cell('Koers', money(c.priceNative, c.cur)) : cell('Deel', isNum(c.weight) ? P1.format(c.weight) : '–'),
     ]}</div>
+    ${vgPaneel(c)}
     ${fund ? tpl`<p class="sub">Een fonds: geen eigen nieuws, analisten of kwartaalcijfers.</p>` : ''}
     ${news ? tpl`<h4>Berichten en cijfers</h4>${raw(news)}` : ''}
     ${rec ? tpl`<h4>Analisten</h4>${raw(rec)}` : ''}

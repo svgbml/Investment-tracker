@@ -13,35 +13,83 @@
 // over hetzelfde aandeel en binnen anderhalve dag, worden één item met "x bronnen".
 const NEWS_STOP = new Set(('de het een en van voor door naar over met te bij uit zijn wordt worden werd was is als dat die deze dit maar ook nog meer minder dan ' +
   'onder boven tegen zonder vanaf sinds tot aan niet geen weer heeft hebben hun haar zich bedrijf aandeel aandelen koers procent miljoen miljard ' +
+  'op of er kan wil zou gaat hoe wat wie waarom nieuws voorbeeld echt wel ' +
   'the and for with from after into than that this these those has have had was were will would says said about more less over under against ' +
-  'its their his her them they stock stocks shares share company percent million billion').split(' '));
-
-const newsKeyWords = (n) => new Set(toneTokens(n && n.headline).filter((w) => w.length >= 4 && !NEWS_STOP.has(w)));
-const wordOverlap = (a, b) => {
-  if (!a.size || !b.size) return 0;
-  let n = 0;
-  a.forEach((w) => { if (b.has(w)) n++; });
-  return n / Math.min(a.size, b.size);
-};
+  'its their his her him they them you your our are not but all any can may could should now new why how who what when where here out off per via ' +
+  'amid while still just stock stocks shares share company companies percent million billion inc corp ltd').split(' '));
+// Meervoud, vervoeging en werkwoordsvorm eraf, zodat "raises", "raised" en "raise" hetzelfde woord zijn
+function newsStem(w) {
+  const s = ['ing', 'ed', 'es', 'al', 'en', 'de', 'te', 's', 't', 'd', 'e'].find((x) => w.length - x.length >= 4 && w.endsWith(x));
+  return s ? newsStem(w.slice(0, -s.length)) : w;
+}
+// Woorden die in koppen over van alles staan. Ze tellen licht mee: alleen deze woorden gemeen hebben is zelden hetzelfde bericht.
+const NEWS_LICHT = new Set(('price target rating upgrade downgrade earnings results quarter quarterly revenue profit sales growth beat miss top estimates expectations forecast ' +
+  'outlook guidance analyst analysts raise lift boost cut hike lower rise fall jump drop gain slump surge plunge slide rally climb tumble soar higher high low market markets ' +
+  'trading investors investor buy sell hold report reports announce strong weak record year week day today first second third fourth ' +
+  'koersdoel advies kwartaal cijfers kwartaalcijfers winst omzet resultaat verwachting analist analisten verhoogt verlaagt stijgt daalt sterke beurs belegger beleggers jaar hoger lager ' +
+  'handel krijgt maakt').split(' ').map(newsStem));
+// De naam van het bedrijf staat in elke kop over dat bedrijf en zegt dus niets over het onderwerp
+const newsMem = new WeakMap();
+const newsMemo = (k) => { let x = newsMem.get(M); if (!x) newsMem.set(M, x = { naam: new Map(), kop: new Map() }); return x[k]; };
+function newsNaam(tk) {
+  if (!tk) return new Set();
+  const m = newsMemo('naam');
+  if (!m.has(tk)) {
+    const c = M.byTk.get(tk), p = M.mk.ok ? M.mk.prof(c ? M.mk.sym(tk) : tk) : null;
+    m.set(tk, new Set(toneTokens([tk, c && c.name, p && p.name].filter(Boolean).join(' ')).map(newsStem)));
+  }
+  return m.get(tk);
+}
+// Een kop als losse woorden met gewicht. Getallen (14.000 banen, koersdoel 250) staan apart: verschillen die, dan is het een ander bericht.
+function newsKop(n) {
+  const mem = newsMemo('kop'), k = n.tk + '|' + n.headline;
+  if (mem.has(k)) return mem.get(k);
+  const naam = newsNaam(n.tk), w = new Map(), getal = new Set();
+  toneTokens(String(n.headline || '').replace(/(\d)[.,](?=\d)/g, '$1')).forEach((x) => {
+    const s = newsStem(x);
+    if (x.length < 3 || NEWS_STOP.has(x) || naam.has(s)) return;
+    const cijfers = /^\d+$/.test(x);
+    if (cijfers && !/^(19|20)\d\d$/.test(x)) getal.add(x);
+    w.set(s, cijfers ? 0.5 : NEWS_LICHT.has(s) ? 0.35 : 1);
+  });
+  const r = { w, getal, tot: sum([...w.values()]), toon: newsTone({ headline: n.headline }), kop: toneTokens(n.headline).join(' ') };
+  mem.set(k, r);
+  return r;
+}
+// Hoe sterk twee koppen op elkaar lijken, van 0 tot 1
+function newsGelijk(a, b) {
+  if (a.kop === b.kop) return 1;
+  if ((a.toon === 'pos' && b.toon === 'neg') || (a.toon === 'neg' && b.toon === 'pos')) return 0;
+  if (a.getal.size && b.getal.size && ![...a.getal].some((x) => b.getal.has(x))) return 0;
+  let n = 0, s = 0;
+  a.w.forEach((g, w) => { if (b.w.has(w)) { n++; s += g; } });
+  // Minstens twee woorden gelijk, en een heel korte kop mag niet in een lange opgaan
+  return n < 2 || s < 0.35 * Math.max(a.tot, b.tot) ? 0 : s / Math.min(a.tot, b.tot);
+}
 const NEWS_CL_WINDOW = 36 * HOUR;   // koppen verder dan dit uit elkaar horen niet bij hetzelfde bericht
 const NEWS_CL_MIN = 0.6;            // deel van de woorden dat gelijk moet zijn
 
 /**
- * Berichten bundelen. Geeft per bundel de nieuwste kop (lead), alle berichten en de bronnen.
+ * Berichten bundelen. Geeft per bundel de nieuwste kop (lead), alle berichten, de bronnen en de aandelen (tks).
+ * Precies hetzelfde artikel bij meer aandelen (zelfde link en kop) komt er één keer in.
  * @param {any[]} items nieuwste eerst
  */
 function newsClusters(items) {
-  const out = [];
+  const out = [], byUrl = new Map(), perTk = new Map();
   (items || []).forEach((n) => {
-    const w = newsKeyWords(n);
+    const key = /^https?:/.test(n.url || '') ? n.url + '|' + n.headline : null;
+    const same = key && byUrl.get(key);
+    if (same) { if (n.tk && !same.tks.includes(n.tk)) same.tks.push(n.tk); return; }
+    const w = newsKop(n), own = perTk.get(n.tk || null) || [];
     let best = null, score = 0;
-    for (const c of out) {
-      if ((c.lead.tk || null) !== (n.tk || null) || Math.abs(c.lead.t - n.t) > NEWS_CL_WINDOW) continue;
-      const s = wordOverlap(c.w, w);
+    for (const c of own) {
+      if (Math.abs(c.lead.t - n.t) > NEWS_CL_WINDOW) continue;
+      const s = newsGelijk(c.w, w);
       if (s > score) { score = s; best = c; }
     }
     if (best && score >= NEWS_CL_MIN) best.items.push(n);
-    else out.push({ lead: n, items: [n], w });
+    else { best = { lead: n, items: [n], w, tks: n.tk ? [n.tk] : [] }; out.push(best); own.push(best); perTk.set(n.tk || null, own); }
+    if (key) byUrl.set(key, best);
   });
   out.forEach((c) => {
     c.items.sort((a, b) => b.t - a.t);
@@ -49,12 +97,14 @@ function newsClusters(items) {
   });
   return out;
 }
-const clusterLabel = (c) => (c.sources.length > 1 ? c.sources.length + ' bronnen' : c.items.length + ' berichten');
+// "3 bronnen over hetzelfde bericht: Reuters, CNBC en FD"
+const clusterLabel = (c) => (c.sources.length > 1 ? c.sources.length + ' bronnen' : c.items.length + ' berichten') + ' over hetzelfde bericht' +
+  (c.sources.length > 1 ? ': ' + c.sources.slice(0, 3).join(', ') + (c.sources.length > 3 ? ' en ' + (c.sources.length - 3) + ' meer' : '') : '');
 // Bundel als HTML (de componentenversie in js/nieuws-preact.js tekent hetzelfde met Preact)
 function newsClusterHtml(c, itemHtml) {
-  if (c.items.length < 2) return itemHtml(c.lead);
-  return '<div class="news-g">' + itemHtml(c.lead) +
-    '<details class="news-src"><summary>' + esc(clusterLabel(c)) + ' over hetzelfde bericht</summary><div class="news-sub">' +
+  if (c.items.length < 2) return itemHtml(c.lead, c.tks);
+  return '<div class="news-g">' + itemHtml(c.lead, c.tks) +
+    '<details class="news-src"><summary>' + esc(clusterLabel(c)) + '</summary><div class="news-sub">' +
     c.items.slice(1).map((n) => '<a href="' + esc(safeUrl(n.url)) + '" target="_blank" rel="noopener"><span class="s">' + esc(n.source || 'bron') + '</span><span class="t">' + esc(n.headline) + '</span></a>').join('') +
     '</div></details></div>';
 }
@@ -211,7 +261,7 @@ function earnSeasonTile() {
     '<span class="small ' + tone(x.eps.pct) + '">' + esc(epsVsText(x.eps)) + '</span>' +
     '<span class="small muted">' + esc(isNum(x.eps.actual) && isNum(x.eps.estimate) ? N2.format(x.eps.actual) + ' tegenover ' + N2.format(x.eps.estimate) + ' verwacht' : '') + '</span></button>').join('') + '</div>' : '';
   return '<section class="tile pad full earn-season"><h3>Cijferseizoen</h3>' +
-    '<p class="small muted" style="margin-top:2px">' + esc(S.soon.length ? S.soon.length + (S.soon.length === 1 ? ' bedrijf komt' : ' bedrijven komen') + ' de komende vier weken met kwartaalcijfers.' : 'Niets aangekondigd voor de komende vier weken.') + '</p>' +
+    '<p class="small muted" style="margin-top:2px">' + esc(S.soon.length ? S.soon.length + (S.soon.length === 1 ? ' bedrijf komt' : ' bedrijven komen') + ' de komende vier weken met kwartaalcijfers.' : 'Niets aangekondigd voor de komende vier weken.') + '</p>' + vgVragenBalk() +
     table + after +
     '<p class="sub" style="margin-top:8px">Verwachte wpa: winst per aandeel die analisten verwachten. Gewone sprong: hoeveel de koers rond eerdere cijfers gemiddeld op of neer ging. Agenda van Financial Modeling Prep, verwachtingen en verrassingen van Finnhub.</p></section>';
 }

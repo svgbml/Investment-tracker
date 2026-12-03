@@ -140,8 +140,8 @@ function nkCols(items, flash) {
   const col = (key, title, list, empty) => tpl`<section class="${'nk-col ' + key}"><h3>${title}</h3>${list.length ? list.map(row) : tpl`<p class="muted small">${empty}</p>`}</section>`;
   return String(tpl`<div class="nk-cols">
     ${col('off', 'Officieel', flash.filter((n) => n.kind === 'official').slice(0, 3).map(fromNews), 'Geen officiële berichten in de laatste twee weken.')}
-    ${col('rum', 'Geruchten', flash.filter((n) => n.kind === 'rumour').slice(0, 3).map(fromNews), 'Geen geruchten over je aandelen gevonden.')}
-    ${col('mkt', 'Markt', items.filter((n) => n.kind === 'market').slice(0, 3).map(fromNews), 'Marktnieuws komt van Finnhub en wordt buiten de handelsuren opgehaald.')}
+    ${col('rum', 'Geruchten', newsClusters(flash.filter((n) => n.kind === 'rumour')).slice(0, 3).map((c) => fromNews(c.lead)), 'Geen geruchten over je aandelen gevonden.')}
+    ${col('mkt', 'Markt', newsClusters(items.filter((n) => n.kind === 'market')).slice(0, 3).map((c) => fromNews(c.lead)), 'Marktnieuws komt van Finnhub en wordt buiten de handelsuren opgehaald.')}
     ${col('cij', 'Cijfers', earn, 'Geen kwartaalcijfers in de komende vier weken.')}
   </div>`);
 }
