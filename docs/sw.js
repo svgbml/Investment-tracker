@@ -74,14 +74,30 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let m = {};
   try { m = e.data ? e.data.json() : {}; } catch (err) { m = { body: e.data ? e.data.text() : '' }; }
-  // Stip op het app-icoon tot je de app opent
-  try { if (self.navigator && self.navigator.setAppBadge) self.navigator.setAppBadge().catch(() => {}); } catch (err) { /* niet ondersteund */ }
-  e.waitUntil(self.registration.showNotification(m.title || 'Investeringstracker', {
+  e.waitUntil(m.tag === 'stand' ? toonStand(m) : Promise.all([telMelding().catch(() => {}), toonMelding(m)]));
+});
+function toonMelding(m, extra) {
+  return self.registration.showNotification(m.title || 'Investeringstracker', Object.assign({
     body: m.body || '', tag: m.tag || undefined, icon: './icon-192.png', badge: './favicon.png', data: { url: m.url || '', stil: m.stil || null },
     // Knoppen in de melding (iPhone toont ze niet; daar blijft de tik op de melding)
     actions: [{ action: 'open', title: 'Bekijken' }].concat(m.stil ? [{ action: 'stil', title: 'Een dag stil' }] : []),
-  }));
-});
+  }, extra));
+}
+// De stand als vaste melding: stil, en hij vervangt de vorige (zelfde tag, geen nieuw signaal). Het bedrag komt er alleen bij
+// als de site heeft laten weten dat het oog op dit apparaat openstaat (js/57-android.js).
+async function toonStand(m) {
+  const verberg = await idbKv('readonly', (s) => s.get('verberg')).catch(() => true);
+  return toonMelding(Object.assign({}, m, { title: (m.geld && verberg === false ? m.geld + ' · ' : '') + m.title }), { silent: true, renotify: false });
+}
+// Getal op het app-icoon: meldingen sinds je de app voor het laatst bekeek
+async function telMelding() {
+  if (!self.navigator || !self.navigator.setAppBadge) return;
+  const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  if (open.some((c) => c.visibilityState === 'visible')) return;
+  const n = (Number(await idbKv('readonly', (s) => s.get('badge'))) || 0) + 1;
+  await idbKv('readwrite', (s) => s.put(n, 'badge'));
+  await self.navigator.setAppBadge(n);
+}
 // "Een dag stil": de code uit de melding zelf kan alleen dit, dus er is geen toegangscode nodig
 async function eenDagStil(s) {
   let ok = false;
