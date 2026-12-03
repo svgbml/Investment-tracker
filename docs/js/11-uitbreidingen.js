@@ -7,7 +7,11 @@
 // Inleg-assistent, scenario's, dividendkalender, box 3, kosten, aankoopdagboek, vergelijken, waardering,
 // overlap met fondsen, weekoverzicht delen, andere rekeningen, nieuws en analisten, volgsuggesties.
 const xs = { scen: 'tech', taxYear: null, cmpA: null, cmpB: null, newsF: 'all', wsHide: null };
-const fundKeyOf = (c) => { const b = BENCHES.find((x) => x[1].test(c.tk) || x[2].test(c.name || '')); return b ? (b[0] === 'S&P 500' ? 'SP500' : b[0] === 'Nasdaq 100' ? 'NDX' : null) : null; };
+// De index waar een fonds op staat. Een fonds op een deel van de index (één sector, alleen waarde-aandelen) telt niet.
+const DEEL_INDEX = /sector|equal|technology|biotech|growth|value|quality|volatil|dividend/i;
+const fundKeyOf = (c) => { const b = soortVan(c) === 'fonds' && !DEEL_INDEX.test(c.name) && BENCHES.find((x) => x[1].test(c.tk) || x[2].test(c.name || '')); return b ? (b[0] === 'S&P 500' ? 'SP500' : b[0] === 'Nasdaq 100' ? 'NDX' : null) : null; };
+// De samenstelling van een fonds in data.etf: de lijst die je zelf inlas (Analyse), anders die van de index
+const etfKeyOf = (c) => ((data.etf || {})['EIG_' + c.tk] ? 'EIG_' + c.tk : fundKeyOf(c));
 const normTk = (tk) => ({ FB: 'META', GOOG: 'GOOGL', 'BRK.B': 'BRK', BRKB: 'BRK' }[tk] || tk);
 const segX = (key, opts, cur, label) => '<div class="seg light" role="group" aria-label="' + esc(label) + '" data-x="' + key + '">' +
   opts.map(([k, l]) => '<button type="button" data-k="' + esc(k) + '" aria-pressed="' + (String(cur) === String(k)) + '">' + esc(l) + '</button>').join('') + '</div>';
@@ -97,14 +101,14 @@ const HIST_DROPS = {
 };
 const SCEN_OPTS = [['tech', 'Tech −20%'], ['usd', 'Dollar −10%'], ['2020', '2020'], ['2022', '2022'], ['2008', '2008'], ['2000', '2000']];
 function techShareOf(c) {
-  const fk = fundKeyOf(c);
-  if (fk) {
-    const E = (data.etf || {})[fk];
+  const fk = fundKeyOf(c), soort = soortVan(c);
+  if (soort === 'fonds') {
+    const E = (data.etf || {})[etfKeyOf(c)];
     const cover = E ? sum(E.rows.map((r) => Number(r[3]) || 0)) : 0;
-    if (E && cover >= 80) return { s: sum(E.rows.filter((r) => /information technology|technology/i.test(r[2] || '')).map((r) => Number(r[3]) || 0)) / 100, est: false };
-    return { s: fk === 'NDX' ? 0.6 : 0.33, est: true };
+    if (E && cover >= 80 && E.rows.some((r) => r[2])) return { s: sum(E.rows.filter((r) => /technology/i.test(r[2] || '')).map((r) => Number(r[3]) || 0)) / 100, est: false };
+    return { s: fk === 'NDX' ? 0.6 : fk ? 0.33 : 0.25, est: true };
   }
-  if (isFundC(c)) return { s: 0.25, est: true };
+  if (soort !== 'aandeel') return { s: 0, est: false };
   const p = M.mk.ok ? M.mk.profOf(c.tk) : null;
   return { s: p && p.sector === 'Technology' ? 1 : 0, est: !p };
 }
@@ -113,12 +117,13 @@ function scenarioModel(k) {
   let est = false;
   const rows = M.companies.map((c) => {
     const fk = fundKeyOf(c);
-    const p = M.mk.ok ? M.mk.profOf(c.tk) : null;
+    const p = M.mk.ok ? M.mk.profOf(c.tk) : null, soort = soortVan(c);
     let r = 0;
     if (k === 'tech') { const t = techShareOf(c); est = est || t.est; r = -0.2 * t.s; }
-    else if (k === 'usd') { const part = fk ? 1 : c.cur === 'USD' ? 1 : isFundC(c) ? 0.7 : 0; r = -(1 - 1 / 1.1) * part; }
+    else if (k === 'usd') { const part = fk ? 1 : c.cur === 'USD' ? 1 : isFundC(c) ? (/\bEUR\b|hedged/i.test(c.name) ? 0 : 0.7) : 0; r = -(1 - 1 / 1.1) * part; }
     else if (D) {
-      if (fk === 'NDX') r = D[2]; else if (fk === 'SP500') r = D[1]; else if (isFundC(c)) r = D[1] * 0.9;
+      if (fk === 'NDX') r = D[2]; else if (fk === 'SP500') r = D[1]; else if (soort === 'fonds') r = D[1] * 0.9;
+      else if (soort !== 'aandeel') r = soortDaling(k, SOORTEN[soort]);
       else { const b = p && isNum(p.beta) && p.beta > 0 ? p.beta : p && p.sector === 'Technology' ? 1.3 : 1; if (!p) est = true; r = Math.max(-0.95, D[1] * b); }
     }
     return { c, r, loss: r * c.value };
@@ -526,7 +531,7 @@ function renderValuationList() {
 function overlapModel() {
   if (M._ovl) return M._ovl;
   const etf = data.etf || {};
-  const funds = M.companies.filter((c) => fundKeyOf(c)).map((c) => ({ c, k: fundKeyOf(c), E: etf[fundKeyOf(c)] || null }));
+  const funds = M.companies.filter((c) => etfKeyOf(c)).map((c) => ({ c, k: etfKeyOf(c), E: etf[etfKeyOf(c)] || null }));
   const per = new Map();
   funds.forEach((f) => {
     if (!f.E) return;
@@ -561,7 +566,7 @@ function overlapTile() {
     rows.map((r) => '<tr class="rowlink" data-ticker="' + esc(r.c.tk) + '"><td class="co"><b>' + esc(r.c.tk) + '</b><span class="nm">' + esc(r.c.name) + '</span></td><td class="num">' + esc(eur(r.c.value)) + '</td>' +
       O.funds.map((f) => { const x = r.list.find((y) => y.f === f.c); return '<td class="num">' + esc(!f.E ? '?' : x ? eur(x.eur) : '–') + '</td>'; }).join('') +
       '<td class="num"><b>' + esc(eur(r.tot)) + '</b></td><td class="num">' + esc(r.tot ? P1.format(r.via / r.tot) : '–') + '</td></tr>').join('') +
-    '</tbody></table></div><p class="sub" style="margin-top:8px">Uit de samenstelling van de indexfondsen (iShares-bestand per index). Een streepje: het bedrijf zit niet in het fonds (of niet bij de grootste posities in het bestand).</p></section>';
+    '</tbody></table></div><p class="sub" style="margin-top:8px">Uit de samenstelling van je fondsen. Een streepje: het bedrijf zit niet in het fonds (of niet bij de grootste posities in het bestand).</p></section>';
 }
 
 // ---------- 10. Weekoverzicht delen ----------

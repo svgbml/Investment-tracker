@@ -7,7 +7,6 @@
 const raHit = (e, sel) => { const t = e.target; return t instanceof Element ? t.closest(sel) : null; };
 // Het brede indexfonds waar een positie op lijkt (naam of ticker), met de regels uit BENCHES
 const raBench = (c) => BENCHES.find((x) => /** @type {RegExp} */ (x[1]).test(c.tk) || /** @type {RegExp} */ (x[2]).test(c.name));
-const raBenchKey = (c) => { const b = raBench(c); return b ? (b[0] === 'S&P 500' ? 'SP500' : b[0] === 'Nasdaq 100' ? 'NDX' : null) : null; };
 
 // Keuzes op deze tegels (niet opgeslagen; per apparaat en per sessie)
 const raState = { wiFrom: '', wiTo: '', wiPct: 0, lookTab: 'sector', ddMin: 2, rollN: 0, fcMonthly: null, fcShare: null };
@@ -173,20 +172,27 @@ document.addEventListener('click', (e) => {
 const STRESS = [
   { key: '2008', label: '2008–2009', sub: 'kredietcrisis, okt 2007 – mrt 2009', market: -0.55, per: {
     'Financial Services': -0.80, 'Real Estate': -0.70, Industrials: -0.60, 'Basic Materials': -0.56, 'Consumer Cyclical': -0.55, Energy: -0.50, Technology: -0.50,
-    'Communication Services': -0.50, Utilities: -0.45, Healthcare: -0.38, 'Consumer Defensive': -0.30 } },
+    'Communication Services': -0.50, Utilities: -0.45, Healthcare: -0.38, 'Consumer Defensive': -0.30,
+    Obligaties: 0.07, 'Goud en edelmetaal': 0.25, Grondstoffen: -0.40, Geldmarkt: 0.02 } },
   { key: '2020', label: '2020', sub: 'coronacrash, feb – mrt 2020', market: -0.34, per: {
     Energy: -0.55, 'Financial Services': -0.42, 'Real Estate': -0.40, Industrials: -0.40, Utilities: -0.36, 'Basic Materials': -0.36, 'Consumer Cyclical': -0.35,
-    Technology: -0.30, 'Communication Services': -0.28, Healthcare: -0.26, 'Consumer Defensive': -0.25 } },
+    Technology: -0.30, 'Communication Services': -0.28, Healthcare: -0.26, 'Consumer Defensive': -0.25,
+    Obligaties: -0.01, 'Goud en edelmetaal': -0.04, Grondstoffen: -0.19, Geldmarkt: 0 } },
   { key: '2022', label: '2022', sub: 'rente en inflatie, jan – okt 2022', market: -0.25, per: {
     'Communication Services': -0.40, 'Consumer Cyclical': -0.36, Technology: -0.33, 'Real Estate': -0.30, 'Basic Materials': -0.20, 'Financial Services': -0.22,
-    Industrials: -0.19, Healthcare: -0.15, Utilities: -0.12, 'Consumer Defensive': -0.10, Energy: 0.30 } },
+    Industrials: -0.19, Healthcare: -0.15, Utilities: -0.12, 'Consumer Defensive': -0.10, Energy: 0.30,
+    Obligaties: -0.16, 'Goud en edelmetaal': -0.07, Grondstoffen: 0.15, Geldmarkt: 0.01 } },
 ];
+// Voor de scenario's op Plannen (HIST_DROPS): dezelfde getallen, plus de jaren 2000–2002
+const soortDaling = (jaar, soort) => {
+  const s = STRESS.find((x) => x.key === jaar);
+  return (s ? s.per : { Obligaties: 0.25, 'Goud en edelmetaal': 0.10, Grondstoffen: 0.05, Geldmarkt: 0.10 })[soort];
+};
 function stressModel() {
   const total = M.totalValue || 0;
   const rows = M.companies.map((c) => {
-    const sct = M.mk.ok ? M.mk.sectorOf(c) : (isFundC(c) ? FUNDS : 'Onbekend');
-    const known = sct !== FUNDS && sct !== 'Onbekend';
-    return { c, sct, label: known ? sectorNl(sct) : (sct === FUNDS ? 'Brede fondsen' : 'Onbekende sector'), known };
+    const sct = sectorVan(c), known = sct !== FUNDS && sct !== 'Onbekend';
+    return { c, sct, label: sct === 'Onbekend' ? 'Onbekende sector' : sectorNl(sct), known };
   });
   const scen = STRESS.map((s) => {
     const per = rows.map((r) => ({ r, d: r.known && isNum(s.per[r.sct]) ? s.per[r.sct] : s.market }));
@@ -211,10 +217,10 @@ function stressTile() {
     S.secs.map((o) => { const d08 = o.known && isNum(STRESS[0].per[o.sct]) ? STRESS[0].per[o.sct] : STRESS[0].market;
       return '<tr><td>' + esc(o.label) + '</td><td class="num">' + esc(eur(o.v)) + '</td>' +
         STRESS.map((s) => dcell(o.known && isNum(s.per[o.sct]) ? s.per[o.sct] : s.market)).join('') +
-        '<td class="num loss">' + esc(seur(o.v * d08)) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+        '<td class="num ' + tone(d08) + '">' + esc(seur(o.v * d08)) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
     '<p class="small" style="margin-top:10px"><b>Hardst geraakt in 2008:</b> ' + esc(S.scen[0].worst.map((x) => x.r.c.tk + ' ' + seur(x.r.c.value * x.d)).join(', ')) + '</p>' +
     '<p class="sub" style="margin-top:8px">Dit zijn <b>ruwe historische voorbeelden</b>: benaderingen van de daling van top tot dal per sector in de Amerikaanse markt in 2008–2009, 2020 en 2022, toegepast op je huidige verdeling. ' +
-    'Je eigen posities bewogen anders, en een volgende daling verloopt weer anders. Brede fondsen en posities zonder bekende sector krijgen de daling van de hele markt. Geen voorspelling en geen beleggingsadvies.</p></section>';
+    'Je eigen posities bewogen anders, en een volgende daling verloopt weer anders. Aandelenfondsen en posities zonder bekende sector krijgen de daling van de hele markt. Bij obligaties is gerekend met gewone Amerikaanse leningen; high yield en opkomende landen daalden in 2008 veel harder. Geen voorspelling en geen beleggingsadvies.</p></section>';
 }
 
 // ---------- 35. Valuta: in welke munt zit je geld, en wat doet een dollar die 10% zakt ----------
@@ -306,13 +312,13 @@ document.addEventListener('click', (e) => {
 // ---------- 38. Overlap tussen je fondsen (en met je losse aandelen) ----------
 function fundOverlapModel() {
   const etf = data.etf || {};
-  const keyFor = raBenchKey;
+  const keyFor = etfKeyOf;
   const norm = (tk) => ({ FB: 'META', GOOG: 'GOOGL', 'BRK.B': 'BRK', BRKB: 'BRK' }[tk] || tk);
   const funds = [];
   M.companies.forEach((c) => { const k = keyFor(c); if (k && etf[k]) funds.push({ c, k, src: etf[k] }); });
   const total = M.totalValue || 0;
   const direct = new Map();
-  M.companies.forEach((c) => { if (!keyFor(c)) direct.set(norm(c.tk), c); });
+  M.companies.forEach((c) => { if (!isFundC(c)) direct.set(norm(c.tk), c); });
   // Per bedrijf: hoeveel euro via elk fonds, en hoeveel je er los van hebt
   const per = new Map();
   funds.forEach((f) => {
@@ -343,9 +349,9 @@ function fundOverlapModel() {
 function fundOverlapTile() {
   const O = fundOverlapModel();
   if (!O.funds.length) {
-    const anyFund = M.companies.some((c) => isFundC(c));
+    const anyFund = M.companies.some((c) => soortVan(c) === 'fonds');
     return '<section class="tile pad"><h3>Overlap in je fondsen</h3><p class="muted">' +
-      esc(anyFund ? 'Hiervoor is de samenstelling van je indexfondsen nodig. Die voeg je toe op Plannen, onder "Werkelijke spreiding".' : 'Je hebt geen brede indexfondsen, dus er is geen overlap tussen fondsen.') + '</p></section>';
+      esc(anyFund ? 'Hiervoor is de samenstelling van je fondsen nodig. Die lees je in bij Samenstelling van je fondsen, in het hoofdstuk Doorkijk en kosten.' : 'Je hebt geen aandelenfondsen, dus er is geen overlap tussen fondsen.') + '</p></section>';
   }
   const top = O.list.slice(0, 10);
   const warn = O.pairs.filter((p) => p.w >= 0.3);
@@ -369,8 +375,7 @@ function fundOverlapTile() {
 function attribModel() {
   const bySec = new Map(), byCur = new Map();
   M.companies.forEach((c) => {
-    const sct = M.mk.ok ? M.mk.sectorOf(c) : (isFundC(c) ? FUNDS : 'Onbekend');
-    const label = sct === FUNDS ? 'Brede fondsen' : sct === 'Onbekend' ? 'Onbekend' : sectorNl(sct);
+    const label = sectorNl(sectorVan(c));
     const s = bySec.get(label) || { label, v: 0, res: 0, n: 0 };
     s.v += c.value; s.res += isNum(c.unreal) ? c.unreal : 0; s.n++; bySec.set(label, s);
     const cur = (c.cur === 'GBX' ? 'GBP' : c.cur) || 'EUR';
@@ -551,7 +556,7 @@ const COUNTRY_NL = { US: 'Verenigde Staten', NL: 'Nederland', DE: 'Duitsland', F
 const landNl = (k) => (k ? COUNTRY_NL[k] || k : 'Onbekend');
 function lookAllModel() {
   const etf = data.etf || {};
-  const keyFor = raBenchKey;
+  const keyFor = etfKeyOf;
   const norm = (tk) => ({ FB: 'META', GOOG: 'GOOGL', 'BRK.B': 'BRK', BRKB: 'BRK' }[tk] || tk);
   const total = M.totalValue || 0;
   const comp = new Map(), sec = new Map(), land = new Map();
@@ -560,31 +565,32 @@ function lookAllModel() {
   M.companies.forEach((c) => {
     const k = keyFor(c);
     const src = k && etf[k];
-    if (k) fundValue += c.value;
+    if (soortVan(c) === 'fonds') fundValue += c.value;
     if (src) {
       if (!usedFunds.includes(src)) usedFunds.push(src);
       const inRows = sum(src.rows.map(([, , , w]) => w)) / 100;
-      src.rows.forEach(([tk, nm, s, w]) => {
+      src.rows.forEach(([tk, nm, s, w, ld]) => {
         const v = c.value * w / 100;
         const key = norm(tk);
         const o = comp.get(key) || { key, name: nm, direct: 0, via: 0 };
         o.via += v; if (!o.name) o.name = nm; comp.set(key, o);
-        const sKey = ETF_SECTOR[s] || s || 'Onbekend';
+        const prof = M.mk.ok ? M.mk.prof(key) : null;
+        const sKey = ETF_SECTOR[s] || s || (prof && prof.sector) || 'Onbekend';
         addTo(sec, sKey, sectorNl(sKey), v);
         // Een fonds op een Amerikaanse index: de bedrijven staan in de Verenigde Staten
-        const prof = M.mk.ok ? M.mk.prof(key) : null;
-        addTo(land, (prof && prof.country) || 'US', landNl((prof && prof.country) || 'US'), v);
+        const lk = ld || (prof && prof.country) || (src.eigen ? null : 'US');
+        addTo(land, lk || '@unknown', landNl(lk), v);
       });
       covered += c.value * inRows;
       rest += c.value * (1 - inRows);
     } else {
-      const key = norm(c.tk);
-      const o = comp.get(key) || { key, name: c.name, direct: 0, via: 0 };
-      o.direct += c.value; comp.set(key, o);
+      const key = norm(c.tk), soort = soortVan(c);
+      // Een fonds zonder samenstelling is geen bedrijf; het telt wel mee bij de soorten
+      if (soort === 'aandeel') { const o = comp.get(key) || { key, name: c.name, direct: 0, via: 0 }; o.direct += c.value; comp.set(key, o); }
       const p = M.mk.ok ? M.mk.profOf(c.tk) : null;
-      const sKey = p && p.sector ? p.sector : (isFundC(c) ? '@fund' : 'Onbekend');
-      addTo(sec, sKey, sKey === '@fund' ? 'Fondsen zonder samenstelling' : sectorNl(sKey), c.value);
-      const ct = p && p.country ? p.country : null;
+      const sKey = soort !== 'aandeel' ? '@' + soort : p && p.sector ? p.sector : 'Onbekend';
+      addTo(sec, sKey, soort === 'fonds' ? 'Aandelenfondsen zonder samenstelling' : soort !== 'aandeel' ? SOORTEN[soort] : sectorNl(sKey), c.value);
+      const ct = soort === 'aandeel' && p && p.country ? p.country : null;
       addTo(land, ct || '@unknown', ct ? landNl(ct) : 'Onbekend', c.value);
     }
   });
@@ -608,21 +614,21 @@ function lookAllTile() {
       '<td class="num">' + esc(o.direct >= 0.005 ? eur(o.direct) : '–') + '</td><td class="num">' + esc(o.via >= 0.005 ? eur(o.via) : '–') + '</td>' +
       '<td class="num">' + esc(eur(o.v)) + '</td><td class="num">' + esc(P1.format(o.w)) + '</td>' + bar(o.v) + '</tr>'
     : '<tr><td>' + esc(o.label) + '</td><td class="num">' + esc(eur(o.v)) + '</td><td class="num">' + esc(P1.format(o.w)) + '</td>' + bar(o.v) + '</tr>')).join('');
-  const top10 = sum(L.comps.slice(0, 10).map((o) => o.v));
+  const top10 = sum(L.comps.slice(0, 10).map((o) => o.v)), sec1 = L.secs.find((o) => isSector(o.key)), land1 = L.lands.find((o) => o.key[0] !== '@');
   return '<section class="tile pad full look-all"><h3>Doorkijk: waar je geld werkelijk in zit</h3>' +
     '<div class="raseg" role="group" aria-label="Indeling">' + LOOK_TABS.map(([k, l]) =>
       '<button type="button" data-look="' + k + '" aria-pressed="' + (k === tab) + '">' + esc(l) + '</button>').join('') + '</div>' +
-    (L.hasEtf ? '' : '<p class="small muted" style="margin-top:8px">Nog zonder de samenstelling van je indexfondsen: die voeg je toe op Plannen, onder "Werkelijke spreiding". Nu staan de fondsen als één post.</p>') +
+    (L.hasEtf ? '' : '<p class="small muted" style="margin-top:8px">Nog zonder de samenstelling van je aandelenfondsen: die lees je in bij Samenstelling van je fondsen, in dit hoofdstuk. Nu staan de fondsen als één post.</p>') +
     '<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table></div>' +
     '<div style="margin-top:12px">' + kvList([
       ['Grootste 10 bedrijven samen', P1.format(L.total ? top10 / L.total : 0), L.total && top10 / L.total > 0.5 ? 'loss' : ''],
       ['Aantal bedrijven', NI.format(L.comps.length) + (L.hasEtf ? ' (de grootste posities van je fondsen meegerekend)' : '')],
       ['Via fondsen doorgerekend', L.hasEtf ? eur(L.covered) + ' van ' + eur(L.fundValue) : '–'],
-      ['Grootste sector', L.secs[0] ? L.secs[0].label + ' ' + P1.format(L.secs[0].w) : '–', L.secs[0] && L.secs[0].w > 0.4 ? 'loss' : ''],
-      ['Grootste land', L.lands[0] ? L.lands[0].label + ' ' + P1.format(L.lands[0].w) : '–', L.lands[0] && L.lands[0].w > 0.7 ? 'loss' : ''],
+      ['Grootste sector', sec1 ? sec1.label + ' ' + P1.format(sec1.w) : '–', sec1 && sec1.w > 0.4 ? 'loss' : ''],
+      ['Grootste land', land1 ? land1.label + ' ' + P1.format(land1.w) : '–', land1 && land1.w > 0.7 ? 'loss' : ''],
     ]) + '</div>' +
-    '<p class="sub" style="margin-top:8px">Je losse aandelen plus wat er via je indexfondsen in zit' + (L.hasEtf ? ', volgens ' + esc(L.usedFunds.map((f) => f.fund + (f.asOf ? ', ' + f.asOf : '')).join(' en ')) : '') + '. ' +
-    'Een fonds geeft alleen zijn grootste posities; het deel dat daarbuiten valt staat als "Rest van de fondsen". Het land komt van FMP waar bekend, en anders van de index van het fonds. Alphabet A en C zijn samengeteld.</p></section>';
+    '<p class="sub" style="margin-top:8px">Je losse aandelen plus wat er via je fondsen in zit' + (L.hasEtf ? ', volgens ' + esc(L.usedFunds.map((f) => f.fund + (f.asOf ? ', ' + f.asOf : '')).join(' en ')) : '') + '. ' +
+    'Een fonds geeft alleen zijn grootste posities; het deel dat daarbuiten valt staat als "Rest van de fondsen". Het land komt uit de ingelezen lijst of van FMP, en anders van de index van het fonds. Alphabet A en C zijn samengeteld.</p></section>';
 }
 document.addEventListener('click', (e) => {
   const b = /** @type {HTMLElement|null} */ (raHit(e, '[data-look]'));

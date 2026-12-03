@@ -569,7 +569,7 @@ function concModel() {
   if (!tot) return [];
   const out = [];
   M.companies.filter((c) => !isFundC(c)).forEach((c) => { if (c.value / tot * 100 > L.pos) out.push({ kind: 'aandeel', label: c.tk, w: c.value / tot, lim: L.pos }); });
-  allocItems('sector').filter((x) => x.key !== '@funds' && x.key !== '@unknown').forEach((x) => { if (x.w * 100 > L.sec) out.push({ kind: 'sector', label: x.label, w: x.w, lim: L.sec }); });
+  allocItems('sector').filter((x) => isSector(x.key)).forEach((x) => { if (x.w * 100 > L.sec) out.push({ kind: 'sector', label: x.label, w: x.w, lim: L.sec }); });
   return out;
 }
 function concTile() {

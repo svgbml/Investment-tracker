@@ -1230,6 +1230,14 @@ body.fast-open #detail { overflow: hidden; }
 .an-more-b .btn[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent); color: var(--accent); }
 
 /* ---------- 52-soorten ---------- */
+[data-tile^="st-"] :is(select, input, textarea) { min-height: 40px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+[data-tile="st-rente"] td input { width: 60px; padding: 8px 6px; text-align: right; appearance: textfield; }
+@media (max-width: 700px) {
+  [data-tile="st-rente"] .tbl :is(th, td) { padding-left: 3px; padding-right: 3px; }
+  [data-tile="st-rente"] .tbl .nm { max-width: 108px; }
+}
+[data-tile^="st-"] td .linklike { min-height: 24px; }
+.st-plak { display: grid; gap: 4px; margin: 12px 0; }
 /* einde 52-soorten */
 
 /* ---------- 53-volgen ---------- */
