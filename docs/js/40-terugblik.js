@@ -51,7 +51,7 @@ const tbTotal = () => tbOnce('total', () => {
   }));
   let v = 1;
   return twrSeries(TOTAL).map((d) => {
-    const o = first != null && d.t > first ? by.get(dayKey(d.t)) || { e: 0, p: 0 } : null, r = o ? (o.p > 0 ? o.e / o.p : null) : d.r;
+    const o = first != null && d.t > first ? by.get(dayKey(d.t)) || { e: 0, p: 0 } : null, r = isNum(d.rv) ? null : o ? (o.p > 0 ? o.e / o.p : null) : d.r;   // rv: voorlopige dag
     if (isNum(r)) v *= 1 + r;
     return { t: d.t, v, r };
   });

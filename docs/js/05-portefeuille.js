@@ -271,8 +271,8 @@ function agendaTiles() {
     : '<p class="muted">Nog geen dividend ontvangen.</p>';
   const upd = E.updated ? '<p class="sub" style="margin-top:10px">Opgehaald ' + esc(fDT.format(E.updated)) + (E.errors.length ? '. ' + E.errors.length + ' onderdelen gaven een fout.' : '.') + '</p>' : '';
   return [
-    '<section class="tile pad"><h3>Kwartaalcijfers</h3>' + earnBody + splitBody + (E.fmp ? upd : '') + '</section>',
-    '<section class="tile pad"><h3>Dividend dat eraan komt</h3>' + divBody + '</section>',
+    '<section class="tile pad"><h3>Kwartaalcijfers' + ageSrc('agenda') + '</h3>' + earnBody + splitBody + (E.fmp ? upd : '') + '</section>',
+    '<section class="tile pad"><h3>Dividend dat eraan komt' + ageSrc('agenda') + '</h3>' + divBody + '</section>',
     '<section class="tile pad"><h3>Ontvangen dividend</h3>' + recBody + (E.fmp ? '' : upd) + '</section>',
   ];
 }
@@ -302,7 +302,7 @@ function companyAgenda(c) {
     const y = sum(rec.filter((x) => x.t > dayStart(Date.now()) - 365 * DAY).map((x) => x.amount)) / c.cost;
     rows.push(['Dividendrendement op inleg', P2.format(y) + ' per jaar']);
   }
-  return '<section class="tile pad"><h3>Agenda</h3>' + kvList(rows) + '</section>';
+  return '<section class="tile pad"><h3>Agenda' + ageSrc('agenda') + '</h3>' + kvList(rows) + '</section>';
 }
 
 
@@ -447,7 +447,7 @@ function companyMarket(c) {
     (isNum(v) ? '<span class="' + (v < 0 ? 'neg' : 'pos') + '" style="width:' + (Math.abs(v) / mx * 50).toFixed(1) + '%"></span>' : '') + '</span>' +
     '<span class="' + tone(v) + '" style="text-align:right;font-weight:600">' + esc(isNum(v) ? spct(v / 100) : '–') + '</span></div>').join('') + '</div>';
 
-  const info = '<section class="tile pad"><h3>Sector en branche</h3>' + kvList([
+  const info = '<section class="tile pad"><h3>Sector en branche' + ageSrc('markt') + '</h3>' + kvList([
     ['Sector', sectorNl(p.sector)],
     ['Branche', industryNl(p.industry)],
     ['Beurswaarde', mcap(p.marketCap, p.currency)],
@@ -458,7 +458,7 @@ function companyMarket(c) {
   ])) + (figiListings(c.tk) ? '<p class="sub" style="margin-top:6px">Noteringen volgens OpenFIGI.</p>' : '') + '<h3 style="margin-top:16px">Laatste handelsdag in de VS</h3>' + dayBars +
     '<p class="sub" style="margin-top:8px">Koersverandering' + (lastD ? ' op ' + esc(fD.format(ymd(lastD))) : '') + ', in dollars. Branche en sector zijn het gemiddelde van alle bedrijven op ' + esc(exch || 'de beurs') + '.</p></section>';
 
-  const chartTile = '<section class="tile pad"><h3>Tegenover branche en sector</h3>' +
+  const chartTile = '<section class="tile pad"><h3>Tegenover branche en sector' + ageSrc('markt') + '</h3>' +
     (gSec ? '<div class="chart" data-chart="sector" data-tk="' + esc(c.tk) + '" style="height:170px"></div><div class="xlabels" data-x="sector"></div>' +
       '<div class="legend chart-legend" style="margin-top:8px">' +
         (gOwn ? '<span><i style="background:' + C.accent + '"></i>' + esc(c.tk) + ' ' + esc(spct1(lastOf(gOwn))) + '</span>' : '') +
@@ -535,7 +535,7 @@ function sectorTiles() {
   });
   const mx = Math.max(0.005, ...cmp.flatMap((x) => [x.mine, x.sec]).filter(isNum).map(Math.abs));
   const bar = (v, cls) => '<span class="track"><span class="mid"></span>' + (isNum(v) ? '<span class="' + (v < 0 ? 'neg' : 'pos') + ' ' + cls + '" style="width:' + (Math.abs(v) / mx * 50).toFixed(1) + '%"></span>' : '') + '</span>';
-  const cmpTile = '<section class="tile pad"><h3>Jij tegenover de sector</h3>' +
+  const cmpTile = '<section class="tile pad"><h3>Jij tegenover de sector' + ageSrc('markt') + '</h3>' +
     (cmp.length ? '<div class="sec-cmp">' + cmp.map((x) =>
       '<div class="sc"><div class="sc-h"><b>' + esc(sectorNl(x.g.s)) + '</b><span class="muted small">' + esc(x.g.cs.map((c) => c.tk).join(', ')) + '</span></div>' +
       '<div class="hbars cmp"><div class="r"><span class="tk">Jij</span>' + bar(x.mine, '') + '<span class="' + tone(x.mine) + '" style="text-align:right;font-weight:600">' + esc(spct(x.mine)) + '</span></div>' +
@@ -549,7 +549,7 @@ function sectorTiles() {
     .filter((x) => isNum(x.v)).sort((a, b) => b.v - a.v);
   const mine = new Set(stocksOnly.map((g) => g.s));
   const mx2 = Math.max(0.005, ...perf.map((x) => Math.abs(x.v)));
-  const mktTile = '<section class="tile pad"><h3>Sectoren in de markt</h3>' +
+  const mktTile = '<section class="tile pad"><h3>Sectoren in de markt' + ageSrc('markt') + '</h3>' +
     (perf.length ? '<div class="hbars cmp wide">' + perf.map((x) =>
       '<div class="r' + (mine.has(x.s) ? ' mine' : '') + '"><span class="tk" title="' + esc(sectorNl(x.s)) + '">' + esc(sectorNl(x.s)) + '</span><span class="track"><span class="mid"></span><span class="' + (x.v < 0 ? 'neg' : 'pos') + '" style="width:' + (Math.abs(x.v) / mx2 * 50).toFixed(1) + '%"></span></span>' +
       '<span class="' + tone(x.v) + '" style="text-align:right;font-weight:600">' + esc(spct1(x.v)) + '</span></div>').join('') + '</div>' +

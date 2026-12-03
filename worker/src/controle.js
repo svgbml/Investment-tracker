@@ -93,7 +93,9 @@ async function rekOpnieuw(env) {
 async function rekening(env, st, at) {
   const v = await rekRest(env, at);
   if (v == null) return st;
-  const grens = Number((await alertRules(env)).rek) || 0, dag = parts(at).day, uit = rekVolgende(st, v, grens || Infinity, dag);
+  // De kosten van de laatste orders zitten misschien niet in de aankoopprijs; die mogen geen melding geven
+  const sinds = isoLocal(at.getTime() - 4 * 864e5), kosten = (await ordersCached(env)).reduce((s, o) => (o[0] >= sinds ? s + (o[10] || 0) + (o[11] || 0) : s), 0);
+  const grens = Number((await alertRules(env)).rek) || 0, dag = parts(at).day, uit = rekVolgende(st, v, grens ? grens + kosten : Infinity, dag);
   if (uit.sprong && uit.sprong.dag === dag && (await pushSubs(env)).length) {
     const d = r2(uit.sprong.naar - uit.sprong.van);
     await alertOnce(env, 'rek|' + dag, { title: 'Je rekening sluit niet', body: 'Er is ineens € ' + Math.abs(d).toFixed(2).replace('.', ',') + (d < 0 ? ' minder' : ' meer') + ' dan je stortingen, koersen, dividend en verkopen verklaren.', url: '#resultaat', tag: 'rek' }, at);

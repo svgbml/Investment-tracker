@@ -189,7 +189,7 @@ function divCalendarTile() {
   const F = divForecast();
   if (!F.info.length) return fullT('Dividendkalender', '<p class="muted">Nog geen dividend ontvangen of aangekondigd voor je posities. Na de eerste uitkeringen (of met een FMP-sleutel) zie je hier per maand wat er komt. ' + fixBtn('FMP_KEY') + '</p>');
   const cost = sum(M.companies.map((c) => (isNum(c.cost) ? c.cost : 0)));
-  return '<section class="tile pad full divcal"><h3>Dividendkalender, komende 12 maanden</h3>' +
+  return '<section class="tile pad full divcal"><h3>Dividendkalender, komende 12 maanden' + ageSrc('agenda') + '</h3>' +
     '<div class="fx-head"><span class="v big">' + esc(eur(F.total)) + '</span><span class="muted small">verwacht' + (cost > 0 ? ', ' + esc(P2.format(F.total / cost)) + ' op je inleg' : '') + ', ongeveer ' + esc(eur(F.total / 12)) + ' per maand</span></div>' +
     '<div style="margin-top:10px">' + bars(F.months.map((m) => ({ v: m.v, color: C.gain, tip: fMonY.format(m.t) + ': ' + eur(m.v) + (m.tks.length ? ' (' + m.tks.join(', ') + ')' : '') })), true) +
     barLabels(F.months.map((m) => fMon.format(m.t).replace('.', ''))) + '</div>' +
@@ -543,7 +543,7 @@ function overlapTileC(c) {
   if (!O.funds.length) return '';
   const list = O.per.get(normTk(c.tk)) || [];
   const via = sum(list.map((x) => x.eur)), tot = c.value + via;
-  return '<section class="tile pad"><h3>Ook in je fondsen</h3>' + kvList([['Los in bezit', eur(c.value)]].concat(
+  return '<section class="tile pad"><h3>Ook in je fondsen' + ageSrc('fonds') + '</h3>' + kvList([['Los in bezit', eur(c.value)]].concat(
     O.funds.map((f) => { const x = list.find((y) => y.f === f.c); return ['Via ' + f.c.tk, !f.E ? 'samenstelling ontbreekt' : x ? eur(x.eur) + ' (' + N2.format(x.w) + '% van het fonds)' : 'niet in dit fonds']; }),
     [['Samen', eur(tot) + ' (' + (M.totalValue ? P1.format(tot / M.totalValue) : '–') + ' van je beleggingen)'], ['Deel via fondsen', tot ? P1.format(via / tot) : '–']])) +
     '<span class="bar-mini wide" style="width:100%;margin-top:10px" aria-hidden="true"><i style="width:' + (tot ? c.value / tot * 100 : 0).toFixed(1) + '%"></i><i class="via" style="width:' + (tot ? via / tot * 100 : 0).toFixed(1) + '%"></i></span>' +
@@ -556,7 +556,7 @@ function overlapTile() {
   if (!stocks.length) return '';
   if (O.missing.length === O.funds.length) return fullT('Overlap met je fondsen', '<p class="muted">Hiervoor is de samenstelling van ' + esc(O.funds.map((f) => f.c.tk).join(' en ')) + ' nodig. Voeg die toe bij Werkelijke spreiding hieronder.</p>');
   const rows = stocks.map((c) => { const list = O.per.get(normTk(c.tk)) || []; const via = sum(list.map((x) => x.eur)); return { c, list, via, tot: c.value + via }; }).sort((a, b) => b.tot - a.tot);
-  return '<section class="tile pad full"><h3>Overlap met je fondsen</h3><p class="sub">Per los aandeel: hoeveel je er daarnaast al van hebt via ' + esc(O.funds.map((f) => f.c.tk).join(' en ')) + '.</p>' +
+  return '<section class="tile pad full"><h3>Overlap met je fondsen' + ageSrc('fonds') + '</h3><p class="sub">Per los aandeel: hoeveel je er daarnaast al van hebt via ' + esc(O.funds.map((f) => f.c.tk).join(' en ')) + '.</p>' +
     '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Aandeel</th><th class="num">Los</th>' + O.funds.map((f) => '<th class="num">Via ' + esc(f.c.tk) + '</th>').join('') + '<th class="num">Samen</th><th class="num">Deel via fondsen</th></tr></thead><tbody>' +
     rows.map((r) => '<tr class="rowlink" data-ticker="' + esc(r.c.tk) + '"><td class="co"><b>' + esc(r.c.tk) + '</b><span class="nm">' + esc(r.c.name) + '</span></td><td class="num">' + esc(eur(r.c.value)) + '</td>' +
       O.funds.map((f) => { const x = r.list.find((y) => y.f === f.c); return '<td class="num">' + esc(!f.E ? '?' : x ? eur(x.eur) : '–') + '</td>'; }).join('') +
