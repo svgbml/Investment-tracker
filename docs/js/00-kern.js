@@ -127,3 +127,29 @@ function tpl(strings, ...vals) {
   for (let i = 0; i < vals.length; i++) out += tplValue(vals[i]) + strings[i + 1];
   return raw(out);
 }
+
+// ---------- Aanhaakpunten voor tegels ----------
+// addTile(plek, naam, html, teken) hangt een tegel aan een plek op een pagina, zonder die pagina zelf te wijzigen.
+//   plek   een hoofdstuk van Analyse (an-ret, an-exp, an-mkt, an-trade, an-tx) of Plannen (pl-inleg, pl-vooruit,
+//          pl-watals, pl-div, pl-tax, pl-kosten), een onderdeel van de bedrijfspagina (bd-positie, bd-koers, bd-nieuws,
+//          bd-waardering, bd-profiel, bd-fonds, bd-notitie), de pagina van een volgaandeel (volg) of het overzicht (home)
+//   html   functie die '<section class="tile …">…</section>' teruggeeft, of '' als er niets te tonen is; op de
+//          bedrijfspagina krijgt hij het bedrijf mee
+//   teken  optioneel: functie(tegel, bedrijf) die na het plaatsen een grafiek in de tegel tekent
+/** @type {{ slot: string, id: string, html: (arg?: any) => string, draw?: (el: HTMLElement, arg?: any) => void }[]} */
+const TILES = [];
+function addTile(slot, id, html, draw) { TILES.push({ slot, id, html, draw }); }
+// want(naam) kan tegels overslaan die de gebruiker niet gekozen heeft (Analyse, "Meer onderdelen")
+function slotTiles(slot, arg, want) {
+  return TILES.filter((x) => x.slot === slot && (!want || want(x.id))).map((x) => {
+    try { return (x.html(arg) || '').replace(/^\s*<section/, '<section data-tile="' + x.id + '"'); }
+    catch (err) { console.error('Tegel "' + x.id + '" kon niet worden getekend:', err); return ''; }
+  }).filter(Boolean);
+}
+function slotDraw(root, arg) {
+  TILES.forEach((x) => {
+    const el = x.draw && root && root.querySelector('[data-tile="' + x.id + '"]');
+    if (!el) return;
+    try { x.draw(/** @type {HTMLElement} */ (el), arg); } catch (err) { console.error('Grafiek in tegel "' + x.id + '":', err); }
+  });
+}

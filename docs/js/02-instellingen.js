@@ -15,12 +15,17 @@ const isWorker = () => /\/api\/data$/.test(getUrl());
 
 // Gedeelde weergave (?gedeeld=<adres van de Worker, base64url>.<code>): alleen lezen, zonder toegangscode
 const sharedView = (() => {
-  const m = /^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{20,80})$/.exec(new URLSearchParams(location.search).get('gedeeld') || '');
-  if (!m) return null;
+  const q = new URLSearchParams(location.search), m = /^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{20,80})$/.exec(q.get('gedeeld') || '');
   try {
+    // Een apparaat met een code die alleen mag meekijken (js/48-apparaten.js) krijgt dezelfde weergave
+    if (!m && !q.has('demo') && !localStorage.getItem(LS_TOKEN)) {
+      const l = JSON.parse(localStorage.getItem('tracker.lees') || 'null');
+      return l && l.soort === 'lees' && /^https:\/\/[A-Za-z0-9.-]+$/.test(l.origin) ? { origin: l.origin, token: l.token, lees: true } : null;
+    }
+    if (!m) return null;
     let t = m[1].replace(/-/g, '+').replace(/_/g, '/'); while (t.length % 4) t += '=';
     const origin = atob(t);
-    return /^https:\/\/[A-Za-z0-9.-]+$/.test(origin) ? { origin, token: m[2] } : null;
+    return /^https:\/\/[A-Za-z0-9.-]+$/.test(origin) ? { origin, token: m[2], lees: false } : null;
   } catch (e) { return null; }
 })();
 
@@ -40,6 +45,7 @@ function openSettings(showImport) {
   loadLinks();
   if (typeof renderPush === 'function') { renderPush(); renderShare(); }
   if (typeof renderPrivacy === 'function') renderPrivacy();
+  if (typeof apLaad === 'function') apLaad();
   if (typeof renderChartNotes === 'function') renderChartNotes();
   if (typeof renderKeyPrefs === 'function') { keyCapture = null; renderKeyPrefs(); }
   $('dlg-settings').showModal();
@@ -256,6 +262,8 @@ const LINKS = [
     flag: 'gdelt', href: 'https://www.gdeltproject.org/' },
   { id: 'congress', title: 'Politici volgen (Amerikaanse Huis en Senaat)', need: 'geen sleutel', what: 'Haalt één keer per dag de openbare jaarindex van transactiemeldingen van leden van het Amerikaanse Huis van Afgevaardigden op, voor de tegel Politici volgen op Nieuws. Je ziet wie een melding indiende, welke aandelen erin staan en de link; de namen die je volgt blijven in je Worker. De Senaat (eFD) alleen als je daar bij Politici volgen de verklaring aanvinkt; de Worker volgt robots.txt van de Senaat.',
     flag: 'congress', href: 'https://disclosures-clerk.house.gov/FinancialDisclosure' },
+  { id: 'bedrijf', title: 'Extra bedrijfsinformatie (Wikipedia, openFDA, USAspending)', need: 'geen sleutel', what: 'Een omschrijving en leescijfers van Wikipedia, besluiten van de FDA bij medische bedrijven en contracten van de Amerikaanse overheid. De Worker vraagt ze pas op als je de pagina van een aandeel opent; alleen de naam van het bedrijf gaat mee.',
+    flag: 'bedrijf', href: 'https://www.wikipedia.org/' },
   { id: 'tiingo', title: 'Tiingo (koersgeschiedenis, reserve)', need: 'gratis sleutel', what: 'Dagkoersen, gecorrigeerd voor splitsingen en dividend, voor Amerikaanse aandelen en fondsen als FMP en Twelve Data niets geven. Gratis zijn 1000 verzoeken per dag, 50 per uur en 500 verschillende aandelen per maand.',
     keys: [['TIINGO_KEY', 'API-sleutel']], href: 'https://www.tiingo.com/account/api/token' },
   { id: 'mail', title: 'Weekoverzicht per e-mail (optioneel)', need: 'gratis sleutel', what: 'Elke zaterdag na de weekmeting een korte mail met je weekrendement en de grootste stijgers en dalers, via Resend (gratis tot 3000 mails per maand). Zonder eigen domein kan Resend alleen mailen naar het adres van je Resend-account. Lukt mailen niet, dan komt het overzicht als melding (als meldingen aanstaan).',
@@ -263,8 +271,8 @@ const LINKS = [
   { id: 'trading', title: 'Kopen en verkopen (optioneel)', need: 'sleutel met orderrecht', what: 'Orders plaatsen vanuit de app: markt- en limietorders voor je posities en je volglijst. Elke order zie je eerst en bevestig je zelf; de Worker houdt je grens per order en per dag aan en verstuurt dezelfde order nooit twee keer. Je Trading 212-sleutel moet orders mogen plaatsen. Staat standaard uit.', flag: 'trading', href: 'https://docs.trading212.com/api/equity-orders' },
 ];
 // Welke bronnen bij een koppeling horen (voor de melding "reserve in gebruik")
-const LINK_SOURCES = { openfigi: ['openfigi'], gdelt: ['gdelt'], congress: ['house', 'senate'], twelvedata: ['twelvedata'], tiingo: ['tiingo'], polygon: ['polygon'], marketaux: ['marketaux'], fmp: ['fmp'], finnhub: ['finnhub'], fx: ['frankfurter'], inflation: ['ecb_hicp'], indices: ['fred'], mail: ['resend'] };
-const SOURCE_NAMES = { openfigi: 'OpenFIGI', gdelt: 'GDELT', house: 'de griffie van het Huis', senate: 'de Senaat (eFD)', twelvedata: 'Twelve Data', tiingo: 'Tiingo', polygon: 'Polygon', marketaux: 'Marketaux', fmp: 'FMP', finnhub: 'Finnhub', frankfurter: 'Frankfurter', ecb_hicp: 'de ECB', fred: 'FRED', resend: 'Resend' };
+const LINK_SOURCES = { bedrijf: ['wikipedia', 'openfda', 'usaspending'], openfigi: ['openfigi'], gdelt: ['gdelt'], congress: ['house', 'senate'], twelvedata: ['twelvedata'], tiingo: ['tiingo'], polygon: ['polygon'], marketaux: ['marketaux'], fmp: ['fmp'], finnhub: ['finnhub'], fx: ['frankfurter'], inflation: ['ecb_hicp'], indices: ['fred'], mail: ['resend'] };
+const SOURCE_NAMES = { wikipedia: 'Wikipedia', openfda: 'openFDA', usaspending: 'USAspending', openfigi: 'OpenFIGI', gdelt: 'GDELT', house: 'de griffie van het Huis', senate: 'de Senaat (eFD)', twelvedata: 'Twelve Data', tiingo: 'Tiingo', polygon: 'Polygon', marketaux: 'Marketaux', fmp: 'FMP', finnhub: 'Finnhub', frankfurter: 'Frankfurter', ecb_hicp: 'de ECB', fred: 'FRED', resend: 'Resend' };
 function healthLine(id, H) {
   return (LINK_SOURCES[id] || []).map((src) => {
     const h = H && H[src];
@@ -394,7 +402,7 @@ function renderLinks(msg) {
       const st = err ? '<span class="tag loss">Fout</span>' : on ? '<span class="tag gain">Aan</span>' : '<span class="tag">Uit</span>';
       return '<div class="link-row" data-link="' + L.id + '"><div class="link-h"><b>' + esc(L.title) + '</b><span class="muted small">' + esc(L.need) + '</span>' + st + '</div>' +
         '<p class="small muted">' + esc(L.what) + (L.href ? ' <a href="' + esc(L.href) + '" target="_blank" rel="noopener">Meer</a>' : '') + '</p>' +
-        (err ? '<p class="small loss">' + esc(err.msg) + '</p>' : '') + healthLine(L.id, F.health) + budgetLine(L.id, F.budgets) +
+        (err ? '<p class="small loss">' + esc(err.msg) + '</p>' : '') + healthLine(L.id, F.health) + apLinkExtra(L.id) + budgetLine(L.id, F.budgets) +
         (L.keys || []).map(([k, lbl]) => {
           const where = F.keys[k];
           return '<div class="key-row"><label class="small" for="key-' + k + '">' + esc(lbl) + '</label>' +
@@ -738,9 +746,11 @@ async function load() {
     showSkeleton();
     $$('.btn-refresh').forEach((b) => b.classList.add('busy'));
     try {
-      const res = await fetch(sharedView.origin + '/share/' + sharedView.token, { cache: 'no-store' });
+      const res = sharedView.lees ? await fetch(sharedView.origin + '/api/lees', { cache: 'no-store', headers: { Authorization: 'Bearer ' + sharedView.token } })
+        : await fetch(sharedView.origin + '/share/' + sharedView.token, { cache: 'no-store' });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json || !json.ok) throw new Error((json && json.error) || 'de deellink antwoordde met status ' + res.status);
+      if (json.deel) { ddToonDeel(json.deel); return; }   // link naar één onderdeel (js/51-delen-data.js)
       data = json;
       if (!json.shared || !json.shared.amounts) { hideAmounts = true; syncHideButtons(); }
       $('share-banner').hidden = false;

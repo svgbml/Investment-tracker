@@ -35,7 +35,7 @@ const SITE_FLAGS = [
   { id: 'shareCard', name: 'Deelplaatje van je maand', def: true, exp: false,
     what: 'Maakt een plaatje van je maandrendement in procenten, zonder bedragen, om te delen.' },
   { id: 'friendCompare', name: 'Vergelijken met iemand anders', def: false, exp: true,
-    what: 'Plak de deel-link van een andere tracker en vergelijk alleen percentages. De link gaat naar je eigen Worker en wordt niet bewaard.' },
+    what: 'Plak de deel-link van een andere tracker en vergelijk percentages en welke bedrijven jullie allebei hebben. De link gaat naar je eigen Worker en wordt niet bewaard.' },
   { id: 'blurIdle', name: 'Verbergen na twee minuten stilte', def: false, exp: true,
     what: 'Legt de waas er ook over als je twee minuten niets doet. Tik of klik om de bedragen weer te zien.' },
 ];
@@ -93,6 +93,7 @@ const SET_INDEX = [
   ['share', 'Deel-link (alleen lezen)', 'delen link meekijken bedragen procenten'],
   ['share', 'Einddatum en links intrekken', 'verlopen einddatum intrekken revoke links', 'sharex-box'],
   ['share', 'Deelplaatje van je maand', 'plaatje afbeelding png maand procenten delen', 'card-box'],
+  ['share', 'Eén onderdeel delen', 'bedrijf pie doel los link delen intrekken', 'dd-deel'],
   ['share', 'Vergelijken met iemand anders', 'vriend vergelijken anoniem percentages', 'friend-box'],
   ['privacy', 'Bedragen verbergen', 'privacy verbergen waas blur gebaar sneltoets'],
   ['privacy', 'Functies in ontwikkeling', 'functies vlaggen experimenteel nieuw', 'flags-body'],
@@ -414,14 +415,14 @@ function renderFriend(msg) {
   const mine = ownPct();
   const rows = friendState ? [['Laatste week', mine.week, friendState.pct.week], ['30 dagen', mine.month, friendState.pct.month],
     ['Dit jaar', mine.ytd, friendState.pct.ytd], ['Sinds het begin', mine.total, friendState.pct.total]] : [];
-  say('<p class="muted small">Plak de deel-link van een andere tracker. Je ziet alleen percentages: geen bedragen, geen aandelen, geen naam. De link gaat naar je eigen Worker, die hem niet bewaart' + (demo ? ' (in de voorbeeldweergave zijn de getallen van de ander verzonnen)' : '') + '.</p>' +
+  say('<p class="muted small">Plak de deel-link van een andere tracker. Je ziet percentages en welke bedrijven jullie allebei hebben: geen bedragen, geen aantallen en niets wat alleen de ander heeft. De link gaat naar je eigen Worker, die hem niet bewaart' + (demo ? ' (in de voorbeeldweergave zijn de getallen van de ander verzonnen)' : '') + '.</p>' +
     '<div class="key-in"><input id="friend-url" type="url" inputmode="url" spellcheck="false" placeholder="https://…/share/code" value="' + esc(saved) + '" aria-label="Deel-link van iemand anders">' +
     '<button type="button" class="btn ghost" data-friend="go">Vergelijken</button></div>' +
     (friendState ? '<table class="tbl cmp-tbl"><thead><tr><th>Periode</th><th class="num">Jij</th><th class="num">De ander</th><th class="num">Verschil</th></tr></thead><tbody>' +
       rows.map(([lbl, a, b2]) => '<tr><td>' + esc(lbl) + '</td><td class="num ' + tone(a) + '">' + (a == null ? '–' : spct1(a)) + '</td>' +
         '<td class="num ' + tone(b2) + '">' + (b2 == null ? '–' : spct1(b2)) + '</td>' +
         '<td class="num ' + (a == null || b2 == null ? '' : tone(a - b2)) + '">' + (a == null || b2 == null ? '–' : spct1(a - b2)) + '</td></tr>').join('') +
-      '</tbody></table><p class="muted small">Gegevens van de ander van ' + esc(friendState.generated ? fDT.format(new Date(String(friendState.generated).replace(' ', 'T'))) : 'onbekend') + '. Percentages zeggen niets over bedragen: wie met weinig geld begint, haalt makkelijker uitschieters.</p>' : '') +
+      '</tbody></table><p class="muted small">Gegevens van de ander van ' + esc(friendState.generated ? fDT.format(new Date(String(friendState.generated).replace(' ', 'T'))) : 'onbekend') + '. Percentages zeggen niets over bedragen: wie met weinig geld begint, haalt makkelijker uitschieters.</p>' + ddSamen(friendState) : '') +
     '<p class="small plan-status" id="friend-status" role="status"></p>');
 }
 document.addEventListener('click', async (e) => {
@@ -620,6 +621,7 @@ function renderPrivacy() {
   renderPrefsIO();
   renderCard();
   renderFriend();
+  ddDeel();
   loadDevices();
   loadAudit();
   loadAlertState();

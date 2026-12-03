@@ -55,7 +55,7 @@ files.forEach((f) => { if (!sw.includes('./js/' + f)) fail('js/' + f + ' staat n
 {
   const { bedrijvenJson } = await import('./bedrijven.mjs');
   let cur = '';
-  try { cur = readFileSync(join(root, 'bedrijven.json'), 'utf8'); } catch (e) { cur = ''; }
+  try { cur = readFileSync(join(root, 'bedrijven.json'), 'utf8').replace(/\r/g, ''); } catch (e) { cur = ''; }
   if (cur !== bedrijvenJson()) fail('docs/bedrijven.json wijkt af van worker/src/bedrijven.js; draai node tools/bedrijven.mjs');
   if (!sw.includes('./bedrijven.json')) fail('bedrijven.json staat niet in de cachelijst van sw.js');
 }

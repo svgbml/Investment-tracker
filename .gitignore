@@ -4,3 +4,4 @@ node_modules/
 .lighthouseci/
 .lighthouseci-report/
 _site/
+_mutatie/

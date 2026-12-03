@@ -358,3 +358,58 @@ document.addEventListener('input', (e) => {
   const t = near(e, '[data-wi-f="text"]');
   if (t) wimp.text = t.value;
 });
+
+// ---------- Gegevens op aanvraag (/api/bronnen van de Worker), voor de beursgangen hier en de tegels in 46-bedrijf-bronnen.js ----------
+// Een tegel heeft een vak <div class="bb-in" data-bb="sleutel">; bbLaad vult het zodra het antwoord er is.
+const BB = new Map();   // sleutel → { d } of { fout, t } of { busy }
+const bbKan = () => demo || (!sharedView && isWorker() && !!getToken());
+const bbVak = (key, toon) => { const s = BB.get(key); return '<div class="bb-in" data-bb="' + esc(key) + '" aria-live="polite">' + bbTekst(s, toon) + '</div>'; };
+function bbTekst(s, toon) {
+  if (!s || s.busy) return '<p class="muted small">Bezig met ophalen…</p>';
+  if (s.fout) return '<p class="muted small">' + esc(s.fout) + '</p>';
+  return toon(s.d) + (s.d.oud ? '<p class="sub">Eerder opgehaald; de bron geeft nu geen antwoord.</p>' : '');
+}
+async function bbLaad(key, vraag, voorbeeld, toon, klaar) {
+  const oud = BB.get(key);
+  if (oud && (oud.busy || oud.d || Date.now() - oud.t < 10 * 60e3)) { if (oud.d && klaar) klaar(oud.d); return; }
+  BB.set(key, { busy: true });
+  let s;
+  try {
+    if (demo && demoStoringSet.size === Object.keys(DEMO_STORING).length) throw new Error('Voorbeeld: de bron gaf een fout (503).');
+    s = { d: demo ? voorbeeld() : await workerCall('/api/bronnen?' + new URLSearchParams(vraag), { method: 'GET' }) };
+  } catch (e) { s = { fout: e.message, t: Date.now() }; }
+  BB.set(key, s);
+  document.querySelectorAll('[data-bb="' + CSS.escape(key) + '"]').forEach((el) => { el.innerHTML = bbTekst(s, toon); });
+  if (s.d && klaar) klaar(s.d);
+}
+
+// ---------- Beursgangen van de komende vier weken (idee 131) ----------
+const ipoNog = () => demo || FEAT().has.finnhub || FEAT().has.fmp;
+function ipoToon(d) {
+  if (!d.lijst.length) return '<p class="muted">De komende vier weken staan er geen beursgangen in de agenda.</p>';
+  const heb = new Set(watchSyms());
+  const rij = (x) => '<tr><td>' + esc(isNum(ymd(x.d)) ? fDM.format(ymd(x.d)) : '–') + '</td><th scope="row">' + esc(x.naam) + (x.sym ? ' <span class="muted">' + esc(x.sym) + '</span>' : '') + '</th>' +
+    '<td>' + esc(x.prijs ? x.prijs + ' dollar' : 'nog niet bekend') + '</td><td>' + esc(x.beurs || '–') + '</td><td class="num">' +
+    (!/^[A-Z0-9][A-Z0-9.-]{0,11}$/.test(x.sym) ? '' : heb.has(x.sym) ? '<span class="muted small">Op je volglijst</span>' :
+      '<button type="button" class="btn ghost" data-ipo-volg="' + esc(x.sym) + '" aria-label="' + esc(x.naam + ' volgen') + '">Volgen</button>') + '</td></tr>';
+  return '<div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Datum</th><th scope="col">Bedrijf</th><th scope="col">Prijs</th><th scope="col">Beurs</th><th scope="col"><span class="sr-only">Volgen</span></th></tr></thead><tbody>' +
+    d.lijst.slice(0, 15).map(rij).join('') + '</tbody></table></div><p class="small ipo-st" role="status"></p>' +
+    '<p class="sub">Amerikaanse beurzen. Datum en prijs kunnen nog veranderen, en een koers is er pas na de eerste handelsdag.</p>';
+}
+function ipoVoorbeeld() {
+  const d = (n) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+  return { lijst: [['Voorbeeld Robotica Inc.', 'VBRO', 3, '18.00-20.00', 'NASDAQ Global'], ['Voorbeeld Energie Corp.', 'VBEN', 9, '24.00', 'NYSE'], ['Voorbeeld Biotech Ltd.', 'VBIO', 17, '', 'NASDAQ Capital']]
+    .map(([naam, sym, n, prijs, beurs]) => ({ d: d(n), sym, naam, beurs, prijs, usd: null })) };
+}
+addTile('an-mkt', 'beursgangen', () => (bbKan() && ipoNog() ? '<section class="tile pad full"><h3>Beursgangen</h3>' + bbVak('ipo', ipoToon) + '</section>' : ''),
+  () => { bbLaad('ipo', { deel: 'ipo' }, ipoVoorbeeld, ipoToon); });
+document.addEventListener('click', async (e) => {
+  const b = near(e, '[data-ipo-volg]');
+  if (!b) return;
+  const sym = b.dataset.ipoVolg, st = /** @type {HTMLElement|null} */ (b.closest('.bb-in').querySelector('.ipo-st'));
+  if (watchSyms().length >= WATCH_MAX) { st.textContent = 'Je volglijst is vol (' + WATCH_MAX + ').'; return; }
+  b.disabled = true;
+  try { await setWatchlist((l) => (l.includes(sym) ? l : l.concat(sym)), null, ''); refresh('analyse'); toastOk(sym + ' staat op je volglijst.'); }
+  catch (err) { b.disabled = false; st.textContent = 'Opslaan is mislukt: ' + err.message + '.'; }
+});
+Object.assign(EN, { 'Beursgangen': 'Upcoming IPOs', 'Volgen': 'Follow', 'Op je volglijst': 'On your watchlist' });

@@ -75,6 +75,18 @@ Alle adressen vragen je toegangscode, als `?token=…` of als header `Authorizat
 | Agenda als iCal-bestand (zonder toegangscode, met geheime link) | `GET /cal/<token>.ics` |
 | Sector- en vergelijkingsgegevens: taken klaarzetten en afwerken | `POST /api/market?plan=1&steps=3` (zonder `plan` alleen afwerken) |
 | Eenmalig gegevens uit de sheet overnemen | `POST /api/import` met `{"url": "<Apps Script /exec-adres>", "token": "<code van de sheet>"}` |
+| Losse deel-links naar één onderdeel: tonen, maken of intrekken | `GET /api/deel`, `POST /api/deel` met `{"soort": "bedrijf", "id": "AAPL", "result": false, "days": 30}` of `{"weg": "<code>"}` |
+| Geschiedenis (CSV) bij Trading 212 aanvragen en ophalen | `POST /api/t212-csv` met `{"jaar": 2026}`, daarna `GET /api/t212-csv` |
+| Ontbrekende meetdagen en correcties | `GET /api/dagen`, `POST /api/dagen` met `{"actie": "vullen"}`, `verbeteren`, `uitsluiten` of `terug` |
+| Jaararchief en herstelproef (R2) | `GET /api/jaararchief`, `GET /api/jaararchief?jaar=2026`, `POST /api/herstelproef` |
+| Apparaat koppelen met een eenmalige QR-code | `POST /api/koppel/nieuw` met `{"soort": "vol"}` (of `lees`, `kort`); openbaar: `POST /api/koppel` met `{"code": "…"}` |
+| Codes met alleen leesrechten tonen, maken en intrekken | `GET /api/apparaten`, `POST /api/apparaten`; `POST /api/apparaten/sleutel` kijkt of de Trading 212-sleutel orders mag plaatsen |
+| Meekijken met een leescode, en een paar getallen voor een widget | `GET /api/lees`, `GET /api/kort` |
+| Meldingen per apparaat en kanaal, dempen en een test naar Discord | `GET /api/kanalen`, `POST /api/kanalen`, `POST /api/kanalen/test`; openbaar, met de code uit een melding: `POST /api/stil` |
+| Zoeken in het nieuwsarchief en eigen RSS-bronnen | `GET /api/news/zoek?q=&tk=&dagen=`, `POST /api/rss` met `{"url": "…"}` of `{"del": "<id>"}` |
+| Noodrem voor orders | `GET /api/trade/stop`, `POST /api/trade/stop` met `{"on": true}`; uit met `{"on": false, "bevestig": "AANZETTEN"}` |
+| Extra gegevens over één bedrijf en beursgangen | `GET /api/bronnen?deel=wiki&sym=…&naam=…` (ook `fda`, `opdrachten`, `10k`, `ipo`) |
+| Dividendcijfers bij de SEC ophalen | `POST /api/dividend` |
 
 Voorbeeld in PowerShell:
 

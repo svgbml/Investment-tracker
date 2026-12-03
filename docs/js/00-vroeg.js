@@ -117,6 +117,10 @@ function setThemeAttrs() {
     add(C.apiUrl);
     add(C.sheetUrl);
     try { add(localStorage.getItem('tracker.url')); } catch (e) { /* niet erg */ }
+    // Meekijken met een leescode, en het adres uit een QR-code om dit apparaat te koppelen (js/48-apparaten.js)
+    try { add(JSON.parse(localStorage.getItem('tracker.lees') || '{}').origin); } catch (e) { /* niet erg */ }
+    var kop = /^#koppel=[A-Za-z0-9_-]{22}@([A-Za-z0-9.-]{3,80})$/.exec(location.hash);
+    if (kop) add('https://' + kop[1]);
     // Gedeelde weergave: het adres van de Worker van de ander staat in het webadres (base64url)
     try {
       var g = new URLSearchParams(location.search).get('gedeeld') || '';

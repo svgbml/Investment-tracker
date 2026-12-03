@@ -196,7 +196,7 @@ async function openTradeDialog(btn) {
   // last: het veld dat je het laatst invulde (aantal, bedrag of percentage); de andere twee rekent de tracker uit
   // Verkopen kan alleen als je iets hebt (in de oefenmodus: in je oefenboek); anders opent het scherm op kopen
   const st = { side: btn.dataset.trade === 'SELL' && I.held > 0 ? 'SELL' : 'BUY', type: 'market', validity: 'DAY', qty: 0, limit: I.price || 0, id: newOrderId(), busy: false, done: false, choices: null,
-    last: 'qty', raw: { qty: '', eur: '', pct: '', limit: I.price ? numOut(I.price, 4) : '' }, sellMode: 'part', sellWhy: '', live: null, liveBusy: false, liveErr: '', sure: false, big: '' };
+    last: 'qty', raw: { qty: '', eur: '', pct: '', limit: I.price ? numOut(I.price, 4) : '' }, sellMode: 'part', sellWhy: '', live: null, liveBusy: false, liveErr: '', sure: false, big: '', feel: '' };
   const L = tradeLimitsNow();
   const dlg = document.createElement('div');
   dlg.className = 'overlay-dlg trade-dlg' + (paperOn() ? ' paper' : '');
@@ -214,6 +214,7 @@ async function openTradeDialog(btn) {
     } catch (e) { dlg.innerHTML = '<div class="dlg-card"><p class="loss">' + esc(e.message) + '</p><div class="dlg-actions"><button type="button" class="btn primary" data-x>Sluiten</button></div></div>'; /** @type {HTMLElement} */ (dlg.querySelector('[data-x]')).onclick = close; return; }
   }
   if ((demo || paperOn()) && !I.t212) I.t212 = (I.sym || I.tk) + '_US_EQ';
+  const hints = noHints(I);   // bijna cijfers, of de beurs is dicht (js/47-nieuws-orders.js)
   const fxRate = () => (I.cur !== 'EUR' ? FX_FEE : 0);
   const priceEurAt = (native) => (I.eurPer && I.price ? native * I.eurPer / I.price : null);
   const perNow = () => (st.type === 'limit' && st.limit > 0 ? priceEurAt(st.limit) : I.eurPer);
@@ -263,6 +264,7 @@ async function openTradeDialog(btn) {
     const chips = [25, 50, 75, 100].map((n) => '<button type="button" data-t="pctq" data-v="' + n + '" aria-pressed="' + (st.last === 'pct' && numIn(st.raw.pct) === n) + '">' + n + '%</button>').join('');
     return '<div class="dlg-card" role="dialog" aria-modal="true" aria-label="Order plaatsen">' +
       '<h3>' + (isSell() ? 'Verkopen' : 'Kopen') + (paperOn() ? ' (oefenen)' : '') + ': ' + esc(I.label) + '</h3><p class="small muted">' + esc(I.name) + (I.t212 ? ' · ' + esc(I.t212) : '') + '</p>' + tradeModeBanner() +
+      (noStopOn() ? '<p class="small loss"><b>De noodrem staat aan.</b> Er gaan nu geen orders naar Trading 212. Uitzetten doe je bij Analyse, Noodrem.</p>' : '') + hints +
       (st.choices ? '<label class="wm-l">Beurs<select data-t="choice">' + st.choices.map((h) => '<option value="' + esc(h.ticker) + '"' + (h.ticker === I.t212 ? ' selected' : '') + '>' + esc(h.ticker + ' (' + h.cur + ')') + '</option>').join('') + '</select></label>' : '') +
       '<div class="seg light" role="group" aria-label="Kopen of verkopen"><button type="button" data-t="side" data-v="BUY" aria-pressed="' + !isSell() + '">Kopen</button><button type="button" data-t="side" data-v="SELL" aria-pressed="' + isSell() + '"' + (canSell ? '' : ' disabled') + '>Verkopen</button></div>' +
       (!canSell && !paperOn() ? '<p class="small muted" style="margin-top:4px">' + esc(st.sellWhy || (I.tk ? 'Verkopen kan pas als de tracker weet dat je stuks hebt; kies Nu controleren.' : 'Je hebt dit aandeel niet, dus verkopen kan niet.')) + '</p>' : '') +
@@ -292,12 +294,13 @@ async function openTradeDialog(btn) {
       (isSell() && st.qty > I.held + 1e-9 ? '<p class="small loss">Meer dan je hebt.</p>' : '') +
       (st.type === 'market' ? '<p class="small muted">Een marktorder wordt uitgevoerd tegen de koers op dat moment; buiten de beurstijden wacht hij tot de beurs opent. De echte prijs kan afwijken.</p>' : '') +
       sellQuestions(I, st.side) +
+      (paperOn() ? '' : noFeelBlock(st)) +
       bigOrderBlock(st, amount) +
       orderLockBlock(st) +
       '<label class="check small" style="margin-top:8px"><input type="checkbox" data-t="sure"' + (st.sure ? ' checked' : '') + '> ' + esc(tradeSureText()) + '</label>' +
       '<p class="small plan-status" data-t="msg" role="status"></p>' +
       '<div class="dlg-actions"><button type="button" class="btn ghost" data-t="cancel">' + (st.done ? 'Sluiten' : 'Annuleren') + '</button>' +
-      (st.done ? '' : '<button type="button" class="btn primary" data-t="go"' + (ok && st.sure && !st.busy && bigOrderOk(st, amount) && !ordLockNeeded() ? '' : ' disabled') + '>' +
+      (st.done ? '' : '<button type="button" class="btn primary" data-t="go"' + (ok && st.sure && !st.busy && bigOrderOk(st, amount) && !ordLockNeeded() && !noStopOn() ? '' : ' disabled') + '>' +
         (st.busy ? 'Bezig…' : (paperOn() ? 'Oefenorder plaatsen' : isSell() ? 'Verkopen' : 'Kopen') + (amount ? ' voor ± ' + eur(amount + (isSell() ? -fee : fee)) : '')) + '</button>') + '</div>' +
       '<p class="sub" style="margin-top:8px">Geen beleggingsadvies. ' + (paperOn() ? 'Deze order gaat naar je oefenboek; er wordt niets naar Trading 212 gestuurd.' : 'De order gaat via je eigen Worker naar Trading 212.') + '</p></div>';
   };
@@ -328,6 +331,7 @@ async function openTradeDialog(btn) {
   };
   draw();
   checkLive();
+  if (!paperOn()) noStopLoad().then(() => { if (noStopOn()) draw(); });
   dlg.addEventListener('click', async (e) => {
     if (e.target === dlg && !st.busy) { close(); return; }
     const b = near(e, '[data-t]');
@@ -342,6 +346,7 @@ async function openTradeDialog(btn) {
       recalc(); draw(); return;
     }
     if (t === 'pctq') { st.last = 'pct'; st.raw.pct = b.dataset.v; st.sure = false; recalc(); draw(); return; }
+    if (t === 'feel') { st.feel = st.feel === b.dataset.v ? '' : b.dataset.v; draw(); return; }
     if (t === 'unlock') { await orderUnlockRun(dlg, draw); return; }
     if (t !== 'go' || st.busy) return;
     st.busy = true; draw();
@@ -366,6 +371,7 @@ async function openTradeDialog(btn) {
       if (demo) { await new Promise((x) => setTimeout(x, 500)); res = { order: { id: 1, status: 'NEW' }, qty: st.qty, basis: 'live' }; }
       else res = await workerCall('/api/trade/order', { method: 'POST', body: JSON.stringify(body) });
       ordOkNow();
+      noFeelSave(I, st);
       st.busy = false; st.done = true; draw();
       haptic('order');   // korte trilling op de telefoon, als dat aan staat (zie js/21-pwa.js)
       const q = isNum(res.qty) && Math.abs(res.qty - st.qty) > 1e-9 ? ' Verstuurd aantal: ' + N4.format(res.qty) + ' stuks' +
@@ -449,7 +455,7 @@ function tradeLimitsRow() {
   const L = tradeLimitsNow();
   return '<div class="plan-inputs" style="margin-top:6px"><label>Grens per order<span class="eur-in">€<input type="number" min="1" step="10" data-tl="perOrder" value="' + L.perOrder + '"></span></label>' +
     '<label>Grens per dag<span class="eur-in">€<input type="number" min="1" step="10" data-tl="perDay" value="' + L.perDay + '"></span></label>' +
-    '<button type="button" class="btn ghost" data-tl-save>Grenzen opslaan</button></div>';
+    '<button type="button" class="btn ghost" data-tl-save>Grenzen opslaan</button></div>' + noStopHtml();
 }
 document.addEventListener('click', async (e) => {
   const b = near(e, '[data-tl-save]');
