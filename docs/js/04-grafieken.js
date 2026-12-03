@@ -584,8 +584,17 @@ function heatCls(p) {
   return (p >= 0 ? 'heat-g' : 'heat-l') + (a < 0.005 ? 1 : a < 0.015 ? 2 : 3);
 }
 
+// Dagrendement van de S&P 500 in euro, per dag. De slotkoers van vandaag volgt morgen; tot dan telt je eigen S&P 500-fonds.
+function spDays() {
+  const p = indexEur('SP500'), m = new Map(p.slice(1).map((x, i) => [dayKey(x.t), x.v / p[i].v - 1]));
+  const b = M.bench, k = M.lastT == null ? null : dayKey(M.lastT);
+  if (k != null && !m.has(k) && b && b.label === 'S&P 500' && isNum(b.c.changePct)) m.set(k, b.c.changePct);
+  return m;
+}
 function calendar(returns) {
   const map = new Map(returns.map((d) => [dayKey(d.t), d]));
+  const sp = spDays();
+  let beat = 0, n = 0;
   const end = returns.length ? new Date(returns[returns.length - 1].t) : new Date();
   const mon = new Date(end); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
   const start = new Date(mon); start.setDate(start.getDate() - 7 * 12);
@@ -593,15 +602,19 @@ function calendar(returns) {
   for (let w = 0; w < 13; w++) {
     for (let d = 0; d < 5; d++) {
       const day = new Date(start); day.setDate(start.getDate() + w * 7 + d);
-      const r = map.get(dayKey(day.getTime()));
-      if (r) cells += '<span class="' + heatCls(r.pct) + '" data-tip="' + esc(fD.format(day) + ': ' + spct(r.pct)) + '"></span>';
+      const k = dayKey(day.getTime()), r = map.get(k), s = sp.get(k);
+      // Een dag waarvan de orders nog niet binnen zijn, is nog niet te vergelijken
+      const cmp = r && !r.open && isNum(s), win = cmp && r.pct > s;
+      if (cmp) { n++; if (win) beat++; }
+      if (r) cells += '<span class="' + heatCls(r.pct) + (win ? ' heat-win' : '') + '" data-tip="' + esc(fD.format(day) + ': ' + spct(r.pct) + (cmp ? ', S&P 500 ' + spct(s) + (win ? ' (beter)' : '') : '')) + '"></span>';
       else if (day > end) cells += '<span style="visibility:hidden"></span>';
       else cells += '<span data-tip="' + esc(fD.format(day) + ': geen meting') + '"></span>';
     }
   }
   return '<div class="cal-wrap"><div class="cal-days" aria-hidden="true"><span>ma</span><span>di</span><span>wo</span><span>do</span><span>vr</span></div>' +
-    '<div class="cal" role="img" aria-label="Resultaat per dag over de laatste 13 weken">' + cells + '</div></div>' +
-    '<div class="heat-key" aria-hidden="true">gedaald <i class="heat-l3"></i><i class="heat-l2"></i><i class="heat-l1"></i><i class="heat-g1"></i><i class="heat-g2"></i><i class="heat-g3"></i> gestegen</div>';
+    '<div class="cal" role="img" aria-label="Resultaat per dag over de laatste 13 weken' + (n ? '; ' + beat + ' van ' + n + ' dagen beter dan de S&amp;P 500' : '') + '">' + cells + '</div></div>' +
+    '<div class="heat-key" aria-hidden="true">gedaald <i class="heat-l3"></i><i class="heat-l2"></i><i class="heat-l1"></i><i class="heat-g1"></i><i class="heat-g2"></i><i class="heat-g3"></i> gestegen</div>' +
+    (n ? '<div class="heat-key" aria-hidden="true"><i class="heat-win"></i> beter dan de S&amp;P 500 (' + beat + ' van ' + n + ' dagen)</div>' : '');
 }
 
 // ---------- Bouwstenen ----------

@@ -221,6 +221,8 @@ button.tile:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(20
 .cal-days { display: grid; grid-template-rows: repeat(5, 20px); gap: 4px; font-size: 11px; color: var(--ink-2); line-height: 20px; }
 .heat-g1 { background: #CDEBDB !important; } .heat-g2 { background: #7CC4A0 !important; } .heat-g3 { background: #0B7A4B !important; }
 .heat-l1 { background: #F3D3CC !important; } .heat-l2 { background: #E08B79 !important; } .heat-l3 { background: #B4311F !important; }
+/* Gouden rand: die dag beter dan de S&P 500 */
+.heat-win { outline: 2px solid #E3A500; outline-offset: -2px; }
 .heat-key { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-2); margin-top: 10px; }
 .heat-key i { width: 16px; height: 12px; border-radius: 3px; }
 
