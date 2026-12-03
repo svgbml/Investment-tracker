@@ -6,18 +6,24 @@
 //   node tools/smoke.mjs              alle pagina's, beide formaten
 //   node tools/smoke.mjs --licht      alleen het lichte thema (sneller)
 //   node tools/smoke.mjs --houd       de browser niet sluiten (voor zelf kijken)
+//   node tools/smoke.mjs --adres https://naam.github.io/Investment-tracker
+//                                     een gepubliceerde site in plaats van docs/ (zie .github/workflows/proef.yml)
 import { serveDocs, playwright, PAGES, openSite, gotoPage, realErrors, overflow } from './lib-browser.mjs';
 
 const only = process.argv.includes('--licht') ? ['light'] : ['light', 'dark'];
 const { chromium } = playwright();
-const { base, close } = await serveDocs();
+const ai = process.argv.indexOf('--adres'), adres = ai > 0 ? process.argv[ai + 1] : '';
+if (ai > 0 && !/^https?:\/\//.test(adres || '')) { console.error('Geef na --adres een adres dat met https:// begint.'); process.exit(2); }
+const { base, close } = adres ? { base: adres.replace(/\/+$/, ''), close: async () => {} } : await serveDocs();
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
 let failed = 0, checked = 0;
 const fail = (msg) => { failed++; console.log('  FOUT ' + msg); };
 
 for (const size of ['desktop', 'telefoon']) {
   for (const theme of only) {
-    const { page, ctx, errors } = await openSite(browser, base, { size, theme });
+    let open = null;
+    try { open = await openSite(browser, base, { size, theme }); } catch (e) { fail(size + '/' + theme + ': de site opent niet (' + String(e.message || e).split('\n')[0] + ')'); continue; }
+    const { page, ctx, errors } = open;
     for (const p of PAGES) {
       try {
         const sel = await gotoPage(page, size, p);

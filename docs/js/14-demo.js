@@ -92,8 +92,8 @@ function makeDemoData() {
       if (di >= nD - 3) vals.forEach((x, s) => { const t = new Date(day); t.setHours(8, s * 10, 0, 0); const k = iso(t); intraday.push([k, tk, x, +(Number(target) / Number(price) * fac(s)).toFixed(6)]); add(tot.intra, k, { v: x }); });
       if (day >= cutoffH) {
         for (let h = 0; h < 15; h++) {
-          const seg = vals.slice(h * 6, h * 6 + 7);
-          if (seg.length < 7 && !(h === 14 && seg.length >= 2)) break;
+          const seg = vals.slice(h * 6, h * 6 + 6);   // zoals de Worker: de laatste meting van het uur is het slot
+          if (seg.length < 6 && !(h === 14 && seg.length >= 2)) break;
           const t = new Date(day); t.setHours(8 + h, 0, 0, 0);
           const o = agg(seg);
           hours.push([iso(t), tk, o.open, o.close, o.low, o.high, r2(o.avg)]);
@@ -750,7 +750,7 @@ DEMO_ADD.push((d) => {
   Object.assign(d.demoPriv, {
     kanalen: {
       soorten: [['koers', 'Koersen en koersalarmen'], ['bedrijf', 'Cijfers, dividend, analisten en insiders'], ['nieuws', 'Nieuws'], ['geld', 'Inleg, verdeling en pies'], ['pf', 'Je hele portefeuille'], ['week', 'Weekoverzicht'], ['tracker', 'Storingen van je tracker'], ['overig', 'Overige meldingen']],
-      apparaten: [{ id: 'd1', label: 'Android', uit: ['week'] }, { id: 'd2', label: 'Windows', uit: ['koers', 'nieuws'] }],
+      apparaten: [{ id: 'd1', label: 'Android', uit: ['week'], stand: true }, { id: 'd2', label: 'Windows', uit: ['koers', 'nieuws'] }],
       discord: { aan: true, uit: ['tracker'], bedragen: false }, stil: 0,
     },
     apparaten: { ruim: false, lees: [

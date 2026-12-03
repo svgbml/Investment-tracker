@@ -115,6 +115,33 @@ export async function gotoPage(page, size, p) {
 const IGNORE = [/service ?worker/i, /favicon/i, /Download the React DevTools/i, /\[DOM\]/];
 export const realErrors = (errors) => errors.filter((e) => e.type !== 'warning' && !IGNORE.some((re) => re.test(e.text)));
 
+// Rekenfouten die nooit in de pagina horen te staan
+export const STUK = [/\bNaN\b/, /\bundefined\b/, /\bnull\b/, /\bInfinity\b/, /€\s*NaN/, /\[object Object\]/];
+
+// Alle tegels van een pagina met hun kop en hun tekst (tekst: het begin, alles: de hele tekst)
+export async function tegels(page, sel) {
+  const collect = () => page.evaluate((s) => {
+    const root = document.querySelector(s);
+    if (!root) return [];
+    const list = [...root.querySelectorAll('.tile, .m-card, section.tile')].filter((t) => !t.querySelector('.tile'));
+    return list.map((t) => {
+      const h = t.querySelector('h2, h3, h4, .m-head h2');
+      const alles = t.textContent.replace(/\s+/g, ' ').trim();
+      return { kop: (h ? h.textContent : (t.id || t.className)).trim().slice(0, 70), tekst: alles.slice(0, 600), alles };
+    });
+  }, sel);
+  const found = await collect();
+  // Op de telefoon tekenen Analyse en Plannen alleen het open tabblad: elk tabblad een keer openen
+  const tabs = await page.evaluate((s) => [...document.querySelectorAll(s + ' .sec-tabs:not([hidden]) [data-sectab]')].map((b) => /** @type {HTMLElement} */ (b).dataset.sectab), sel);
+  for (const tab of tabs) {
+    await page.evaluate(([s, t]) => { const b = [...document.querySelectorAll(s + ' [data-sectab]')].find((x) => /** @type {HTMLElement} */ (x).dataset.sectab === t); if (b) /** @type {HTMLElement} */ (b).click(); }, [sel, tab]);
+    await page.waitForTimeout(250);
+    const seen = new Set(found.map((f) => f.kop + '|' + f.tekst));
+    (await collect()).forEach((f) => { if (!seen.has(f.kop + '|' + f.tekst)) found.push(f); });
+  }
+  return found;
+}
+
 // Horizontale overloop: kan de bezoeker zijwaarts schuiven? Alleen dan steekt er echt iets uit.
 // (Een tegel die alleen door een vergrotende transform breder meet, is geen overloop: die kun je niet wegschuiven.)
 // Ook afgesneden inhoud telt: html en body hebben overflow-x: clip, dan schuift de pagina niet maar valt wat

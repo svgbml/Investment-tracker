@@ -1,0 +1,51 @@
+name: Dagelijkse proef
+
+# Opent elke ochtend de voorbeeldweergave (?demo) van de gepubliceerde site van deze repository, op computer- en
+# telefoonformaat. Faalt bij een fout in de console, een lege pagina of inhoud die buiten het scherm valt; GitHub mailt
+# je dan. Hij leest alleen, logt nergens in en gebruikt geen sleutels of eigen gegevens.
+on:
+  schedule:
+    - cron: '23 5 * * *'   # UTC: 06:23 in de winter, 07:23 in de zomer
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  proef:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Playwright installeren
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.65.1
+          npx playwright install --with-deps chromium || npx playwright install chromium
+      - name: Gepubliceerde site openen
+        run: |
+          naam="${GITHUB_REPOSITORY#*/}"
+          site="https://${GITHUB_REPOSITORY_OWNER,,}.github.io"
+          if [ "${naam,,}" != "${GITHUB_REPOSITORY_OWNER,,}.github.io" ]; then site="$site/$naam"; fi
+          # Twee pogingen: een korte storing van GitHub Pages is geen fout van de site
+          goed=nee
+          for poging in 1 2; do
+            if node tools/smoke.mjs --licht --adres "$site" > proef.txt 2>&1; then goed=ja; break; fi
+            if [ "$poging" = 1 ]; then sleep 90; fi
+          done
+          cat proef.txt
+          {
+            if [ "$goed" = ja ]; then
+              echo "### De voorbeeldweergave werkt"
+              echo "Alle pagina's van $site/?demo openen zonder fouten."
+            else
+              echo "### De voorbeeldweergave heeft fouten"
+              echo "Dit ging mis op $site/?demo, ook bij een tweede poging:"
+              echo '```'
+              if grep -q FOUT proef.txt; then grep FOUT proef.txt | head -20; else tail -15 proef.txt; fi
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$goed" = ja ]

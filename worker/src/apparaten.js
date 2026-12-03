@@ -1,9 +1,10 @@
 // Investeringstracker – apparaten: codes met alleen leesrechten, inloggen met een QR-code, de korte route en de teller
 // op de deel-link. Wat een leescode mag, staat in toegang.js (LEES_MAG); daar wordt het ook afgedwongen.
 import { shareBody } from './delen.js';
-import { HOUR_MS, TOTAL, featureFlags, fetch, getBig, getKv, hourStart, isoLocal, parts, setKv } from './kern.js';
+import { HOUR_MS, TOTAL, featureFlags, fetch, getBig, getKv, hourStart, isoLocal, marketHours, parts, setKv } from './kern.js';
+import { stilTot } from './kanalen.js';
 import { lastRows } from './markt.js';
-import { b64u } from './meldingen.js';
+import { alertRules, b64u, inQuiet, naarApparaten, pushDevices } from './meldingen.js';
 import { LEES_MAG, auditLog, json, leesList, newSession, safeEqual, sha256Hex } from './toegang.js';
 
 const netjes = (t) => String(t || '').replace(/[^A-Za-z0-9 /+.()-]/g, '').trim().slice(0, 40);
@@ -74,6 +75,15 @@ async function koppelRuil(env, body, cors) {
 // Vandaag = koersbeweging van je huidige posities sinds de laatste meting van de vorige dag (aan- en verkopen tellen niet mee)
 const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 1e4) / 1e4;
 const pctTekst = (v) => (v == null ? '–' : (v < 0 ? '−' : '+') + (Math.abs(v) * 100).toFixed(2).replace('.', ',') + '%');
+const regels = (l) => l.map(([tk, v]) => tk + ' ' + pctTekst(v)).join('\n');
+// De eerstvolgende aangekondigde uitkering uit de agenda
+async function volgendDividend(env) {
+  let ev = null;
+  try { ev = JSON.parse((await getKv(env, 'events')) || 'null'); } catch (e) { ev = null; }
+  const dag = (d) => d.payDate || d.exDate, vandaag = parts(new Date()).day;
+  const d = ((ev && ev.dividends) || []).filter((x) => x.announced && !x.watch && dag(x) >= vandaag).sort((a, b) => dag(a).localeCompare(dag(b)))[0];
+  return d ? { tk: d.ticker, dag: dag(d), eur: d.estEur > 0 ? d.estEur : null } : null;
+}
 async function kortBouw(env) {
   const d = JSON.parse((await getBig(env, 'data_core')) || 'null');
   if (!d || !d.ok) return null;
@@ -89,25 +99,48 @@ async function kortBouw(env) {
     pos.forEach((p) => { const o = oud.get(p.ticker); if (!o || !(p.quantity > 0) || p.ticker === TOTAL) return; nu += p.value; was += o * p.quantity; los.push([p.ticker, r4(p.value / p.quantity / o - 1)]); });
   }
   const cash = d.cashNow && isFinite(d.cashNow.cash) ? d.cashNow.cash : lw ? lw.cash || 0 : 0;
+  const op = los.slice().sort((a, b) => b[1] - a[1]);
   los.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   return { gemeten: d.positionsDate, waarde: r2(waarde), rekening: r2(waarde + cash), vandaag: was > 0 ? r2(nu - was) : null, vandaagPct: was > 0 ? r4(nu / was - 1) : null,
-    weekPct: lw && lw.weekResultPct != null ? r4(lw.weekResultPct) : null, bewegers: los.slice(0, 6), lijn: w.slice(-26).map((x) => r2(x.accountValue)) };
+    weekPct: lw && lw.weekResultPct != null ? r4(lw.weekResultPct) : null, bewegers: los.slice(0, 6),
+    koersen: regels(op.filter((x) => x[1] > 0).slice(0, 3).concat(op.filter((x) => x[1] < 0).slice(-3))) || 'Geen beweging', div: await volgendDividend(env), lijn: w.slice(-26).map((x) => r2(x.accountValue)) };
 }
 async function kort(env, bedragen) {
   let tags = {}, c = null;
   try { tags = JSON.parse((await getKv(env, 'data_etags')) || '{}'); } catch (e) { tags = {}; }
+  const tag = tags.core ? '2' + tags.core : '';   // het cijfer ophogen als er velden bijkomen
   try { c = JSON.parse((await getKv(env, 'kort_cache')) || 'null'); } catch (e) { c = null; }
-  if (!c || !tags.core || c.tag !== tags.core) {
+  if (!c || !tag || c.tag !== tag) {
     const o = await kortBouw(env);
     if (!o) throw new Error('Er is nog geen meting.');
-    c = { tag: tags.core || '', o };
+    c = { tag, o };
     await setKv(env, 'kort_cache', JSON.stringify(c));
   }
   const o = Object.assign({}, c.o);
   if (!bedragen) { o.waarde = o.rekening = o.vandaag = null; const a = o.lijn[0]; o.lijn = a > 0 ? o.lijn.map((v) => r2(v / a * 100)) : []; }
   const eur = (v) => '€ ' + String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, '.');
   o.tekst = (bedragen ? eur(o.waarde) + '  ' : 'Vandaag ') + pctTekst(o.vandaagPct);
+  const D = o.div;
+  delete o.div;
+  o.dividend = !D ? 'Geen dividend aangekondigd' : D.tk + ' ' + new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(D.dag)) +
+    (bedragen && D.eur ? '  € ' + D.eur.toFixed(2).replace('.', ',') : '');
   return o;
+}
+
+// ---------- Stand als vaste melding (staat standaard uit, per apparaat) ----------
+// Elk uur tijdens de meettijden op werkdagen één stille melding die de vorige vervangt. Dit is geen alarm: hij komt niet in
+// het logboek, de wachtrij of de dagbundel. In de stille uren en als alles een dag stilstaat, blijft hij weg.
+// Het bedrag gaat apart mee (versleuteld, zoals de hele melding): de service worker toont het alleen als het oog openstaat.
+async function standMelding(env, at) {
+  const m = parts(at).minute;
+  if (!marketHours(at) || m < 10 || m >= 20) return;   // niet in de eerste ronde van het uur: die heeft al het meeste werk
+  if (!(await pushDevices(env)).some((s) => s.stand) || inQuiet(await alertRules(env), at) || await stilTot(env)) return;
+  const k = await kort(env, true);
+  if (!k.vandaagPct) return;   // niets bewogen (feestdag) of nog geen vergelijking
+  const body = k.bewegers.slice(0, 3).map(([tk, v]) => tk + ' ' + pctTekst(v)).join(', ') + '. Gemeten om ' + String(k.gemeten).slice(11, 16) + '.';
+  const msg = { title: 'Vandaag ' + pctTekst(k.vandaagPct), body, geld: k.tekst.split('  ')[0], url: '#vandaag', tag: 'stand' };
+  // Na een uur heeft deze stand geen zin meer; Topic laat de pushdienst een wachtende melding vervangen
+  await naarApparaten(env, (s) => (s.stand ? msg : null), { TTL: '3600', Topic: 'stand' });
 }
 
 // ---------- Teller op de deel-link: alleen aantallen en tijden ----------
@@ -149,5 +182,5 @@ const leesInfo = async (env) => (await leesList(env)).map((x) => ({ id: x.id, so
 const apparatenInfo = async (env) => ({ lees: await leesInfo(env), ruim: await sleutelRuim(env) });
 
 export {
-  apparatenInfo, deelBezoek, deelTel, koppelMaak, koppelRuil, kort, leesBody, leesInfo, nieuweLeesCode, sleutelRuim, trekIn,
+  apparatenInfo, deelBezoek, deelTel, koppelMaak, koppelRuil, kort, leesBody, leesInfo, nieuweLeesCode, sleutelRuim, standMelding, trekIn,
 };

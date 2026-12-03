@@ -415,7 +415,7 @@ function statusExtraRows(S) {
 const errSent = new Set();
 function reportError(msg, src, line) {
   try {
-    if (demo || sharedView || !isWorker() || errSent.size >= 5) return;
+    if (demo || sharedView || !isWorker() || !getToken() || errSent.size >= 5) return;
     const m = String(msg || '').slice(0, 300);
     if (!m || errSent.has(m) || /ResizeObserver|Script error\.?$/i.test(m)) return;
     errSent.add(m);

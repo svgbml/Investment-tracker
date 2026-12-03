@@ -349,12 +349,12 @@ function contribTile() {
   const Cm = contribModel(k);
   const mx = Math.max(1e-9, ...Cm.rows.map((r) => Math.abs(r.p)));
   return '<section class="tile pad"><div class="plan-head"><h3>Wie dreef je resultaat?</h3>' + segX('anContrib', PERIODS, k, 'Periode') + '</div>' +
-    (Cm.rows.length ? '<p class="small">Samen <b class="' + tone(Cm.total) + '">' + esc(seur(Cm.total)) + '</b> koersresultaat.</p><div class="hbars" style="margin-top:8px">' + Cm.rows.slice(0, 14).map((r) =>
+    (Cm.rows.length ? '<p class="small">Samen <b class="' + tone(Cm.total) + '">' + esc(seur(Cm.total)) + '</b> koersresultaat.</p><div class="hbars" style="margin-top:8px">' + (Cm.rows.length > 14 ? Cm.rows.slice(0, 7).concat(Cm.rows.slice(-7)) : Cm.rows).map((r) =>
       '<' + (r.held ? 'button type="button" data-open="' + esc(r.tk) + '"' : 'div') + ' class="r" data-tip="' + esc(r.name + ': ' + seur(r.p) + (Cm.total ? ' (' + P1.format(r.p / Math.abs(Cm.total)) + ' van het totaal)' : '')) + '">' +
       '<span class="tk">' + esc(r.tk) + '</span><span class="track"><span class="mid"></span><span class="' + (r.p < 0 ? 'neg' : 'pos') + '" style="width:' + (Math.abs(r.p) / mx * 50).toFixed(1) + '%"></span></span>' +
       '<span class="' + tone(r.p) + '" style="text-align:right;font-weight:600">' + esc(seur(r.p)) + '</span></' + (r.held ? 'button' : 'div') + '>').join('') + '</div>'
       : '<p class="muted">Nog geen koersresultaat in deze periode.</p>') +
-    '<p class="sub" style="margin-top:8px">Koerswinst of -verlies per positie, zonder aan- en verkopen en zonder dividend. Ook posities die je inmiddels verkocht hebt.</p></section>';
+    '<p class="sub" style="margin-top:8px">Koerswinst of -verlies per positie, zonder aan- en verkopen en zonder dividend. Ook posities die je inmiddels verkocht hebt.' + (Cm.rows.length > 14 ? ' Je ziet de zeven beste en de zeven slechtste.' : '') + '</p></section>';
 }
 
 // ---------- Gerealiseerd en ongerealiseerd per positie ----------
