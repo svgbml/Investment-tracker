@@ -76,7 +76,7 @@ function piePlan(P, kind, amount) {
   const out = [];
   const add = (r, side, eur, qty) => {
     if (!r.px || !(eur >= PIE_MIN_EUR - 1e-9)) return;
-    const q = qty != null ? qty : floorQty(eur / r.px.eur);
+    const q = qty != null ? qty : floorQty(eur / r.px.eur, r.px.native);
     if (!(q > 0)) return;
     out.push({ s: r.s, name: r.name, side, eur: pieRound(qty != null ? q * r.px.eur : eur, 2), qty: q, px: r.px, st: '', err: '' });
   };
@@ -518,6 +518,7 @@ function pieOrderDialog(P, kind, amount) {
         O.map((o) => '<tr><td class="co"><span class="tag ' + (o.side === 'SELL' ? 'loss' : 'gain') + '">' + (o.side === 'SELL' ? 'Verkoop' : 'Koop') + '</span> <b>' + esc(o.s) + '</b></td><td class="num">' + esc(N4.format(o.qty)) + '</td>' +
           '<td class="num' + (!paperOn() && o.eur > L.perOrder ? ' loss' : '') + '">' + esc(eur(o.eur)) + '</td><td class="small">' + stTxt(o) + '</td></tr>').join('') + '</tbody></table></div>'
         : '<p class="small muted">' + esc(kind === 'rebalance' ? 'De pie staat al op zijn doelgewichten; er is niets te doen.' : 'Vul een bedrag in.') + '</p>') +
+      ordTinyPie(O) +
       (st.plan.skipped.length ? '<p class="small loss">Zonder koers, overgeslagen: ' + esc(st.plan.skipped.join(', ')) + '.</p>' : '') +
       '<dl class="kv">' + '<div><dt>Netto</dt><dd>' + esc(tot >= 0 ? eur(tot) + ' kopen' : eur(-tot) + ' vrij na verkoop') + '</dd></div>' +
         '<div><dt>Wisselkosten</dt><dd>' + (nFx ? esc('± ' + eur(fee) + ' (' + N2.format(FX_FEE * 100) + '% op ' + nFx + (nFx === 1 ? ' order' : ' orders') + ' in een andere munt)') : '<span class="muted">geen, alles in euro</span>') + '</dd></div>' +

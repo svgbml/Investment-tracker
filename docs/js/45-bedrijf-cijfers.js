@@ -243,7 +243,7 @@ const BZ_BEURS = {
     vrij: Object.assign({ '2026-12-24': 'Kerstavond', '2026-12-31': 'Oudjaarsdag', '2027-03-29': 'Tweede paasdag', '2027-12-24': 'Kerstavond', '2027-12-31': 'Oudjaarsdag' }, BZ_KERST) },
 };
 function bzBeursVan(c) {
-  const x = (data.posExtra || {})[c.tk] || {}, t = x.t212 || '', cur = x.cur || c.cur, ex = (x.figi && x.figi.ex) || [];
+  const x = (data.posExtra || {})[c.tk] || {}, t = x.t212 || c.t212 || '', cur = x.cur || c.cur, ex = (x.figi && x.figi.ex) || [];
   if (/_US_EQ$/.test(t)) return 'US';
   const m = /([a-z])_EQ$/.exec(t);
   if (m) return { l: 'LN', a: 'EN', p: 'EN', d: 'GY' }[m[1]] || null;

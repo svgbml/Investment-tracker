@@ -86,20 +86,10 @@ document.addEventListener('submit', (e) => {
   noFeedSend({ url: String(v.get('url')).trim(), tk: v.get('tk') }, f.querySelector('.plan-status'));
 });
 
-// ---------- 147. Let op: cijfers of beurs dicht ----------
-// Gewone openingstijden: New York voor Amerikaanse aandelen, 09:00–17:30 Nederlandse tijd voor de Europese beurzen.
-// Van andere beurzen is het onbekend (null).
-// shortcut: feestdagen tellen niet mee; Trading 212 laat de order dan wachten tot de beurs opengaat.
-function noMarketOpen(t212, t) {
-  if (/_US_EQ$/.test(t212 || '')) return usMarketOpen(t);
-  if (!/[a-z]_EQ$/.test(t212 || '')) return null;
-  const s = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Amsterdam', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(t);
-  return !/Sat|Sun/.test(s) && s.slice(-5) >= '09:00' && s.slice(-5) < '17:30';
-}
+// ---------- 147. Let op: cijfers (of de beurs open is, staat bij Vooraf nagekeken in js/56-orders.js) ----------
 function noHints(I) {
   const out = [], E = earnEventsOf(I.tk || I.sym, !!I.tk), t = E.next ? ymd(E.next.date) : null;
   if (t != null && t <= dayStart(Date.now()) + 7 * DAY) out.push('Let op: ' + I.label + ' publiceert ' + whenText(t) + ' kwartaalcijfers.' + (isNum(E.usual) ? ' Rond eerdere cijfers bewoog de koers gemiddeld ' + P1.format(E.usual) + '.' : ' De koers kan dan sterker bewegen dan normaal.'));
-  if (noMarketOpen(I.t212, Date.now()) === false) out.push('De beurs van ' + I.label + ' is nu dicht. Een order wacht tot de beurs opengaat; de koers kan dan anders zijn.');
   return out.map((x) => '<p class="small no-hint">' + esc(x) + '</p>').join('');
 }
 

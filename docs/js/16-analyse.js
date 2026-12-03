@@ -403,7 +403,7 @@ function heatDayPanel(key, R) {
     ['Grootste stijgers', mv(I.up)],
     ['Grootste dalers', mv(I.down)],
   ];
-  if (I.trades.length) rows.push(['Aan- en verkopen', esc(I.trades.map((x) => (x.side === 'SELL' ? 'verkoop ' : 'koop ') + x.tk + ' ' + eur(Math.abs(x.net || 0))).join(', '))]);
+  if (I.trades.length) rows.push(['Aan- en verkopen', esc(ordItems(I.trades).map(ordText).join(', '))]);
   if (I.deps.length) rows.push(['Stortingen', esc(I.deps.map((x) => (x.v > 0 ? 'storting ' : 'opname ') + eur(Math.abs(x.v))).join(', '))]);
   return '<div class="yheat-day"><div class="plan-head"><h4>' + esc(fD.format(p.t) + ' ' + new Date(p.t).getFullYear()) + '</h4><button type="button" class="linklike" data-heat-day="">Sluiten</button></div>' +
     '<dl class="kv">' + rows.map(([k, v]) => '<div><dt>' + esc(k) + '</dt><dd>' + v + '</dd></div>').join('') + '</dl>' + '<p class="sub">Stijgers en dalers: je huidige posities, zonder het bedrag van een aan- of verkoop.</p></div>';
