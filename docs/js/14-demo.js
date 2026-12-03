@@ -819,3 +819,21 @@ DEMO_ADD.push((d) => {
     ['MSFT', 'MICROSOFT CORP', 'Information Technology', 7.1, 'US'], ['AAPL', 'APPLE INC', 'Information Technology', 5.2, 'US'], ['NVDA', 'NVIDIA CORP', 'Information Technology', 4.8, 'US'],
     ['KO', 'COCA-COLA', 'Consumer Staples', 3.4, 'US'], ['JNJ', 'JOHNSON & JOHNSON', 'Health Care', 3.1, 'US'], ['PG', 'PROCTER & GAMBLE', 'Consumer Staples', 2.6, 'US']] };
 });
+
+// Momenten (js/55-momenten.js): een onrustige maand in de VIX, twee eigen hoofdstukken en een dag waarop drie kleine posities
+// zijn verkocht en het geld naar twee andere ging
+DEMO_ADD.push((d) => {
+  const day = (n) => new Date(Date.now() - n * DAY).toLocaleDateString('sv'), R = d.orders.rows;
+  if (d.idx.series.VIXCLS) d.idx.series.VIXCLS = d.idx.series.VIXCLS.map(([x, v]) => [x, x > day(150) && x < day(115) ? +(v + 11).toFixed(2) : v]);
+  d.demoPrefs.hoofdstukken = [{ id: 'a', n: 'Alleen losse aandelen', a: day(330), z: day(121) }, { id: 'b', n: 'Met vaste inleg', a: day(120), z: '' }];
+  const dag = new Date(Date.now() - 40 * DAY);
+  while (dag.getDay() % 6 === 0) dag.setDate(dag.getDate() - 1);
+  const t = R.find((o) => o[0] >= dag.toLocaleDateString('sv'))[0].replace(/T\d\d:\d\d/, 'T16:05');
+  [['VBA', 'Voorbeeld Textiel', 0.9, 88, 81, 84], ['VBB', 'Voorbeeld Staal', 1.4, 60, 58, 55], ['VBC', 'Voorbeeld Energie', 3, 24, 27, 33]].forEach(([tk, nm, q, koop, verkoop, nu]) => {
+    const o = (at, side, p, res) => R.push([at, tk, nm, side, q, +(Number(p) * 1.12).toFixed(2), 'USD', 1.12, +(Number(q) * Number(p)).toFixed(2), res, 0.1, 0, 'TRADE']);
+    o(R[0][0], 'BUY', koop, 0); o(t, 'SELL', verkoop, +(Number(q) * (Number(verkoop) - Number(koop))).toFixed(2));
+    d.ext2.terug.px[tk] = { d: day(1), v: nu };
+  });
+  R.filter((x) => x[3] === 'BUY' && x[0] > t && x[8] > 60 && x[8] < 130).slice(0, 2).forEach((x) => { x[0] = t.replace(/T\d\d:\d\d/, 'T16:20'); });
+  R.sort((x, y) => x[0].localeCompare(y[0]));
+});

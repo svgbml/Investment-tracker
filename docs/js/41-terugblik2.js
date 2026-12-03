@@ -302,21 +302,18 @@ addTile('an-mkt', 'tc-sector', () => {
 });
 
 // ---------- Rentedagen (idee 17) ----------
-// Besluiten van de ECB en de Fed in 2024 en 2025; die van 2026 staan in CB_MEETINGS (js/17-markt.js)
-const TC_RATE_DAYS = { ECB: '2024-01-25 2024-03-07 2024-04-11 2024-06-06 2024-07-18 2024-09-12 2024-10-17 2024-12-12 2025-01-30 2025-03-06 2025-04-17 2025-06-05 2025-07-24 2025-09-11 2025-10-30 2025-12-18',
-  Fed: '2024-01-31 2024-03-20 2024-05-01 2024-06-12 2024-07-31 2024-09-18 2024-11-07 2024-12-18 2025-01-29 2025-03-19 2025-05-07 2025-06-18 2025-07-30 2025-09-17 2025-10-29 2025-12-10' };
-function tcMoves(L) { return L.length ? { n: L.length, abs: mean(L.map((p) => Math.abs(p.r))), avg: mean(L.map((p) => p.r)), up: L.filter((p) => p.r > 0).length } : null; }
+function tcMoves(L) { return L.length ? { n: L.length, abs: mean(L.map((p) => Math.abs(p.r))), avg: meanCi(L.map((p) => p.r)), up: L.filter((p) => p.r > 0).length } : null; }
 addTile('an-mkt', 'tc-rate', () => {
-  const R = twrReturns(TOTAL), G = ['ECB', 'Fed'].map((w) => ['Besluit ' + w, TC_RATE_DAYS[w].split(' ').concat(CB_MEETINGS.filter((x) => x[1] === w).map((x) => x[0]))]);
+  const R = twrReturns(TOTAL), G = ['ECB', 'Fed'].map((w) => ['Besluit ' + w, CB_MEETINGS.filter((x) => x[1] === w).map((x) => x[0])]);
   const cpi = (ext2().terug || {}).cpi || [];
   if (cpi.length) G.push(['Inflatiecijfers VS', cpi]);
   const set = new Set(G.flatMap((g) => g[1])), on = R.filter((p) => set.has(tcIso(p.t)));
   if (on.length < 8) return tcTile('rate', 'Rentedagen', tcSay('In je geschiedenis zitten pas ' + on.length + ' dagen met een rentebesluit of inflatiecijfers. Vanaf acht dagen is een vergelijking met gewone dagen zinvol.'));
   const a = tcMoves(on), b = tcMoves(R.filter((p) => !set.has(tcIso(p.t))));
-  const row = (l, x) => [esc(l), x ? String(x.n) : '0', esc(x ? P2.format(x.abs) : '–'), x ? [esc(spct(x.avg)), tone(x.avg)] : '–', esc(x ? PCT0.format(x.up / x.n) : '–')];
+  const row = (l, x) => [esc(l), x ? String(x.n) : '0', esc(x ? P2.format(x.abs) : '–'), x && isNum(x.avg.v) ? [esc(spct(x.avg.v)), x.avg.vaag ? 'muted' : tone(x.avg.v)] : '–', esc(x ? PCT0.format(x.up / x.n) : '–')];
   return tcTile('rate', 'Rentedagen', (b ? '<p class="small">' + esc('Op dagen met rentenieuws bewoog je portefeuille gemiddeld ' + P2.format(a.abs) + ' op of neer, op gewone dagen ' + P2.format(b.abs) + '.') + '</p>' : '') +
     tcTable(['Dagen', 'Aantal', 'Op of neer', 'Gemiddeld', 'Gestegen'], G.map(([l, d]) => { const s = new Set(d); return row(l, tcMoves(R.filter((p) => s.has(tcIso(p.t))))); }).concat([row('Gewone dagen', b)])),
-    'Besluiten volgens de vergaderkalenders van de ECB en de Fed (vanaf 2024)' + (cpi.length ? '; inflatiecijfers volgens FRED.' : '. Met een gratis FRED-sleutel tellen ook de Amerikaanse inflatiecijfers mee.') + ' Bij weinig dagen zegt een verschil weinig.');
+    'Besluiten volgens de vergaderkalenders van de ECB en de Fed (vanaf 2024)' + (cpi.length ? '; inflatiecijfers volgens FRED.' : '. Met een gratis FRED-sleutel tellen ook de Amerikaanse inflatiecijfers mee.') + ' Een grijs gemiddelde kan toeval zijn; onder de ' + OBS_MIN + ' dagen staat er geen.');
 });
 
 // ---------- Wat er met de opbrengst van een verkoop gebeurde (idee 10) ----------
