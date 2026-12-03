@@ -7,7 +7,7 @@
 'use strict';
 
 // De versie die de site van de Worker verwacht (idee 199); gelijk aan WORKER_VERSIE in worker/src/gegevens-extra.js
-const DD_WORKER = 1;
+const DD_WORKER = 2;
 const dd = /** @type {any} */ ({ links: null, dagen: null, jaren: null, csv: undefined, pak: null, msg: {} });
 const ddOwn = () => !demo && !sharedView && isWorker() && !!getToken();
 const ddBtn = (act, label, attrs, cls) => '<button type="button" class="btn ghost' + (cls || '') + '" data-dd="' + act + '"' + (attrs || '') + '>' + esc(T(label)) + '</button>';

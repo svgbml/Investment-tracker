@@ -27,7 +27,7 @@ function tradeFlows(tk) {
     const k = dayKey(x.t);
     m.set(k, (m.get(k) || 0) + (x.side === 'SELL' ? -x.net : x.net));
   });
-  return m;
+  return addOpen(tk, m);
 }
 
 // Tijdgewogen index per dag: aan- en verkopen tellen niet als rendement (1 = start)
@@ -49,6 +49,8 @@ function twrSeries(tk) {
     let r = prev > 0 ? (x.close - f) / prev - 1 : null, e = x.close - prev - f;
     if (r != null && f) { const r0 = x.close / prev - 1; if (Math.abs(r0) < Math.abs(r)) { r = r0; e = x.close - prev; } }
     if (r != null && Math.abs(r) > MAX_DAY_MOVE) r = null; // gat of onbekende storting: overslaan
+    // Orders nog niet binnen: de dag telt pas mee als ze er zijn; rv is de schatting tot dan
+    if (r != null && dayOpen(tk, dayKey(x.t))) { out.push({ t: x.t, v: idx, r: null, e: null, rv: r }); return; }
     if (r != null) idx *= 1 + r;
     // e: het resultaat van die dag in euro (zonder het bedrag van een aan- of verkoop)
     out.push({ t: x.t, v: idx, r, e: r != null ? e : null });
@@ -415,6 +417,7 @@ function yearHeatTile() {
   const Y = anState.heatYear && years.includes(anState.heatYear) ? anState.heatYear : years[0];
   const RY = R.filter((p) => new Date(p.t).getFullYear() === Y);
   const map = new Map(RY.map((p) => [dayKey(p.t), p]));
+  const open = new Map(twrSeries(TOTAL).filter((p) => isNum(p.rv)).map((p) => [dayKey(p.t), p.rv]));
   const start = new Date(Y, 0, 1); start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
   const sel = anState.heatDay && map.has(anState.heatDay) ? anState.heatDay : null;
   let cells = '';
@@ -427,6 +430,7 @@ function yearHeatTile() {
       const p = map.get(k);
       if (day.getFullYear() !== Y) cells += '<span class="off"></span>';
       else if (p) cells += '<span class="' + heatCls(p.r) + (k === sel ? ' sel' : '') + '" data-heat-day="' + k + '" data-tip="' + esc(fD.format(day) + ': ' + spct(p.r) + (isNum(p.e) ? ', ' + seur(p.e) : '')) + '"></span>';
+      else if (open.has(k)) cells += '<span class="open" data-tip="' + esc(fD.format(day) + ': voorlopig ' + spct(open.get(k)) + ', orders nog niet binnen') + '"></span>';
       else cells += '<span data-tip="' + esc(fD.format(day) + ': geen meting') + '"></span>';
     }
   }
@@ -464,7 +468,7 @@ function yearHeatTile() {
     '<div class="yheat-wrap"><div class="yheat-m" aria-hidden="true">' + monthAt.map(([w, m]) => '<span style="grid-column:' + (w + 1) + '">' + esc(fMon.format(new Date(Y, m, 1)).replace('.', '')) + '</span>').join('') + '</div>' +
     '<div class="yheat" role="img" aria-label="' + esc('Resultaat per dag in ' + Y + '; de tabel eronder geeft dezelfde cijfers') + '">' + cells + '</div></div>' +
     '<div class="heat-key" aria-hidden="true">gedaald <i class="heat-l3"></i><i class="heat-l2"></i><i class="heat-l1"></i><i class="heat-g1"></i><i class="heat-g2"></i><i class="heat-g3"></i> gestegen · klik op een dag voor de details</div>' +
-    (sel ? heatDayPanel(sel, RY) : '') +
+    (sel ? heatDayPanel(sel, RY) : '') + (openNote() ? '<p class="small">' + esc(openNote()) + '</p>' : '') +
     '<div class="ymonths">' + months.map((v, m) => '<div><span class="muted small">' + esc(fMon.format(new Date(Y, m, 1)).replace('.', '')) + '</span><b class="' + tone(v && v.r) + '">' + esc(v ? spct1(v.r) : '–') + '</b>' +
       '<span class="small ' + tone(v && v.e) + '">' + esc(v ? seur(v.e) : '') + '</span></div>').join('') + '</div>' +
     '<div class="yheat-more"><div>' + facts + '</div><div><h4>Gemiddeld per weekdag</h4>' + wdHtml + '</div></div>' + table +
@@ -517,7 +521,7 @@ function periodCmpTile() {
     '<div class="legend chart-legend" style="margin-top:6px"><span><i style="background:' + C.accent + '"></i>A: ' + esc(A.label) + '</span><span><i class="dash"></i>B: ' + esc(B.label) + '</span></div>' +
     '<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th><span class="sr-only">Kenmerk</span></th><th class="num">A: ' + esc(A.label) + '</th><th class="num">B: ' + esc(B.label) + '</th></tr></thead><tbody>' +
     labels.map((l, i) => '<tr><td>' + esc(l) + '</td><td class="num">' + esc(ca[i]) + '</td><td class="num">' + esc(cb[i]) + '</td></tr>').join('') + '</tbody></table></div>' +
-    '<p class="sub" style="margin-top:8px">De grafiek legt beide periodes op dag 1 naast elkaar. Kies een eigen periode met de twee datums.</p></section>';
+    '<p class="sub" style="margin-top:8px">De grafiek legt beide periodes op dag 1 naast elkaar. Kies een eigen periode met de twee datums.' + esc(openNote() ? ' ' + openNote() : '') + '</p></section>';
 }
 function drawPeriodCmp(root) {
   const host = root.querySelector('[data-chart="pcmp"]');
@@ -601,7 +605,7 @@ document.addEventListener('click', async (e) => {
 function piesTile() {
   const P = data.ext2 && data.ext2.pies;
   if (!P || !(P.list || []).length) return '';
-  return '<section class="tile pad full"><h3>Je pies</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Pie</th><th class="num">Ingelegd</th><th class="num">Waarde</th><th class="num">Resultaat</th><th class="num">Dividend</th><th>Grootste delen</th></tr></thead><tbody>' +
+  return '<section class="tile pad full"><h3>Je pies' + ageSrc('pies') + '</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Pie</th><th class="num">Ingelegd</th><th class="num">Waarde</th><th class="num">Resultaat</th><th class="num">Dividend</th><th>Grootste delen</th></tr></thead><tbody>' +
     P.list.map((p) => '<tr><td><b>' + esc(p.name || 'Pie ' + p.id) + '</b>' + (p.goal ? '<span class="sub">doel ' + esc(eur(p.goal)) + (isNum(p.progress) ? ', ' + P1.format(p.progress) + ' bereikt' : '') + '</span>' : '') + '</td>' +
       '<td class="num">' + esc(eur(p.invested)) + '</td><td class="num">' + esc(eur(p.value)) + '</td><td class="num ' + tone(p.result) + '">' + esc(seur(p.result)) + (isNum(p.resultPct) ? '<span class="sub">' + esc(spct1(p.resultPct)) + '</span>' : '') + '</td>' +
       '<td class="num">' + esc(p.divGained ? eur(p.divGained) : '–') + '</td><td class="small">' + esc((p.instruments || []).slice().sort((a, b) => (b.share || 0) - (a.share || 0)).slice(0, 4).map((x) => x.tk + ' ' + (isNum(x.share) ? P1.format(x.share) : '') + (isNum(x.target) ? ' (doel ' + P1.format(x.target) + ')' : '')).join(', ') || 'details volgen') + '</td></tr>').join('') +

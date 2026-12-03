@@ -1262,6 +1262,14 @@ body.fast-open #detail { overflow: hidden; }
 /* einde 53-volgen */
 
 /* ---------- 54-controle ---------- */
+/* Hoe vers is dit? Een bolletje achter de kop, met de datum als je het aantikt (21-handig.js) */
+.age { position: relative; width: 10px; height: 10px; margin: 0 4px 0 10px; padding: 0; border: 0; border-radius: 50%; background: #C77700; vertical-align: middle; cursor: pointer; }
+.age::before { content: ''; position: absolute; inset: -10px; }
+.age:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+:root[data-theme="dark"] .age { background: #E2A33A; }
+.age-t { margin-left: 6px; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--ink-2); }
+/* Een dag waarvan de orders nog niet binnen zijn */
+.yheat span.open { background: transparent; box-shadow: inset 0 0 0 2px var(--ink-2); }
 /* einde 54-controle */
 
 /* ---------- 55-momenten ---------- */

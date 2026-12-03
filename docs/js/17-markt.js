@@ -26,7 +26,7 @@ function mkOverviewTile() {
     return '<div class="mk-c"><span class="muted small">' + esc(label) + '</span><b>' + esc(val) + '</b><span class="small ' + (kind === 'vix' ? '' : tone(ch)) + '">' + esc(isNum(ch) ? fmtCh(ch) + ' dag' : '') + (isNum(chm) ? ' · ' + esc(fmtCh(chm)) + ' maand' : '') + '</span>' +
       spark(pts, kind === 'vix' ? C.ink2 : toneColor(chm)) + '</div>';
   };
-  return '<section class="tile pad full"><h3>Marktoverzicht</h3><div class="mk-grid">' + items.map(cell).join('') + '</div>' +
+  return '<section class="tile pad full"><h3>Marktoverzicht' + ageSrc('idx') + '</h3><div class="mk-grid">' + items.map(cell).join('') + '</div>' +
     '<p class="sub" style="margin-top:8px">Slotkoersen van de vorige handelsdag. Bronnen: FRED (S&P 500, Nasdaq-100, VIX, rente VS, ECB-depositorente) en de ECB (wisselkoers). Een hoge VIX betekent dat beleggers grote bewegingen verwachten.</p></section>';
 }
 
@@ -62,7 +62,7 @@ function econTile() {
   const mine = econMineOn();
   const L = mine ? all.filter((o) => econImpact(o).share >= ECON_MIN) : all;
   const hidden = all.length - L.length;
-  return '<section class="tile pad"><h3>Economische agenda</h3>' +
+  return '<section class="tile pad"><h3>Economische agenda' + ageSrc('econ') + '</h3>' +
     '<label class="check small"><input type="checkbox" data-econ-mine' + (mine ? ' checked' : '') + '> Alleen wat mijn munten of landen raakt</label>' +
     (L.length ? (() => { const R = moreRows('econ', L.map((o) => '<div class="tx"><span class="tag' + (o.who === 'ECB' ? ' gain' : '') + '">' + esc(o.who) + '</span><span class="tx-m"><b>' + esc(o.name) + '</b><span class="sub">' + esc(fD.format(o.t) + ', ' + whenText(o.t) + (econShareText(o) ? ' · ' + econShareText(o) : '')) + '</span></span></div>'), 5, 'analyse');
       return '<div class="tx-list" style="margin-top:8px">' + R.rows + '</div>' + R.btn; })()
@@ -96,7 +96,7 @@ function screenerTile() {
     (num(S.scrDy) == null || (isNum(r.dy) && r.dy * 100 >= num(S.scrDy))) &&
     (num(S.scrDrop) == null || (isNum(r.drop) && -r.drop * 100 >= num(S.scrDrop))))
     .sort((a, b) => S.scrSort === 'pe' ? (a.pe || 1e9) - (b.pe || 1e9) : S.scrSort === 'dy' ? (b.dy || 0) - (a.dy || 0) : S.scrSort === 'mcap' ? (b.mcap || 0) - (a.mcap || 0) : (a.drop || 0) - (b.drop || 0));
-  return '<section class="tile pad full screener"><h3>Screener</h3>' +
+  return '<section class="tile pad full screener"><h3>Screener' + ageSrc('markt') + '</h3>' +
     '<div class="scr-f"><label>Sector<select data-scr="scrSector"><option value="all">Alle sectoren</option>' + secs.map((s) => '<option value="' + esc(s) + '"' + (s === S.scrSector ? ' selected' : '') + '>' + esc(sectorNl(s)) + '</option>').join('') + '</select></label>' +
     '<label>' + trm('K/W hoogstens', 'pe') + '<input type="number" min="0" step="1" data-scr="scrPe" value="' + esc(S.scrPe) + '" placeholder="geen grens"></label>' +
     '<label>Dividend minstens<span class="eur-in"><input type="number" min="0" step="0.5" data-scr="scrDy" value="' + esc(S.scrDy) + '" placeholder="0">%</span></label>' +
@@ -174,7 +174,7 @@ function filingsTile() {
 function companyFilingsTile(sym) {
   const L = filingRows(sym);
   if (!L.length) return '';
-  return '<section class="tile pad"><h3>Deponeringen bij de SEC</h3><div class="tx-list">' + L.slice(0, 6).map(filingLine).join('') + '</div></section>';
+  return '<section class="tile pad"><h3>Deponeringen bij de SEC' + ageSrc('sec') + '</h3><div class="tx-list">' + L.slice(0, 6).map(filingLine).join('') + '</div></section>';
 }
 
 // ---------- 13F: grote beleggers ----------
@@ -187,7 +187,7 @@ function f13Tile() {
   const mine = M.companies.map((c) => normName(c.name)).filter(Boolean);
   const isMine = (nm) => { const n = normName(nm); return n && mine.some((m) => m && (m.startsWith(n) || n.startsWith(m))); };
   const overlap = (f.names || []).filter(isMine).length;
-  return '<section class="tile pad full f13"><div class="plan-head"><h3>Wat grote beleggers bezitten</h3></div>' +
+  return '<section class="tile pad full f13"><div class="plan-head"><h3>Wat grote beleggers bezitten' + ageSrc('f13') + '</h3></div>' +
     '<div class="seg light wrap" role="group" aria-label="Belegger">' + F.map((x, k) => '<button type="button" data-f13="' + k + '" aria-pressed="' + (k === i) + '">' + esc(x.label.replace(/ \(.+\)$/, '')) + '</button>').join('') + '</div>' +
     '<p class="small" style="margin-top:8px"><b>' + esc(f.label) + '</b>: ' + esc(NI.format(f.n)) + ' posities, samen ' + esc(bigNum(f.total)) + ', stand ' + esc(f.period ? fDM.format(ymd(f.period)) + ' ' + f.period.slice(0, 4) : '–') + ' (ingediend ' + esc(f.filed ? fDM.format(ymd(f.filed)) : '–') + ').' + (overlap ? ' Je hebt <b>' + overlap + '</b> van deze bedrijven ook.' : '') + '</p>' +
     '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Bedrijf</th><th class="num">Deel</th><th class="num">Waarde</th><th class="num">Tegenover vorig kwartaal</th></tr></thead><tbody>' +
