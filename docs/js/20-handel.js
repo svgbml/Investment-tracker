@@ -92,7 +92,8 @@ function numIn(s) {
 }
 // Getal voor in een invoerveld: met komma, zonder duizendtallen
 const numOut = (x, dec) => (isNum(x) && x > 0 ? String(Math.round(x * 10 ** dec) / 10 ** dec).replace('.', ',') : '');
-const floorQty = (x) => Math.floor(x * 10000 + 1e-9) / 10000;
+// Naar beneden, op het aantal decimalen dat bij de koers hoort (ordDec in js/56-orders.js); zonder koers vier
+const floorQty = (x, price) => { const f = 10 ** ordDec(price); return Math.floor(x * f + 1e-9) / f; };
 // Een deel van het scherm opnieuw tekenen zonder het veld te vervangen waarin je typt
 function morphDom(live, fresh) {
   // Alleen het tekstveld waarin je typt blijft onaangeroerd (knoppen en vinkjes volgen gewoon de stand)
@@ -150,7 +151,7 @@ async function liveFetch(tk) {
     await new Promise((x) => setTimeout(x, 400));
     const c = tk ? (M.byTk.get(tk) || M.byTk.get(String(tk).split('_')[0])) : null;
     const f = 1 + (Math.random() - 0.4) * 0.03;
-    r = { at: new Date().toISOString(), cash: isNum(M.cash) ? Math.round(M.cash * 100) / 100 : 0, errors: [],
+    r = { at: new Date().toISOString(), cash: isNum(ordFree()) ? Math.round(ordFree() * 100) / 100 : 0, errors: [],
       position: c && c.qty ? { qty: c.qty, avail: c.qty, value: Math.round(c.value * f * 100) / 100, price: isNum(c.priceNative) ? c.priceNative * f : null } : null, held: !!(c && c.qty) };
   } else r = await workerCall('/api/live' + (tk ? '?tk=' + encodeURIComponent(tk) : ''), { method: 'GET' });
   r.t = Date.now();
@@ -168,7 +169,7 @@ function liveCheckBlock(tk) {
 }
 function liveText(tk, r) {
   const at = 'Bij Trading 212 om ' + liveTime(r) + ': ';
-  if (!tk) return isNum(r.cash) ? at + eur(r.cash) + ' vrij saldo' + (isNum(M.cash) ? ' (tracker: ' + eur(M.cash) + ')' : '') + '.' : 'Het saldo kon niet worden opgevraagd. ' + (r.errors || []).join(' ');
+  if (!tk) return isNum(r.cash) ? at + eur(r.cash) + ' vrij saldo' + (isNum(ordFree()) ? ' (tracker: ' + eur(ordFree()) + ')' : '') + '.' : 'Het saldo kon niet worden opgevraagd. ' + (r.errors || []).join(' ');
   const c = M.byTk.get(tk);
   const p = r.position;
   if (!p) return (r.errors || []).length ? 'De positie kon niet worden opgevraagd. ' + r.errors.join(' ') : at + 'geen positie meer (verkocht of in een pie).';
@@ -218,14 +219,15 @@ async function openTradeDialog(btn) {
   const fxRate = () => (I.cur !== 'EUR' ? FX_FEE : 0);
   const priceEurAt = (native) => (I.eurPer && I.price ? native * I.eurPer / I.price : null);
   const perNow = () => (st.type === 'limit' && st.limit > 0 ? priceEurAt(st.limit) : I.eurPer);
-  const cashNow = () => (paperOn() ? paperState().cash : st.live && isNum(st.live.cash) ? st.live.cash : isNum(M.cash) ? M.cash : null);
+  const cashNow = () => (paperOn() ? paperState().cash : st.live && isNum(st.live.cash) ? st.live.cash : isNum(ordFree()) ? ordFree() : null);
   const isSell = () => st.side === 'SELL';
   // Aantal uitrekenen uit het veld dat je het laatst invulde
   const recalc = () => {
     const v = numIn(st.raw[st.last]);
     const per = perNow();
-    if (st.last === 'qty') st.qty = v;
-    else if (st.last === 'eur') st.qty = per && v ? floorQty(v / per) : 0;
+    const step = isSell() ? null : I.price;   // kopen: meteen het aantal dat Trading 212 bij deze koers aanneemt
+    if (st.last === 'qty') st.qty = isSell() ? v : floorQty(v, step);
+    else if (st.last === 'eur') st.qty = per && v ? floorQty(v / per, step) : 0;
     else if (st.last === 'pct') {
       const p = Math.min(v, 100) / 100;
       if (isSell()) st.qty = p >= 0.99995 ? I.held : floorQty(p * I.held);
@@ -233,7 +235,7 @@ async function openTradeDialog(btn) {
         // Kopen met een deel van je saldo: 1% marge voor koersbewegingen tot de order is uitgevoerd
         const cash = cashNow();
         const use = cash > 0 ? Math.min(p * cash, cash * 0.99) : 0;
-        st.qty = per && use ? floorQty(use / (per * (1 + fxRate()))) : 0;
+        st.qty = per && use ? floorQty(use / (per * (1 + fxRate())), step) : 0;
       }
     }
     if (isSell() && st.qty > I.held && I.held > 0 && st.last !== 'qty') st.qty = I.held;
@@ -257,7 +259,7 @@ async function openTradeDialog(btn) {
     const canSell = I.held > 0;
     const ok = st.qty > 0 && amount > 0 && !over && (!isSell() || (canSell && st.qty <= I.held + 1e-9)) && (st.type === 'market' || st.limit > 0);
     const cash = cashNow();
-    const short = !isSell() && cash != null && amount + fee > cash + 0.005;
+    const chk = ordCheck(I, st, { sell: isSell(), amount, fee, cash, live: !!(st.live && isNum(st.live.cash)), paper: paperOn() });
     const fixed = isSell() && st.sellMode === 'fixed' && st.type === 'market' && !paperOn();
     const val = (k, computed) => (st.last === k ? st.raw[k] : computed);
     const pctNow = pctOfNow(amount, fee);
@@ -288,11 +290,10 @@ async function openTradeDialog(btn) {
       '<div><dt>Geschat bedrag</dt><dd>' + esc(amount ? eur(amount) + (st.qty ? ' (' + N4.format(st.qty) + ' stuks)' : '') : '–') + '</dd></div>' +
       '<div><dt>Wisselkosten (0,15%)</dt><dd>' + esc(fee ? '± ' + eur(fee) : I.cur === 'EUR' ? 'geen' : '–') + '</dd></div>' +
       '<div><dt>Jouw grenzen</dt><dd>' + (paperOn() ? '<span class="muted">gelden niet in de oefenmodus</span>' : esc(eur(L.perOrder) + ' per order, ' + eur(L.perDay) + ' per dag')) + '</dd></div>' +
-      tradeFacts(I) + tradeAfterRows(I, st.side, amount) + '</dl>' +
-      (short ? '<p class="small loss">' + (paperOn() ? 'Meer dan je oefensaldo.' : 'Meer dan je vrije saldo. Trading 212 weigert de order als er niet genoeg geld op je rekening staat.') + '</p>' : '') +
+      tradeFacts(I) + '</dl>' + ordMeaning(I, st.side, amount) + chk.html +
       (over ? '<p class="small loss">Groter dan je grens per order. Pas die aan bij Instellingen, Koppelingen.</p>' : '') +
       (isSell() && st.qty > I.held + 1e-9 ? '<p class="small loss">Meer dan je hebt.</p>' : '') +
-      (st.type === 'market' ? '<p class="small muted">Een marktorder wordt uitgevoerd tegen de koers op dat moment; buiten de beurstijden wacht hij tot de beurs opent. De echte prijs kan afwijken.</p>' : '') +
+      (st.type === 'market' ? '<p class="small muted">Een marktorder wordt uitgevoerd tegen de koers op dat moment; de echte prijs kan afwijken.</p>' : '') +
       sellQuestions(I, st.side) +
       (paperOn() ? '' : noFeelBlock(st)) +
       bigOrderBlock(st, amount) +
@@ -300,7 +301,7 @@ async function openTradeDialog(btn) {
       '<label class="check small" style="margin-top:8px"><input type="checkbox" data-t="sure"' + (st.sure ? ' checked' : '') + '> ' + esc(tradeSureText()) + '</label>' +
       '<p class="small plan-status" data-t="msg" role="status"></p>' +
       '<div class="dlg-actions"><button type="button" class="btn ghost" data-t="cancel">' + (st.done ? 'Sluiten' : 'Annuleren') + '</button>' +
-      (st.done ? '' : '<button type="button" class="btn primary" data-t="go"' + (ok && st.sure && !st.busy && bigOrderOk(st, amount) && !ordLockNeeded() && !noStopOn() ? '' : ' disabled') + '>' +
+      (st.done ? '' : '<button type="button" class="btn primary" data-t="go"' + (ok && !chk.stop && st.sure && !st.busy && bigOrderOk(st, amount) && !ordLockNeeded() && !noStopOn() ? '' : ' disabled') + '>' +
         (st.busy ? 'Bezig…' : (paperOn() ? 'Oefenorder plaatsen' : isSell() ? 'Verkopen' : 'Kopen') + (amount ? ' voor ± ' + eur(amount + (isSell() ? -fee : fee)) : '')) + '</button>') + '</div>' +
       '<p class="sub" style="margin-top:8px">Geen beleggingsadvies. ' + (paperOn() ? 'Deze order gaat naar je oefenboek; er wordt niets naar Trading 212 gestuurd.' : 'De order gaat via je eigen Worker naar Trading 212.') + '</p></div>';
   };
@@ -332,6 +333,7 @@ async function openTradeDialog(btn) {
   draw();
   checkLive();
   if (!paperOn()) noStopLoad().then(() => { if (noStopOn()) draw(); });
+  if (viewNeedsScripts('detail')) loadViewScripts('detail').then(() => { if (!st.busy) draw(); });   // de beursklok
   dlg.addEventListener('click', async (e) => {
     if (e.target === dlg && !st.busy) { close(); return; }
     const b = near(e, '[data-t]');
@@ -418,7 +420,9 @@ async function loadOrders() {
   tradeState.loading = true;
   await new Promise((r) => setTimeout(r, 0)); // eerst de pagina afmaken die deze tegel tekent
   try {
-    if (demo) tradeState.open = { open: [{ id: 2, ticker: 'ASML_NL_EQ', type: 'LIMIT', status: 'NEW', quantity: 0.1, filled: 0.04, limitPrice: 600, created: new Date(Date.now() - 2 * DAY).toISOString() }], log: [{ t: new Date().toISOString().slice(0, 16), ticker: 'MSFT_US_EQ', side: 'BUY', type: 'market', qty: 0.2, estEur: 74.5, ok: true, status: 'FILLED' }], limits: tradeLimitsNow(), today: 74.5 };
+    if (demo) tradeState.open = { open: [{ id: 2, ticker: 'ASML_NL_EQ', type: 'LIMIT', status: 'NEW', quantity: 0.1, filled: 0.04, limitPrice: 600, created: new Date(Date.now() - 2 * DAY).toISOString() }], log: [{ t: new Date().toISOString().slice(0, 16), ticker: 'MSFT_US_EQ', side: 'BUY', type: 'market', qty: 0.2, estEur: 74.5, ok: true, status: 'FILLED' },
+      { t: new Date(Date.now() - DAY).toISOString().slice(0, 16), ticker: 'VUAGl_EQ', side: 'BUY', type: 'market', qty: 1.5, estEur: 190, ok: false, error: 'Er staat niet genoeg vrij saldo op je rekening. Geld in een pie telt niet mee. Kies een kleiner bedrag of stort eerst geld. (Trading 212 gaf 400: UNDEFINED – InsufficientFreeForStocksException)', raw: '400 {"code":"UNDEFINED","clarification":"InsufficientFreeForStocksException"}' },
+      { t: new Date(Date.now() - 12 * DAY).toISOString().slice(0, 16), ticker: 'VUAGl_EQ', side: 'BUY', type: 'market', qty: 1.5, estEur: 190, ok: false, error: 'Trading 212 gaf 400.' }], limits: tradeLimitsNow(), today: 74.5 };
     else tradeState.open = await workerCall('/api/trade/orders', { method: 'GET' });
     tradeState.err = '';
   } catch (e) { tradeState.err = e.message; tradeState.open = { open: [], log: [], limits: tradeLimitsNow(), today: 0 }; }
@@ -434,9 +438,9 @@ function openOrdersTile() {
       (isNum(o.filled) && o.filled ? ' · ' + N4.format(o.filled) + ' al uitgevoerd' : '') + (o.created && ymd(o.created) ? ' · ingelegd ' + fD.format(ymd(o.created)) : '')) + '</span></span>' +
       '<span class="tx-v"><button type="button" class="btn ghost danger" data-order-cancel="' + esc(o.id) + '">Annuleren</button></span></div>').join('') + '</div>' : '<p class="small muted">Geen openstaande orders.</p>') +
     '<p class="small" style="margin-top:8px">Vandaag ± ' + esc(eur(O.today || 0)) + ' van je grens van ' + esc(eur((O.limits || tradeLimitsNow()).perDay)) + '.</p>' +
-    (O.log && O.log.length ? '<h3 style="margin-top:12px">Laatste orders via de app</h3><div class="tx-list">' + O.log.slice(0, 8).map((l) => l.cancel
+    (O.log && O.log.length ? '<h3 style="margin-top:12px">Laatste orders via de app</h3><div class="tx-list">' + ordLog(O.log, (l) => (l.cancel
       ? '<div class="tx"><span class="tag">Geannuleerd</span><span class="tx-m"><b>order ' + esc(l.cancel) + '</b><span class="sub">' + esc(String(l.t).replace('T', ' ')) + '</span></span></div>'
-      : '<div class="tx"><span class="tag ' + (l.ok ? (l.side === 'SELL' ? 'loss' : 'gain') : '') + '">' + (l.ok ? (l.side === 'SELL' ? 'Verkoop' : 'Koop') : 'Mislukt') + '</span><span class="tx-m"><b>' + esc(String(l.ticker).split('_')[0] + ' ' + N4.format(l.qty)) + '</b><span class="sub">' + esc(String(l.t).replace('T', ' ') + ' · ' + l.type + (l.error ? ' · ' + l.error : l.status ? ' · ' + l.status : '')) + '</span></span><span class="tx-v">' + esc(eur(l.estEur)) + '</span></div>').join('') + '</div>' : '') +
+      : '<div class="tx"><span class="tag ' + (l.ok ? (l.side === 'SELL' ? 'loss' : 'gain') : '') + '">' + (l.ok ? (l.side === 'SELL' ? 'Verkoop' : 'Koop') : 'Mislukt') + '</span><span class="tx-m"><b>' + esc(String(l.ticker).split('_')[0] + ' ' + N4.format(l.qty)) + '</b><span class="sub">' + esc(String(l.t).replace('T', ' ') + ' · ' + l.type + (l.error ? ' · ' + l.error : l.status ? ' · ' + l.status : '')) + '</span></span><span class="tx-v">' + esc(eur(l.estEur)) + '</span></div>' + ordWhy(l))) + '</div>' : '') +
     '<div class="exp" style="margin-top:8px"><button type="button" class="btn ghost" data-orders-reload>Vernieuwen</button></div></section>';
 }
 document.addEventListener('click', async (e) => {

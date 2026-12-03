@@ -33,7 +33,7 @@ function simVolFor(weights, extra) {
   });
   return rs.length >= 60 ? stdev(rs) * Math.sqrt(252) : null;
 }
-// Gewicht, sector en risicoklasse voor en na de order
+// Gewicht, sector en risicoklasse voor en na de order (ordMeaning in js/56-orders.js toont ze)
 function tradeAfter(I, side, amountEur) {
   const tot = M.totalValue || 0;
   if (!(tot > 0) || !(amountEur > 0)) return null;
@@ -51,28 +51,11 @@ function tradeAfter(I, side, amountEur) {
   const extra = !held && I.sym ? { w: newVal / newTot, rets: retsForSym(I.sym) } : null;
   const volAfter = simVolFor(weights, extra);
   return {
-    oldW: value / tot, newW: newVal / newTot,
+    delta, oldW: value / tot, newW: newVal / newTot,
     sector, oldSecW: secOld / tot, newSecW: (secOld + delta) / newTot,
     oldCls: R.cls, newCls: srri(volAfter), volAfter,
     estimate: !!extra,
   };
-}
-// Regels voor het orderscherm (gaan in dezelfde lijst als de rest van de gegevens)
-function tradeAfterRows(I, side, amountEur) {
-  const A = tradeAfter(I, side, amountEur);
-  if (!A) return '';
-  const name = I.label;
-  // In de oefenmodus verandert je echte portefeuille niet; dat zegt het kopje er dan bij
-  const head = paperOn() ? 'Als je dit echt zou doen' : 'Na deze order';
-  const rows = ['<div><dt>' + head + '</dt><dd>' + esc(name + ' is dan ' + P1.format(A.newW) + ' van je beleggingen (nu ' + P1.format(A.oldW) + ')') + '</dd></div>'];
-  if (A.sector && A.sector !== 'Onbekend') {
-    rows.push('<div><dt>Sector daarna</dt><dd>' + esc(sectorNl(A.sector) + ' ' + P1.format(Math.max(0, A.newSecW)) + ' (nu ' + P1.format(A.oldSecW) + ')') + '</dd></div>');
-  }
-  const cls = A.newCls && A.oldCls ? (A.newCls === A.oldCls ? 'blijft ' + A.oldCls + ' van 7 (' + RISK_WORDS[A.oldCls] + ')' : 'van ' + A.oldCls + ' naar ' + A.newCls + ' van 7 (' + RISK_WORDS[A.newCls] + ')') : null;
-  rows.push('<div><dt>Risicoklasse portefeuille</dt><dd' + (A.newCls && A.oldCls && A.newCls > A.oldCls ? ' class="loss"' : '') + '>' +
-    (cls ? esc(cls + (isNum(A.volAfter) ? ', schommelt dan ± ' + PCT0.format(A.volAfter) + ' per jaar' : '')) : '<span class="muted">nog te weinig koershistorie</span>') + '</dd></div>');
-  if (A.estimate) rows.push('<div><dt>Let op</dt><dd class="muted">' + esc('De klasse is een schatting: van ' + name + ' gebruikt de tracker de koers in de eigen munt, zonder wisselkoerseffect.') + '</dd></div>');
-  return rows.join('');
 }
 
 // ---------- 53. Tweede bevestiging bij een grote order ----------
@@ -409,7 +392,7 @@ document.addEventListener('click', async (e) => {
 const WHY_DAYS = 183;                       // na ongeveer een half jaar vraagt de tracker of je reden nog klopt
 const whyOkMap = () => userPrefs().whyOk || {};
 // Laatste bevestiging of, als die er niet is, de orderdatum
-const whyLast = (x) => { const d = whyOkMap()[noteKey(x)]; const t = d ? ymd(d) : null; return isNum(t) ? Math.max(t, x.t) : x.t; };
+const whyLast = (x) => { const g = ordMap().get(x), d = whyOkMap()[noteKey(x)] || (g && whyOkMap()[noteKey(ordNoteX(g))]); const t = d ? ymd(d) : null; return isNum(t) ? Math.max(t, x.t) : x.t; };
 const whyStale = (x) => !!notesMap()[noteKey(x)] && Date.now() - whyLast(x) > WHY_DAYS * DAY && M.byTk.has(x.tk);
 // Dezelfde notitievelden als het aankoopdagboek (handlers in 12-nieuws.js), maar met tekst voor koop én verkoop
 function whyNote(x) {
@@ -424,17 +407,20 @@ function orderHistoryTile() {
   const list = M.tx.trades.slice().sort((a, b) => b.t - a.t);
   if (!list.length) return '<section class="tile pad full"><h3>Orders met hun reden</h3><p class="muted">Zodra je eerste order in de tracker staat, kun je er hier een reden bij zetten.</p></section>';
   const stale = list.filter(whyStale);
-  const show = stale.concat(list.filter((x) => !whyStale(x))).slice(0, 12);
+  // Orders uit één pie samen; een order met een eigen reden staat los
+  const items = ordItems(list, ordOwnNote), oud = (it) => it.list.some(whyStale);
+  const show = items.filter(oud).concat(items.filter((it) => !oud(it))).slice(0, 12);
+  const line = (x, ok) => '<div class="tx"><span class="tag ' + (x.side === 'SELL' ? 'loss' : 'gain') + '">' + (x.side === 'SELL' ? 'Verkoop' : 'Koop') + '</span>' +
+    '<span class="tx-m"><b>' + esc(x.tk + ' · ' + eur(x.net)) + '</b><span class="sub">' + esc(fD.format(x.t) + ' ' + new Date(x.t).getFullYear() + ' · ' + N4.format(x.qty) + ' × ' + money(x.price, x.cur) + (ok ? ' · reden bevestigd op ' + ok : '')) + '</span></span>' +
+    '<span class="tx-v small">' + esc(M.byTk.has(x.tk) ? 'in bezit' : 'niet meer in bezit') + '</span></div>';
   const withWhy = list.filter((x) => notesMap()[noteKey(x)]).length;
   return '<section class="tile pad full order-why"><div class="plan-head"><h3>Orders met hun reden</h3></div>' +
     '<p class="small">' + withWhy + ' van ' + list.length + ' orders hebben een reden.' +
     (stale.length ? ' Bij <b>' + stale.length + '</b> daarvan is die reden ouder dan een half jaar.' : '') + '</p>' +
-    '<div class="tx-list" style="margin-top:8px">' + show.map((x) => {
-      const old = whyStale(x);
+    '<div class="tx-list" style="margin-top:8px">' + show.map((it) => {
+      const old = oud(it), x = it.g ? ordNoteX(it.g) : it.list[0];
       const ok = whyOkMap()[noteKey(x)];
-      return '<div class="tx-why' + (old ? ' stale' : '') + '"><div class="tx"><span class="tag ' + (x.side === 'SELL' ? 'loss' : 'gain') + '">' + (x.side === 'SELL' ? 'Verkoop' : 'Koop') + '</span>' +
-        '<span class="tx-m"><b>' + esc(x.tk + ' · ' + eur(x.net)) + '</b><span class="sub">' + esc(fD.format(x.t) + ' ' + new Date(x.t).getFullYear() + ' · ' + N4.format(x.qty) + ' × ' + money(x.price, x.cur) + (ok ? ' · reden bevestigd op ' + ok : '')) + '</span></span>' +
-        '<span class="tx-v small">' + esc(M.byTk.has(x.tk) ? 'in bezit' : 'niet meer in bezit') + '</span></div>' +
+      return '<div class="tx-why' + (old ? ' stale' : '') + '">' + (it.g ? ordFold(it, 'analyse', ok ? '<span class="sub">' + esc('reden bevestigd op ' + ok) + '</span>' : '', (o) => line(o) + (notesMap()[noteKey(x)] ? '' : whyNote(o))) : line(x, ok)) +
         whyNote(x) +
         (old ? '<div class="why-ask"><p class="small"><b>Klopt je reden nog?</b> Je schreef die meer dan een half jaar geleden. Als er niets veranderd is, bevestig je het; anders pas je de reden aan.</p>' +
           '<div class="exp"><button type="button" class="btn ghost" data-why-ok="' + esc(noteKey(x)) + '">Ja, nog geldig</button>' +
@@ -525,7 +511,9 @@ function decYearTile() {
     (notes.length || ords.length ? '<div class="tx-list" style="margin-top:10px">' +
       notes.map((x) => { const r = sinceDateRet(x.key, ymd(x.d));
         return '<div class="tx"><span class="tag">' + esc(decLabel(x.key)) + '</span><span class="tx-m"><b>' + esc(x.text) + '</b><span class="sub">' + esc(x.d + ' · notitie') + '</span></span><span class="tx-v ' + tone(r) + '">' + esc(isNum(r) ? spct1(r) : '–') + '</span></div>'; }).join('') +
-      ords.map((x) => { const r = sinceDateRet(x.tk, x.t);
+      ordItems(ords, ordOwnNote).map((it) => {
+        if (it.g) return ordFold(it, 'analyse', '', (o) => '<div class="tx"><span class="tx-m"><b>' + esc(o.tk + ' · ' + eur(o.net)) + '</b></span></div>') + '<p class="small note-t">' + esc('“' + notesMap()[noteKey(it.list[0])] + '”') + '</p>';
+        const x = it.list[0], r = sinceDateRet(x.tk, x.t);
         return '<div class="tx"><span class="tag ' + (x.side === 'SELL' ? 'loss' : 'gain') + '">' + esc(x.tk) + '</span><span class="tx-m"><b>' + esc('“' + notesMap()[noteKey(x)] + '”') + '</b><span class="sub">' + esc(fD.format(x.t) + ' ' + Y + ' · ' + (x.side === 'SELL' ? 'verkoop ' : 'koop ') + eur(x.net)) + '</span></span><span class="tx-v ' + tone(r) + '">' + esc(isNum(r) ? spct1(r) : '–') + '</span></div>'; }).join('') +
       '</div>' : '<p class="muted" style="margin-top:10px">Niets in dit jaar.</p>') +
     '<p class="sub" style="margin-top:8px">Terugkijken op je eigen redenering: wat schreef je op, en hoe liep het aandeel daarna (los van je aan- en verkopen). Dat het goed of slecht uitpakte, zegt niet of de beslissing verstandig was. Geen beleggingsadvies.</p></section>';
