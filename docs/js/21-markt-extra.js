@@ -83,7 +83,7 @@ function heatmapTile() {
       data-tip="${x.name + (x.extra ? ' · ' + x.extra : '') + (isNum(x.pct) ? ' · ' + spct1(x.pct) + ' ' + spanWord : '')}"><b>${x.label}</b><i>${isNum(x.pct) ? spct1(x.pct) : '–'}</i></button>`;
   });
   const legend = raw('<div class="heat-key" aria-hidden="true">daalt <i class="heat-l3"></i><i class="heat-l2"></i><i class="heat-l1"></i><i class="hm-0"></i><i class="heat-g1"></i><i class="heat-g2"></i><i class="heat-g3"></i> stijgt</div>');
-  return String(tpl`<section class="tile pad full heatmap-tile"><div class="plan-head"><h3>Warmtekaart</h3></div>
+  return String(tpl`<section class="tile pad full heatmap-tile"><div class="plan-head"><h3>Warmtekaart${raw(ageSrc('markt'))}</h3></div>
     ${segWhat}
     ${hmState.what === 'pos' ? segSpan : ''}
     ${items.length ? tpl`<div class="heatmap" role="group" aria-label="${'Warmtekaart, ' + spanWord}">${cells}</div>${legend}` :
@@ -205,7 +205,7 @@ function sectorRotTile() {
   const anyOwn = rows.some((r) => r.cells.some((c) => c.own));
   const mx = Math.max(0.01, ...ranked.map((r) => Math.abs(r.cells[k].v)));
   const cell = (c) => tpl`<td class="num ${raw(tone(c.v))}">${isNum(c.v) ? spct1(c.v) : '–'}${c.own ? raw('<span class="rot-own" aria-hidden="true">*</span>') : ''}</td>`;
-  return String(tpl`<section class="tile pad full sector-rot"><div class="plan-head"><h3>Sectorrotatie</h3></div>
+  return String(tpl`<section class="tile pad full sector-rot"><div class="plan-head"><h3>Sectorrotatie${raw(ageSrc('markt'))}</h3></div>
     <div class="seg light" role="group" aria-label="Periode om op te sorteren">${ROT_W.map(([, , label], i) => tpl`<button type="button" data-rot-sort="${String(i)}" aria-pressed="${String(i === k)}">${label}</button>`)}</div>
     ${ranked.length >= 3 ? tpl`<p class="small" style="margin-top:8px">Over ${ROT_W[k][2]} liepen <b>${lead.join(' en ')}</b> voorop; <b>${lag.join(' en ')}</b> bleven achter.</p>` : ''}
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Sector</th>${ROT_W.map(([, , label]) => tpl`<th class="num">${label}</th>`)}<th class="num">Jouw deel</th><th>${ROT_W[k][2]}</th></tr></thead><tbody>

@@ -837,3 +837,17 @@ DEMO_ADD.push((d) => {
   R.filter((x) => x[3] === 'BUY' && x[0] > t && x[8] > 60 && x[8] < 130).slice(0, 2).forEach((x) => { x[0] = t.replace(/T\d\d:\d\d/, 'T16:20'); });
   R.sort((x, y) => x[0].localeCompare(y[0]));
 });
+
+// Controle van je gegevens (js/54-controle.js)
+DEMO_ADD.push((d) => {
+  const dag = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), uur = (h) => new Date(Date.now() - h * 36e5).toISOString().slice(0, 19);
+  d.ext2.controle = { dag: dag(0), rek: { v: 12.4 }, stil: [['Samenstelling van indexfondsen', dag(38)]], boek: { at: uur(50), n: d.positions.length, fout: 0, mist: 1 }, kopie: { op: dag(0), proef: true },
+    sprong: { dag: dag(1), n: d.positions.length + 9, l: [['VOW', 'koers', dag(1), 108.2, 94.6, 0.1438], ['NVDA', 'order', dag(12), 171.3, 187.9, -0.0883], ['ASML', 'koers', dag(1), 1012.4, 978.3, 0.0349]] } };
+  d.demoControle = {
+    delen: [['Metingen van je posities', uur(0.1)], ['Orders en stortingen', dag(0)], ['Weekmeting', dag(3)], ['Agenda met kwartaalcijfers en dividend', uur(5)], ['Marktkoersen', dag(1)], ['Onderzoek per aandeel', uur(9)], ['Wisselkoersen', uur(9)],
+      ['Pies van Trading 212', uur(9)], ['Samenstelling van indexfondsen', dag(38), true], ['Reservekopie', dag(0)]].map(([naam, op, laat]) => ({ naam, op, laat: !!laat })),
+    schrijf: { dag: dag(0), n: 41230, w: { intraday: 19840, 'kv:data_core': 5310, hours: 4920, 'kv:cf_usage': 3880, ext_prices: 3100, 'kv:rs_': 1460, 'kv:market_cache': 1220, days: 640, 'kv:src_hist': 410 },
+      hist: Array.from({ length: 9 }, (_, i) => [dag(9 - i), [52100, 54800, 18200, 12400, 55900, 57300, 53600, 56100, 54400][i], { intraday: 26000 }]) },
+  };
+  if (d.ext2.f13) d.ext2.f13.updated = dag(12);   // ouder dan verwacht: het bolletje achter de kop
+});

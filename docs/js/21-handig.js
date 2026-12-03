@@ -209,7 +209,8 @@ document.addEventListener('click', (e) => {
 
 // ---------- Ouderdom van gegevens (idee 3) ----------
 // Alleen een label als gegevens echt oud zijn; de grens hangt af van hoe vaak de bron verandert.
-const AGE_LIMIT = { news: 14, research: 36, market: 48, daily: 72, weekly: 10 * 24, sec: 21 * 24 };
+const AGE_LIMIT = { news: 14, research: 36, market: 96,   // op maandag is vrijdag nog de laatste handelsdag
+  daily: 72, weekly: 10 * 24, sec: 21 * 24 };
 function stampMs(v) {
   if (v == null) return null;
   if (typeof v === 'number') return isFinite(v) ? v : null;
@@ -220,15 +221,32 @@ function stampMs(v) {
   return isFinite(ms) ? ms : null;
 }
 const ageWords = (h) => (h < 48 ? Math.round(h) + ' u oud' : Math.round(h / 24) + ' d oud');
-// Klein label achter een kop: ageTag(stempel, grens in uren)
+// Klein bolletje achter een kop, met de datum als je het aantikt: ageTag(stempel, grens in uren)
 function ageTag(stamp, limitH) {
   const t = stampMs(stamp);
   if (t == null) return '';
   const h = (Date.now() - t) / HOUR;
   const lim = isNum(limitH) ? limitH : AGE_LIMIT.market;
   if (!(h > lim)) return '';
-  return '<span class="age" title="' + esc('Deze gegevens zijn van ' + fDT.format(t) + '. De Worker haalt ze opnieuw op buiten de handelsuren.') + '">' + esc(ageWords(h)) + '</span>';
+  return '<button type="button" class="age" data-age="' + esc('van ' + fD.format(t) + ', ' + ageWords(h)) + '" aria-expanded="false" aria-label="' + esc('Oudere gegevens, toon de datum') + '"></button>';
 }
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-age]');
+  if (!b) return;
+  const open = b.getAttribute('aria-expanded') === 'true';
+  b.setAttribute('aria-expanded', String(!open));
+  if (open) { if (b.nextElementSibling) b.nextElementSibling.remove(); } else b.insertAdjacentHTML('afterend', '<span class="age-t" role="status">' + esc(b.dataset.age) + '</span>');
+});
+// Tegels met gegevens van buiten, per bron: [wanneer bijgewerkt, na hoeveel uur dat ouder is dan verwacht]
+const AGE_SRC = {
+  agenda: () => [(data.events || {}).updated, AGE_LIMIT.daily], markt: () => [(data.market || {}).updated, AGE_LIMIT.market],
+  idx: () => [(data.idx || {}).updated, AGE_LIMIT.daily], econ: () => [((data.ext2 || {}).econ || {}).updated, AGE_LIMIT.daily],
+  sec: () => [((data.ext2 || {}).filings || {}).updated, AGE_LIMIT.daily], f13: () => [((data.ext2 || {}).f13 || {}).updated, AGE_LIMIT.weekly],
+  politici: () => [((data.ext2 || {}).congress || {}).updated, AGE_LIMIT.daily], pies: () => [((data.ext2 || {}).pies || {}).updated, AGE_LIMIT.daily],
+  onderzoek: () => [Object.values(data.research || {}).map((r) => (r && r.updated) || '').sort().pop(), AGE_LIMIT.daily],
+  fonds: () => { const a = Object.values(data.etf || {}).map((f) => Date.parse((f && f.asOf) || '')).filter(isNum); return [a.length ? Math.min(...a) : null, AGE_LIMIT.weekly * 3]; },
+};
+const ageSrc = (k) => { const [t, lim] = AGE_SRC[k](); return ageTag(t, lim); };
 // Jongste van meerdere stempels (bijvoorbeeld Finnhub en Alpha Vantage voor hetzelfde aandeel)
 function ageTagOf(obj, limitH, keys) {
   if (!obj) return '';

@@ -35,34 +35,42 @@ function fetch(input, init) {
   } catch (e) { /* tellen is bijzaak */ }
   return globalThis.fetch(input, init);
 }
+// Wie schrijft er (idee 271): de tabel, en bij kv de soort sleutel (zonder stuknummer, ticker of datum)
+function schrijver(sql, args) {
+  const m = /\b(?:INTO|UPDATE|DELETE FROM)\s+(\w+)/i.exec(sql), t = m ? m[1] : 'overig';
+  return t === 'kv' ? 'kv:' + String((args && args[0]) || '').replace(/#.*$/, '').replace(/^(rs|fin|val|peil|dagwijz)_.*$/, '$1_') : t;
+}
 // D1 telt voor de daglimiet (gratis: 5 miljoen gelezen en 100.000 geschreven rijen per UTC-dag) elke rij die een
 // query doorloopt. Elk antwoord van D1 noemt die aantallen in meta; deze laag telt ze op, zodat de site kan
 // laten zien hoe dicht je bij de limiet zit. first() loopt via all(), want alleen all() en run() geven meta terug.
 function countingDb(db) {
   if (!db || db.__counted) return db;
-  const add = (meta) => {
+  const add = (meta, st) => {
     if (!meta) return;
     const r = Number(meta.rows_read) || 0, w = Number(meta.rows_written) || 0;
     if (r) CALL_COUNTS.set('d1_read', (CALL_COUNTS.get('d1_read') || 0) + r);
-    if (w) CALL_COUNTS.set('d1_write', (CALL_COUNTS.get('d1_write') || 0) + w);
+    if (!w) return;
+    CALL_COUNTS.set('d1_write', (CALL_COUNTS.get('d1_write') || 0) + w);
+    const k = 'w|' + schrijver(st.__sql, st.__args);
+    CALL_COUNTS.set(k, (CALL_COUNTS.get(k) || 0) + w);
   };
-  const wrap = (st) => ({
-    __inner: st,
-    bind: (...a) => wrap(st.bind(...a)),
+  const wrap = (st, sql, args) => ({
+    __inner: st, __sql: sql, __args: args,
+    bind: (...a) => wrap(st.bind(...a), sql, a),
     async first(col) {
       const r = await st.all();
-      add(r && r.meta);
+      add(r && r.meta, this);
       const row = r && r.results && r.results[0];
       return row === undefined ? null : col ? (row[col] === undefined ? null : row[col]) : row;
     },
-    async all() { const r = await st.all(); add(r && r.meta); return r; },
-    async run() { const r = await st.run(); add(r && r.meta); return r; },
+    async all() { const r = await st.all(); add(r && r.meta, this); return r; },
+    async run() { const r = await st.run(); add(r && r.meta, this); return r; },
   });
   return {
     __counted: true,
     __raw: db,
-    prepare: (sql) => wrap(db.prepare(sql)),
-    async batch(list) { const r = await db.batch(list.map((x) => (x && x.__inner) || x)); (r || []).forEach((x) => add(x && x.meta)); return r; },
+    prepare: (sql) => wrap(db.prepare(sql), sql),
+    async batch(list) { const r = await db.batch(list.map((x) => (x && x.__inner) || x)); (r || []).forEach((x, i) => add(x && x.meta, list[i] || {})); return r; },
     exec: (q) => db.exec(q),
   };
 }
@@ -106,13 +114,14 @@ async function cfToday(env) {
 // marktgegevens wachten en de site ververst minder vaak.
 async function saveMode(env) { return cfShare(await cfToday(env)) >= D1_SAVE_AT; }
 
+const grootste = (w) => Object.entries(w || {}).sort((a, b) => b[1] - a[1]);
 // Schrijf de tellingen van deze aanroep weg (één schrijfactie), per dag, 14 dagen bewaard
 async function flushCalls(env) {
   if (!CALL_COUNTS.size) return;
   const all = Object.fromEntries(CALL_COUNTS);
   CALL_COUNTS.clear();
-  const cf = {}, add = {};
-  Object.entries(all).forEach(([k, n]) => { if (CF_KEYS.includes(k)) cf[k] = n; else add[k] = n; });
+  const cf = {}, add = {}, wie = {};
+  Object.entries(all).forEach(([k, n]) => { if (k.startsWith('w|')) wie[k.slice(2)] = n; else if (CF_KEYS.includes(k)) cf[k] = n; else add[k] = n; });
   if (Object.keys(cf).length) {
     try {
       const day = new Date().toISOString().slice(0, 10);
@@ -120,11 +129,13 @@ async function flushCalls(env) {
       try { c = JSON.parse((await getKv(env, 'cf_usage')) || '{}'); } catch (e) { c = {}; }
       if (c.day !== day) {
         const hist = Object.assign({}, c.hist || {});
-        if (c.day) hist[c.day] = { d1_read: c.d1_read || 0, d1_write: c.d1_write || 0, worker_req: c.worker_req || 0 };
+        if (c.day) hist[c.day] = { d1_read: c.d1_read || 0, d1_write: c.d1_write || 0, worker_req: c.worker_req || 0, w: Object.fromEntries(grootste(c.w).slice(0, 5)) };
         Object.keys(hist).sort().slice(0, -CF_HIST_DAYS).forEach((k) => { delete hist[k]; });
         c = { day, hist };
       }
       CF_KEYS.forEach((k) => { if (cf[k]) c[k] = (c[k] || 0) + cf[k]; });
+      c.w = c.w || {};
+      Object.entries(wie).forEach(([k, n]) => { c.w[k] = (c.w[k] || 0) + n; });   // zelfde regel, dus geen extra schrijfactie
       // Eén keer per dag melden bij 70% en bij het ingaan van de spaarstand (85%)
       const share = cfShare(c);
       const step = share >= D1_SAVE_AT ? 'save' : share >= D1_WARN_AT ? 'warn' : null;
