@@ -334,7 +334,7 @@ const industryNl = (x) => INDUSTRY_NL[x] || x || 'Onbekend';
 const SOORT_RE = /** @type {[string, RegExp][]} */ ([
   ['fonds', /dividend|equit|stocks|miners|mining|producers|exploration|companies/i],
   ['geldmarkt', /money market|overnight|fed funds|€STR|\b(ESTR|SONIA|SOFR)\b|geldmarkt/i],
-  ['obligaties', /\bi?bonds?\b|treasur|\bgilts?\b|\bgovt\b|govies|t-bill|high yield|\bcorp(orate)?\b|fixed income|aggregate|floating rate|inflation.linked|\b(TIPS|AT1|CLO)\b|obligatie/i],
+  ['obligaties', /\bi?bonds?\b|treasur|\bgilts?\b|\bgovt\b|govies|t-bill|high yield|\bcorp(orate)?\b|fixed income|aggregate|floating rate|inflation.linked|(mortgage|asset).backed|\b(TIPS|AT1|CLO)\b|obligatie/i],
   ['goud', /\b(gold|silver|platinum|palladium|goud|zilver)\b|precious metal/i],
   ['grondstoffen', /commodit|grondstof|\b(oil|crude|natural gas|copper|wheat|agriculture|industrial metals)\b/i],
 ]);

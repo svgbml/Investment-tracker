@@ -2,7 +2,7 @@
 {
   const so = (name, tk) => soortVan({ tk: tk || 'X', name });
   Object.entries({
-    'iShares EUR Govt Bond 20yr Target Duration (Acc)': 'obligaties', 'iShares USD Treasury Bond 1-3yr (Acc)': 'obligaties', 'iShares USD Treasury Bond 20+yr (Acc)': 'obligaties',
+    'iShares EUR Govt Bond 20yr Target Duration (Acc)': 'obligaties', 'iShares US Mortgage Backed Securities (Acc)': 'obligaties', 'iShares USD Treasury Bond 1-3yr (Acc)': 'obligaties', 'iShares USD Treasury Bond 20+yr (Acc)': 'obligaties',
     'iShares JP Morgan USD EM Bond (Acc)': 'obligaties', 'iShares EUR High Yield Corp Bond (Acc)': 'obligaties', 'WisdomTree Floating Rate Treasury Bond': 'obligaties',
     'WisdomTree Physical Gold': 'goud', 'WisdomTree Enhanced Commodity': 'grondstoffen', 'Vanguard S&P 500 (Acc)': 'fonds', 'SPDR S&P 400 U.S. Mid Cap (Acc)': 'fonds',
     'WisdomTree US Quality Dividend Growth (Acc)': 'fonds', 'SPDR S&P U.S. High Yield Dividend Aristocrats (Dist)': 'fonds', 'VanEck Gold Miners (Acc)': 'fonds', 'Xtrackers II EUR Overnight Rate Swap (Acc)': 'geldmarkt',
