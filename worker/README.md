@@ -81,8 +81,9 @@ Alle adressen vragen je toegangscode, als `?token=…` of als header `Authorizat
 | Jaararchief en herstelproef (R2) | `GET /api/jaararchief`, `GET /api/jaararchief?jaar=2026`, `POST /api/herstelproef` |
 | Apparaat koppelen met een eenmalige QR-code | `POST /api/koppel/nieuw` met `{"soort": "vol"}` (of `lees`, `kort`); openbaar: `POST /api/koppel` met `{"code": "…"}` |
 | Codes met alleen leesrechten tonen, maken en intrekken | `GET /api/apparaten`, `POST /api/apparaten`; `POST /api/apparaten/sleutel` kijkt of de Trading 212-sleutel orders mag plaatsen |
-| Meekijken met een leescode, en een paar getallen voor een widget | `GET /api/lees`, `GET /api/kort` |
-| Meldingen per apparaat en kanaal, dempen en een test naar Discord | `GET /api/kanalen`, `POST /api/kanalen`, `POST /api/kanalen/test`; openbaar, met de code uit een melding: `POST /api/stil` |
+| Meekijken met een leescode, en een paar getallen voor een widget (stand, stijgers en dalers, volgend dividend) | `GET /api/lees`, `GET /api/kort` |
+| Samenstelling van een eigen fonds bewaren of weghalen | `POST /api/fonds` met `{ tk, naam, count, rows: [[ticker, naam, sector, gewicht, land]] }` of `{ tk, weg: true }` |
+| Meldingen per apparaat en kanaal, dempen en een test naar Discord (`?site=` onthoudt het adres van je site voor links, alleen uit `ALLOWED_ORIGIN`) | `GET /api/kanalen`, `POST /api/kanalen`, `POST /api/kanalen/test`; openbaar, met de code uit een melding: `POST /api/stil` |
 | Zoeken in het nieuwsarchief en eigen RSS-bronnen | `GET /api/news/zoek?q=&tk=&dagen=`, `POST /api/rss` met `{"url": "…"}` of `{"del": "<id>"}` |
 | Noodrem voor orders | `GET /api/trade/stop`, `POST /api/trade/stop` met `{"on": true}`; uit met `{"on": false, "bevestig": "AANZETTEN"}` |
 | Extra gegevens over één bedrijf en beursgangen | `GET /api/bronnen?deel=wiki&sym=…&naam=…` (ook `fda`, `opdrachten`, `10k`, `ipo`) |
@@ -115,6 +116,10 @@ Na de agenda zet de Worker elke ochtend taken klaar die hij buiten de handelsure
 - koershistorie van een jaar voor aandelen waar het gratis abonnement die geeft; voor de rest bouwt de Worker die dag voor dag op uit het profiel.
 
 Gegevens staan in de tabellen `ext_profile`, `ext_peers`, `ext_prices` en `ext_perf` (maakt de Worker zelf aan). Alle FMP-verzoeken samen blijven onder 230 per dag (`fmp_calls` in de tabel `kv`).
+
+## Controle van je cijfers
+
+Na de eerste meting vanaf 8 uur controleert de Worker één keer per dag (kv `controle`) of je rekening sluit, of onderdelen stilstaan en of koersen afwijken van een tweede bron. Meldingen `stil`, `stilweer` en `rek` vallen onder *Storingen van je tracker*. `GET /api/status` geeft de uitkomst, met de geschreven rijen per tabel en per soort kv-sleutel.
 
 ## Orders, valuta, peildatum en fondssamenstelling
 

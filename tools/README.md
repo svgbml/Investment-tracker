@@ -38,9 +38,10 @@ node tools/meetlat.mjs           # snelheid: langste taak, tekentijden en elemen
 | `check-site.mjs` | Syntaxis van elk script, dubbele namen in het gedeelde bereik, namen die met de browser botsen, cacheversie en de scriptlijst | ja |
 | `check-types.mjs` | TypeScript met `checkJs`; faalt als een bestand méér meldingen krijgt dan in `types-baseline.json` staat. Met `--update` werk je de basislijn bij nadat je meldingen hebt opgelost. De typen van `data`, `M`, onderzoek en instellingen staan in `docs/js/types.d.ts` | ja |
 | `check-demo.mjs` | Opent `?demo` en kijkt in elke tegel naar "nog geen …", `NaN`, `undefined` of `[object Object]`. Een nieuwe functie zonder voorbeeldgegevens valt hier om | ja |
-| `smoke.mjs` | Opent elke pagina en een bedrijfspagina op bureaublad- en telefoonformaat, licht en donker: fouten in de console en zijwaarts schuiven | ja |
+| `smoke.mjs` | Opent elke pagina en een bedrijfspagina op bureaublad- en telefoonformaat, licht en donker: fouten in de console en zijwaarts schuiven. Met `--adres <site>` een gepubliceerde site | ja |
 | `test-reken.mjs` | Rekentests met bekende antwoorden, in de pagina zelf (de site is één gedeeld bereik, dus los importeren kan niet) | ja |
 | `test-geheel.mjs` | Laat de echte site gegevens ophalen bij de echte Worker, met een database in het geheugen en zonder netwerk | ja |
+| `test-vorm.mjs` | Alle pagina's met de vorm van een echte portefeuille (56 posities, kleine orders), of met je eigen foutpakket: `node tools/test-vorm.mjs pakket.json` | ja |
 | `test-mutaties.mjs` | Bouwt kleine rekenfouten in en draait `test-reken.mjs`; een gemiste fout wijst op een ontbrekende test | nee |
 | `check-geheim.mjs` | Zoekt sleutels, webhooks en e-mailadressen in alles wat git bijhoudt, en eigen woorden uit `.git/info/geheim` | ja |
 | `check-i18n.mjs` | Koppen en knopteksten die nog niet in `EN` staan in `docs/js/13-app.js` | nee (waarschuwing) |
