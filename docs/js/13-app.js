@@ -806,7 +806,7 @@ function renderStatusView() {
       '<p class="sub" style="margin-top:8px">Kleine verschillen door afronding van fracties tellen niet mee. Splitsingen en nieuwe tickers zijn verrekend.</p>') + '</section>';
   const keys = '<section class="tile pad"><h3>Koppelingen</h3>' + kvList(Object.entries(S.keys || {}).map(([k, v]) => [k.replace(/_KEY|_CONTACT/g, '').replace('T212', 'Trading 212').replace('_', ' '), v ? 'ingesteld' : 'niet ingesteld', v ? 'gain' : ''])) + '</section>';
   const head = pseudoHead('Status van je tracker', ok ? 'Alles werkt' : stale ? 'Geen nieuwe metingen' : 'Er gaat iets mis', ok ? 'Laatste meting ' + ago(S.lastMeasurement) + '.' : 'Bekijk hieronder de laatste fout. Een melding volgt na drie mislukte metingen.', ok ? 'gain' : 'loss');
-  const extra = statusExtraRows(S).concat(typeof bronnenRows === 'function' ? bronnenRows(S) : [], ddStatusRows(S));
+  const extra = ctStatusRows(S).concat(statusExtraRows(S), typeof bronnenRows === 'function' ? bronnenRows(S) : [], ddStatusRows(S));
   return pseudoPage('Status', head, [[meas, src], [db, keys], [ledger]].concat(extra), [meas, src, db, keys, ledger].concat(...extra));
 }
 document.addEventListener('click', (e) => {

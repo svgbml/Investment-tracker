@@ -349,7 +349,7 @@ function fundOverlapTile() {
   }
   const top = O.list.slice(0, 10);
   const warn = O.pairs.filter((p) => p.w >= 0.3);
-  return '<section class="tile pad overlap span-2"><h3>Overlap in je fondsen</h3>' +
+  return '<section class="tile pad overlap span-2"><h3>Overlap in je fondsen' + ageSrc('fonds') + '</h3>' +
     (warn.length ? '<p class="small loss" style="margin-top:4px"><b>Let op:</b> ' + esc(warn.map((p) => p.a.c.tk + ' en ' + p.b.c.tk + ' zitten voor ongeveer ' + P1.format(p.w) + ' in dezelfde bedrijven').join('; ')) + '.</p>'
       : '<p class="small gain" style="margin-top:4px">Je fondsen overlappen weinig met elkaar.</p>') +
     (O.doubled.length ? '<p class="small" style="margin-top:8px">' + esc('Je hebt ' + O.doubled.length + ' ' + (O.doubled.length === 1 ? 'bedrijf' : 'bedrijven') + ' los én via een fonds: ' + eur(O.viaDouble) + ' extra via fondsen (' + P1.format(O.total ? O.viaDouble / O.total : 0) + ' van je beleggingen).') + '</p>' : '') +

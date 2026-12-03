@@ -218,7 +218,7 @@ function AnalystTable({ rows }) {
       ${fixShow('FINNHUB_KEY') ? html`<button type="button" class="linklike small" data-fix="FINNHUB_KEY">${fixLabel('FINNHUB_KEY')}</button>` : null}</p></section>`;
   }
   return html`<section class="tile pad full">
-    <div class="plan-head"><h3>Analisten per bedrijf</h3><${Seg} value=${sortBy} options=${[['buy', 'Meeste kopen'], ['up', 'Koersdoel'], ['rel', 'Betrouwbaarheid']]} onPick=${setSortBy} label="Sorteren" /></div>
+    <div class="plan-head"><h3>Analisten per bedrijf<span dangerouslySetInnerHTML=${{ __html: ageSrc('onderzoek') }} /></h3><${Seg} value=${sortBy} options=${[['buy', 'Meeste kopen'], ['up', 'Koersdoel'], ['rel', 'Betrouwbaarheid']]} onPick=${setSortBy} label="Sorteren" /></div>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Bedrijf</th><th>Aanbevelingen</th><th class="num">Kopen</th><th class="num">Trend</th><th class="num">Koersdoel</th><th class="num">Betrouwbaarheid</th><th class="num">Nieuws</th></tr></thead>
       <tbody>${sorted.map((x) => html`<${AnalystRow} key=${x.o.tk} x=${x} />`)}</tbody></table></div>
     <p class="sub" style="margin-top:8px">Kopen: deel van de analisten met koop of sterk kopen. Trend: verschil met enkele maanden eerder. Koersdoel: gemiddeld koersdoel tegenover de koers nu. Betrouwbaarheid (0–10): zie de uitleg hiernaast.</p>

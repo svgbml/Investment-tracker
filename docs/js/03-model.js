@@ -477,6 +477,46 @@ function heroSeries(range) {
   return out.every((p) => p.v > 0) ? out : raw;
 }
 
+// ---------- Nog niet compleet (idee 234) ----------
+// Een aan- of verkoop die al in je aantal stukken zit maar nog niet in de orders, zou als dagwinst of -verlies tellen.
+// Het verschil in stukken maal de koers van dat moment telt dan als geldstroom, en de dag is voorlopig tot de orders er
+// zijn. Uitkomst: dag -> Map van ticker naar bedrag (koop +, verkoop -). Alleen dagen met eigen metingen (de laatste drie).
+function openOrders() {
+  if (M._open) return M._open;
+  M._open = new Map();
+  const days = [...new Set((M.intra.get(TOTAL) || []).map((p) => dayKey(p.t)))];
+  if (!M.tx || !M.tx.has || days.length < 2) return M._open;
+  M.intra.forEach((pts, tk) => {
+    if (tk === TOTAL) return;
+    const last = new Map();
+    pts.forEach((p) => { if (p.q > 0 && p.v > 0) last.set(dayKey(p.t), p); });
+    if (!last.size) return;
+    days.forEach((d, i) => {
+      if (!i) return;
+      const a = last.get(days[i - 1]), b = last.get(d), p = b || a;
+      if (!p) return;
+      const known = sum((M.tx.byTk.get(tk) || []).filter((x) => dayKey(x.t) === d).map((x) => (x.side === 'SELL' ? -1 : 1) * (x.qty || 0)));
+      const dq = (b ? b.q : 0) - (a ? a.q : 0), miss = dq - known, eurs = miss * p.v / p.q;
+      // Zelfde kant op als je stukken veranderden, en groot genoeg om te merken (afronding van fracties telt niet)
+      if (!(miss * dq > 0) || Math.abs(miss) <= 0.005 * p.q || Math.abs(eurs) < 1) return;
+      if (!M._open.has(d)) M._open.set(d, new Map());
+      M._open.get(d).set(tk, eurs);
+    });
+  });
+  return M._open;
+}
+// Zit deze dag nog vol met orders die niet binnen zijn? Voor één positie of alles samen
+const dayOpen = (tk, key) => { const o = openOrders().get(key); return !!o && (tk === TOTAL || o.has(tk)); };
+// Geldstromen per dag aanvullen met wat nog niet in de orders staat
+function addOpen(tk, flows) {
+  openOrders().forEach((o, d) => { const v = tk === TOTAL ? sum([...o.values()]) : o.get(tk); if (v) flows.set(d, (flows.get(d) || 0) + v); });
+  return flows;
+}
+function openNote() {
+  const ds = [...openOrders().keys()];
+  return ds.length ? 'Voorlopig: nog niet alle orders van ' + (ds.length > 1 ? 'de laatste dagen' : M.isToday && ds[0] === dayKey(M.lastT) ? 'vandaag' : 'die dag') + ' zijn binnen. Tot dan telt de dag niet mee als beste of slechtste.' : '';
+}
+
 // ---------- Statistiek ----------
 // Geld dat op een dag in of uit een positie ging door aan- en verkopen (bij TOTAAL: alle posities)
 function tradeFlowByDay(tk) {
@@ -488,7 +528,7 @@ function tradeFlowByDay(tk) {
     const k = dayKey(x.t);
     f.set(k, (f.get(k) || 0) + (x.side === 'SELL' ? -x.net : x.net));
   });
-  return f;
+  return addOpen(tk, f);
 }
 function dailyReturns(tk) {
   const d = seriesOf(tk).daily;
@@ -502,7 +542,7 @@ function dailyReturns(tk) {
     const fl = flow.get(dayKey(x.t)) || 0;
     if (p && p.close > 0) { const r = (x.close - fl) / p.close - 1; if (Math.abs(r) <= MAX_DAY_MOVE) pct = r; }
     if (pct == null && x.open > 0) { const r = x.close / x.open - 1; if (Math.abs(r) <= MAX_DAY_MOVE) pct = r; }
-    if (pct != null) out.push({ t: x.t, pct, today: dayKey(x.t) === k0 });
+    if (pct != null) out.push({ t: x.t, pct, today: dayKey(x.t) === k0, open: dayOpen(tk, dayKey(x.t)) });
   });
   // Vandaag gelijk aan de wijziging bovenaan de pagina
   const it = itemOf(tk);
@@ -522,9 +562,9 @@ function statsFor(tk) {
     if (s !== dir) break;
     streak++;
   }
-  const enough = r.length >= MIN_DAYS_BEST;
-  const best = enough ? r.reduce((b, d) => (!b || d.pct > b.pct ? d : b), null) : null;
-  const worst = enough ? r.reduce((b, d) => (!b || d.pct < b.pct ? d : b), null) : null;
+  const vast = r.filter((d) => !d.open), enough = vast.length >= MIN_DAYS_BEST;   // een voorlopige dag is geen record
+  const best = enough ? vast.reduce((b, d) => (!b || d.pct > b.pct ? d : b), null) : null;
+  const worst = enough ? vast.reduce((b, d) => (!b || d.pct < b.pct ? d : b), null) : null;
   let corr = null, beta = null;
   if (tk !== TOTAL) {
     const tm = new Map(dailyReturns(TOTAL).map((d) => [dayKey(d.t), d.pct]));

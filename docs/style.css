@@ -1385,13 +1385,6 @@ body.welcoming #mshell { padding-bottom: 0; }
 .banner.whatsnew ul { margin: 0 0 8px; padding-left: 20px; }
 .banner.whatsnew li { margin: 2px 0; }
 
-/* Ouderdom van gegevens (idee 3) */
-.age {
-  display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px;
-  background: var(--band); color: var(--ink-2); font-size: 11px; font-weight: 600;
-  letter-spacing: .01em; vertical-align: middle; white-space: nowrap;
-}
-
 /* Lege tegels: het veld dat de tegel vult even aanwijzen (idee 6) */
 .fix-hit { border-radius: 10px; outline: 2px solid var(--accent); outline-offset: 3px; }
 

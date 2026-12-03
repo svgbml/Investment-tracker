@@ -991,19 +991,18 @@ function signedBars(parts) {
 
 function renderResultView() {
   const total = M.accountNow, res = M.result;
-  const unreal = sum(M.companies.map((c) => (isNum(c.unreal) ? c.unreal : 0)));
+  const R = ctRekening(), unreal = R.unreal;
   const T = M.tx;
   const fxE = T.has && isNum(T.fx) ? T.fx : null;
-  const real = T.has && isNum(T.realised) ? T.realised : 0;
-  const divs = (M.ev && M.ev.received) || [];
-  const div = sum(divs.map((d) => (isNum(d.amount) ? d.amount : 0)));
-  const rest = isNum(res) ? res - unreal - real - div : null;
+  const { real, div, rest } = R, divs = M.ev.received;
   const parts = [
     ['Koers', unreal - (fxE || 0), 'Koerswinst of -verlies van je open posities, zonder het valuta-effect'],
     ['Valuta', fxE, 'Effect van de euro-dollarkoers op je open posities sinds aankoop'],
     ['Verkocht', T.has ? real : null, 'Gerealiseerd resultaat bij verkopen'],
     ['Dividend', divs.length ? div : null, 'Ontvangen dividend (' + divs.length + ' uitkeringen)'],
-    ['Overig', rest, 'Wat overblijft: resultaat van vóór je orderhistorie, rente op je saldo en afronding'],
+    ['Rente', R.rente || null, 'Rente over je vrije saldo, uit de CSV van Trading 212'],
+    ['Kosten', R.kosten ? -R.kosten : null, 'Wisselkosten en andere kosten bij je aankopen, die niet in de aankoopprijs zitten'],
+    ['Overig', rest, 'Wat overblijft: resultaat van vóór je orderhistorie, rente die niet is ingelezen en afronding'],
   ];
   const build = '<section class="tile pad span-2"><h3>Waar je resultaat vandaan komt</h3>' + signedBars(parts) +
     '<div style="margin-top:12px">' + kvList([
@@ -1011,8 +1010,8 @@ function renderResultView() {
       ['Netto gestort', isNum(M.netDep) ? eur(M.netDep) : '–'],
       ['Totaal resultaat', isNum(res) ? seur(res) + ' (' + spct1(M.resultPct) + ')' : '–', tone(res)],
       ['Waarvan open posities', seur(unreal), tone(unreal)],
-      ['Betaalde kosten (zitten al in de bedragen)', T.has ? eur(T.fees) : '–'],
-    ]) + '</div><p class="sub" style="margin-top:8px">Koers en valuta uit je posities, verkopen en kosten uit je orders, dividend uit Trading 212. "Overig" is wat overblijft: resultaat van vóór je orderhistorie, rente op je saldo en afronding.</p></section>';
+      ['Betaalde kosten' + (R.kosten ? '' : ' (zitten al in de bedragen)'), T.has ? eur(T.fees) : '–'],
+    ]) + '</div><p class="sub" style="margin-top:8px">Koers en valuta uit je posities, verkopen en kosten uit je orders, dividend uit Trading 212. "Overig" is wat overblijft; de tegel Sluitende rekening legt het uit.</p></section>';
   const W = M.weeks.filter((w) => isNum(w.weekResultPct));
   let idx = 1; W.forEach((w) => { idx *= 1 + w.weekResultPct; });
   const bestW = W.slice().sort((a, b) => b.weekResult - a.weekResult)[0], worstW = W.slice().sort((a, b) => a.weekResult - b.weekResult)[0];
@@ -1026,7 +1025,7 @@ function renderResultView() {
     ]) + '<p class="sub" style="margin-top:8px">Lijn: totaal resultaat per week. Tijdgewogen rendement telt stortingen niet mee, zodat je het kunt vergelijken met een fonds.</p></section>';
   const head = pseudoHead('Totaal resultaat', isNum(res) ? seur(res) : '–', isNum(res) ? spct1(M.resultPct) + ' op ' + eur(M.netDep) + ' netto gestort' : 'Na de eerste weekmeting.', tone(res));
   const extra = [realisedTile(), fxTile(), inflationTile()].filter(Boolean);
-  return pseudoPage('Resultaat', head, [[build, perf], [plTile()].concat(extra)], [build, perf, plTile()].concat(extra));
+  return pseudoPage('Resultaat', head, [[build, perf], [ctRekTegel(), plTile()], extra], [build, ctRekTegel(), perf, plTile()].concat(extra));
 }
 
 function renderDepositView() {
