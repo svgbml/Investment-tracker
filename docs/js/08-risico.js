@@ -94,7 +94,7 @@ function riskModel() {
   const profBeta = M.mk.ok ? M.companies.map((c) => { const p = M.mk.profOf(c.tk); const isF = BENCHES.some((b) => b[1].test(c.tk) || b[2].test(c.name)); return { w: c.weight || 0, b: isF ? 1 : p && isNum(p.beta) && p.beta > 0 ? p.beta : null }; }) : [];
   const bw = sum(profBeta.filter((x) => isNum(x.b)).map((x) => x.w));
   const beta = bw > 0.5 ? sum(profBeta.filter((x) => isNum(x.b)).map((x) => x.w * x.b)) / bw : null;
-  const fundsW = sum(M.companies.filter((c) => ETF_RE.test(c.name) || BENCHES.some((b) => b[1].test(c.tk))).map((c) => c.weight || 0));
+  const fundsW = sum(M.companies.filter((c) => soortVan(c) === 'fonds').map((c) => c.weight || 0));
   const ws = M.companies.map((c) => c.weight || 0);
   M._risk = { items, coverage, simVol, wkVol, wkN: wk.length, vol, cls: srri(vol), useSim, mdd: port.length ? mdd : null, simIdx, badDay, nDays: pr.length, days: port.map((x) => x.day), fx,
     mat, C2, usd: E.total && total ? E.total / total : null, beta, fundsW, top: Math.max(0, ...ws), effN: sum(ws.map((w) => w * w)) ? 1 / sum(ws.map((w) => w * w)) : null,
@@ -201,7 +201,7 @@ function riskTiles(plain) {
   const fac = '<section class="tile pad"><h3>Waar het risico vandaan komt</h3>' + kvList([
     ['Grootste positie', R.top ? P1.format(R.top) + ' van je beleggingen' : '–', R.top > 0.3 ? 'loss' : ''],
     ['Spreiding', isNum(R.effN) ? 'als ' + N1.format(R.effN) + ' even grote posities' : '–', isNum(R.effN) && R.effN < 5 ? 'loss' : ''],
-    ['In brede indexfondsen', P1.format(R.fundsW), R.fundsW < 0.3 ? 'loss' : 'gain'],
+    ['In aandelenfondsen', P1.format(R.fundsW), R.fundsW < 0.3 ? 'loss' : 'gain'],
     ['Afhankelijk van de dollar', isNum(R.usd) ? P1.format(R.usd) : '–', isNum(R.usd) && R.usd > 0.8 ? 'loss' : ''],
     ['Gevoeligheid voor de markt (beta)', isNum(R.beta) ? N2.format(R.beta) + (R.beta > 1.1 ? ', sterker dan de markt' : R.beta < 0.9 ? ', rustiger dan de markt' : ', ongeveer als de markt') : '–'],
   ]) + (R.items.some((x) => isNum(x.contrib)) ? '<h3 style="margin-top:14px">Bijdrage per positie</h3><div class="hbars cmp">' +
