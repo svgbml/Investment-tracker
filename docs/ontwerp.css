@@ -1239,6 +1239,33 @@ body.fast-open #detail { overflow: hidden; }
 /* einde 54-controle */
 
 /* ---------- 55-momenten ---------- */
+/* Een storting in de grote grafiek is een knop; het vlak om te raken is groter dan het rondje */
+button.marker { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+#hero-chart .marker[data-hero-dep] { z-index: 3; }
+#hero-chart .marker[data-hero-dep]:is(:hover, :focus-visible) { z-index: 4; }
+#hero-chart .marker[data-hero-dep]::before { cursor: pointer; }
+#hero-chart .marker[data-hero-dep]::after { content: ''; position: absolute; top: -5px; width: 24px; height: 24px; border-radius: 50%; pointer-events: auto; }
+#hero-chart .marker[data-hero-dep]:focus-visible { outline: none; }
+#hero-chart .marker[data-hero-dep]:focus-visible::after { outline: 2px solid var(--accent); }
+#hero-chart .marker[data-hero-dep]:focus-visible span { opacity: 1; }
+/* Rentebesluiten: een kleine ruit zonder steeltje, onder de andere speldjes */
+#hero-chart .marker.mk-rate { --pin: var(--ink-2); z-index: 1; transform: translate(-50%, -5px); }
+#hero-chart .marker.mk-rate::before { width: 9px; height: 9px; border-width: 1.5px; border-radius: 1px; rotate: 45deg; }
+#hero-chart .marker.mk-rate i { display: none; }
+#hero-chart .marker.mk-rate span { bottom: 18px; }
+#hero-chart .marker.mk-rate.dn span { top: 18px; bottom: auto; }
+#hero-chart .marker.mk-rate:hover { z-index: 3; }
+.mo-rate { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.mo-rate i { width: 9px; height: 9px; border: 1.5px solid var(--ink-2); border-radius: 1px; rotate: 45deg; }
+.mo-rate[aria-pressed="false"] { text-decoration: line-through; }
+.mo-rate[aria-pressed="true"] i { background: var(--ink-2); }
+/* Een open staaf kan toeval zijn (meanCi) */
+.bars .up .b.vaag { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gain); }
+.bars .down .b.vaag { background: transparent; box-shadow: inset 0 0 0 1.5px var(--loss); }
+.yheat-wd-bar i.vaag { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gain); }
+.yheat-wd-bar i.neg.vaag { box-shadow: inset 0 0 0 1.5px var(--loss); }
+.mo-form { margin-top: 14px; }
+.mo-form input { min-height: 40px; max-width: 100%; padding: 0 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
 /* einde 55-momenten */
 
 /* ---------- 56-orders ---------- */
