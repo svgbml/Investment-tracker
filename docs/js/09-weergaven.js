@@ -1070,7 +1070,7 @@ function renderDepositView() {
   }
   const dual = '<section class="tile pad"><h3>Inleg tegenover waarde</h3>' + (lines || '<p class="muted">Na twee weekmetingen.</p>') +
     '<p class="sub" style="margin-top:8px">De ruimte tussen de lijnen is je resultaat.</p></section>';
-  const list = '<section class="tile pad"><h3>Alle stortingen en opnames</h3>' + (dep.length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Week tot</th><th class="num">Bedrag</th><th class="num">Netto gestort daarna</th></tr></thead><tbody>' +
+  const list = moDepTile() + '<section class="tile pad"><h3>Stortingen en opnames per week</h3>' + (dep.length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Week tot</th><th class="num">Bedrag</th><th class="num">Netto gestort daarna</th></tr></thead><tbody>' +
     dep.slice().reverse().map((w) => '<tr><td>' + esc(fD.format(w.t)) + '</td><td class="num ' + tone(w.newDeposits) + '">' + esc(seur(w.newDeposits)) + '</td><td class="num">' + esc(eur(w.netDeposits)) + '</td></tr>').join('') + '</tbody></table></div>'
     : '<p class="muted">Nog geen stortingen sinds de start van de tracker.</p>') + '<p class="sub" style="margin-top:8px">Per week, het verschil in netto gestort tussen twee weekmetingen.</p></section>';
   const head = pseudoHead('Netto gestort', isNum(M.netDep) ? eur(M.netDep) : '–', dep.length ? seur(ins + outs) + ' sinds de start van de tracker, ' + dep.length + (dep.length === 1 ? ' storting' : ' stortingen') + '.' : 'Nog geen stortingen sinds de start van de tracker.');

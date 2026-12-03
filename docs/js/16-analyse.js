@@ -441,7 +441,7 @@ function yearHeatTile() {
   const best = RY.reduce((b, p) => (!b || p.r > b.r ? p : b), null), worst = RY.reduce((b, p) => (!b || p.r < b.r ? p : b), null);
   const streak = (sign) => { let best = 0, cur = 0, end = null, bestEnd = null; RY.forEach((p) => { if (Math.sign(p.r) === sign) { cur++; end = p.t; if (cur > best) { best = cur; bestEnd = end; } } else cur = 0; }); return { n: best, end: bestEnd }; };
   const su = streak(1), sd = streak(-1);
-  const wd = WD_NAMES.map((n, i) => { const ps = RY.filter((p) => (new Date(p.t).getDay() + 6) % 7 === i); return { n, avg: ps.length ? mean(ps.map((p) => p.r)) : null, k: ps.length }; });
+  const wd = WD_NAMES.map((n, i) => { const ps = RY.filter((p) => (new Date(p.t).getDay() + 6) % 7 === i); return Object.assign({ nm: n }, meanCi(ps.map((p) => p.r))); });
   const yr = RY.reduce((a, p) => a * (1 + p.r), 1) - 1, ye = sum(RY.map((p) => p.e || 0));
   const dayTxt = (p) => p ? fD.format(p.t) + ': ' + spct(p.r) + (isNum(p.e) ? ', ' + seur(p.e) : '') : '–';
   const facts = rawKv([
@@ -452,10 +452,11 @@ function yearHeatTile() {
     ['Langste reeks omhoog', su.n ? su.n + ' dagen, tot ' + fD.format(su.end) : '–'],
     ['Langste reeks omlaag', sd.n ? sd.n + ' dagen, tot ' + fD.format(sd.end) : '–'],
   ]);
-  const wdMax = Math.max(1e-9, ...wd.map((x) => Math.abs(x.avg || 0)));
-  const wdHtml = '<div class="yheat-wd" role="list" aria-label="Gemiddeld rendement per weekdag">' + wd.map((x) => '<div role="listitem"><span class="muted small">' + x.n + '</span>' +
-    '<span class="yheat-wd-bar"><i class="' + (x.avg < 0 ? 'neg' : 'pos') + '" style="height:' + (isNum(x.avg) ? (Math.abs(x.avg) / wdMax * 100).toFixed(0) : 0) + '%"></i></span>' +
-    '<b class="' + tone(x.avg) + '">' + esc(isNum(x.avg) ? spct(x.avg) : '–') + '</b></div>').join('') + '</div>';
+  const wdMax = Math.max(1e-9, ...wd.map((x) => Math.abs(x.v || 0)));
+  const wdHtml = '<div class="yheat-wd" role="list" aria-label="Gemiddeld rendement per weekdag">' + wd.map((x) => '<div role="listitem" data-tip="' + esc(isNum(x.v) ? x.n + ' dagen; ' + ciText(x) : 'te weinig dagen (' + x.n + ')') + '"><span class="muted small">' + x.nm + '</span>' +
+    '<span class="yheat-wd-bar"><i class="' + (x.v < 0 ? 'neg' : 'pos') + (x.vaag ? ' vaag' : '') + '" style="height:' + (isNum(x.v) ? (Math.abs(x.v) / wdMax * 100).toFixed(0) : 0) + '%"></i></span>' +
+    '<b class="' + (x.vaag ? 'muted' : tone(x.v)) + '">' + esc(isNum(x.v) ? spct(x.v) : '–') + '</b></div>').join('') + '</div>' +
+    '<p class="sub" style="margin-top:6px">Grijs met een open staaf: kan toeval zijn. Een streepje: minder dan ' + OBS_MIN + ' dagen.</p>';
   const table = '<details class="yheat-tbl"><summary>Alle dagen van ' + Y + ' als tabel</summary><div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Dag</th><th scope="col" class="num">Rendement</th><th scope="col" class="num">In euro</th></tr></thead><tbody>' +
     RY.slice().reverse().map((p) => '<tr><th scope="row">' + esc(fD.format(p.t)) + '</th><td class="num ' + tone(p.r) + '">' + esc(spct(p.r)) + '</td><td class="num ' + tone(p.e) + '">' + esc(isNum(p.e) ? seur(p.e) : '–') + '</td></tr>').join('') +
     '</tbody></table></div></details>';

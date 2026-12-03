@@ -544,6 +544,20 @@ function statsFor(tk) {
 
 const tooFew = (n, min) => 'Nog te weinig gegevens: ' + days(n) + ' gemeten, ' + min + ' nodig';
 
+// Toeval of patroon? Het gemiddelde met een 95%-interval (t-verdeling). Bij minder dan OBS_MIN waarnemingen geen
+// gemiddelde. vaag: nul ligt in het interval, dus het kan toeval zijn.
+const OBS_MIN = 8;
+function meanCi(a) {
+  const n = a.length;
+  if (n < OBS_MIN) return { n, v: null, lo: null, hi: null, vaag: true };
+  // Grenswaarde van de t-verdeling, benaderd vanuit de normale verdeling (fout onder 0,1% vanaf 7 vrijheidsgraden)
+  const z = 1.959964, d = n - 1;
+  const t = z + (z ** 3 + z) / (4 * d) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * d ** 2) + (3 * z ** 7 + 19 * z ** 5 + 17 * z ** 3 - 15 * z) / (384 * d ** 3);
+  const v = mean(a), m = t * stdev(a) / Math.sqrt(n);
+  return { n, v, lo: v - m, hi: v + m, vaag: v - m <= 0 && v + m >= 0 };
+}
+const ciText = (x) => 'waarschijnlijk tussen ' + spct(x.lo) + ' en ' + spct(x.hi) + (x.vaag ? ', dus dit kan toeval zijn' : '');
+
 function hourPattern(tk) {
   const by = new Map();
   (M.hours.get(tk) || []).forEach((h) => {
@@ -555,7 +569,7 @@ function hourPattern(tk) {
     by.get(hr).push(pct);
   });
   const out = [];
-  for (let hr = 8; hr <= 22; hr++) { const a = by.get(hr) || []; out.push({ hr, v: a.length ? mean(a) : null, n: a.length }); }
+  for (let hr = 8; hr <= 22; hr++) out.push(Object.assign({ hr }, meanCi(by.get(hr) || [])));
   return out;
 }
 
@@ -563,7 +577,7 @@ function weekdayPattern(returns) {
   const names = ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag'];
   return names.map((nm, i) => {
     const a = returns.filter((d) => new Date(d.t).getDay() === i + 1).map((d) => d.pct);
-    return { nm, short: nm.slice(0, 2), v: a.length ? mean(a) : null, n: a.length };
+    return Object.assign({ nm, short: nm.slice(0, 2) }, meanCi(a));
   });
 }
 
