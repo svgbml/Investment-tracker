@@ -1228,3 +1228,21 @@ body.fast-open #detail { overflow: hidden; }
 /* Analyse: meer onderdelen per hoofdstuk (js/18-gemak.js) */
 .an-more-b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .an-more-b .btn[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent); color: var(--accent); }
+
+/* ---------- 52-soorten ---------- */
+/* einde 52-soorten */
+
+/* ---------- 53-volgen ---------- */
+/* einde 53-volgen */
+
+/* ---------- 54-controle ---------- */
+/* einde 54-controle */
+
+/* ---------- 55-momenten ---------- */
+/* einde 55-momenten */
+
+/* ---------- 56-orders ---------- */
+/* einde 56-orders */
+
+/* ---------- 57-android ---------- */
+/* einde 57-android */
