@@ -67,7 +67,7 @@ function allocItems(mode) {
     M.companies.forEach((c) => {
       const sct = M.mk.ok ? M.mk.sectorOf(c) : 'Onbekend';
       const key = sct === FUNDS ? '@funds' : sct === 'Onbekend' ? '@unknown' : sct;
-      const o = g.get(key) || { key, label: key === '@funds' ? FUNDS : key === '@unknown' ? 'Onbekend' : sectorNl(key), sub: [], v: 0 };
+      const o = g.get(key) || { key, label: sectorNl(sct), sub: [], v: 0 };
       o.v += c.value; o.sub.push(c.tk); g.set(key, o);
     });
     return [...g.values()].map((o) => Object.assign(o, { sub: o.sub.join(', '), w: total ? o.v / total : 0 })).sort((a, b) => b.v - a.v);
@@ -197,23 +197,22 @@ function drawForecast(root) {
 // Werkelijke spreiding: posities plus wat er via indexfondsen in zit
 function lookThrough() {
   const etf = data.etf || {};
-  const keyFor = (c) => { const b = BENCHES.find((x) => x[1].test(c.tk) || x[2].test(c.name)); return b ? (b[0] === 'S&P 500' ? 'SP500' : b[0] === 'Nasdaq 100' ? 'NDX' : null) : null; };
   const norm = (tk) => ({ FB: 'META', GOOG: 'GOOGL', 'BRK.B': 'BRK', 'BRKB': 'BRK' }[tk] || tk);
   const ex = new Map();
   const add = (tk, name, direct, via) => { const k = norm(tk); const o = ex.get(k) || { tk: k, name, direct: 0, via: 0 }; o.direct += direct; o.via += via; if (!o.name || direct) o.name = name || o.name; ex.set(k, o); };
   let covered = 0, funds = 0;
   const used = new Set();
   M.companies.forEach((c) => {
-    const k = keyFor(c);
-    if (k) funds += c.value;
+    const k = etfKeyOf(c);
+    if (soortVan(c) === 'fonds') funds += c.value;
     if (k && etf[k]) {
       covered += c.value; used.add(k);
       etf[k].rows.forEach(([tk, nm, , w]) => add(tk, nm, 0, c.value * w / 100));
-    } else if (!k) add(c.tk, c.name, c.value, 0);
+    } else if (!isFundC(c)) add(c.tk, c.name, c.value, 0);
   });
   const list = [...ex.values()].map((o) => Object.assign(o, { total: o.direct + o.via })).sort((a, b) => b.total - a.total);
   const overlapVia = sum(list.filter((o) => o.direct > 0).map((o) => o.via));
-  const needed = [...new Set(M.companies.map(keyFor).filter(Boolean))];
+  const needed = [...new Set(M.companies.map(fundKeyOf).filter(Boolean))];
   return { list, covered, funds, used: [...used].map((k) => etf[k]), overlap: covered ? overlapVia / covered : null, needed };
 }
 
@@ -230,19 +229,20 @@ function etfUpload(L, open) {
       return '<div class="etf-b"><b>' + esc(label) + '</b><span class="muted small">' + esc(have ? have.count + ' bedrijven, stand ' + (have.asOf || '?') : 'nog niet toegevoegd') + '</span>' +
         '<span class="etf-acts"><a class="btn ghost" href="' + esc(url) + '#holdings" target="_blank" rel="noopener">' + esc(fund) + ' ↗</a>' +
         '<label class="btn primary">Bestand kiezen<input type="file" accept=".csv,text/csv" data-etf="' + k + '" hidden></label></span></div>'; }).join('') + '</div>' +
+    '<p class="sub">Een fonds op een andere index of van een andere aanbieder? Lees de lijst in bij <a href="#analyse">Analyse</a>, hoofdstuk Doorkijk en kosten, onder <b>Samenstelling van je fondsen</b>.</p>' +
     '<p class="small plan-status" id="etf-status" role="status"></p></details>';
 }
 
 function exposureTile() {
   const L = lookThrough();
   const total = M.totalValue || 0;
-  if (!L.funds) return '<section class="tile pad"><h3>Werkelijke spreiding</h3><p class="muted">Je hebt geen indexfondsen, dus je spreiding is gelijk aan je posities.</p></section>';
+  if (!L.funds) return '<section class="tile pad"><h3>Werkelijke spreiding</h3><p class="muted">Je hebt geen aandelenfondsen, dus je spreiding is gelijk aan je posities.</p></section>';
   if (!L.covered) return '<section class="tile pad exposure"><h3>Werkelijke spreiding</h3><p class="muted">Hiervoor is de samenstelling van je indexfondsen nodig. iShares geeft het bestand niet automatisch aan de Worker, maar je kunt het zelf downloaden en hier toevoegen (een paar keer per jaar is genoeg).</p>' + etfUpload(L, true) + '</section>';
   const top = L.list.slice(0, 15);
   const top10 = sum(L.list.slice(0, 10).map((o) => o.total));
   const mx = Math.max(...top.map((o) => o.total));
   return '<section class="tile pad exposure"><h3>Werkelijke spreiding</h3>' +
-    '<p class="sub">Je losse aandelen plus wat er via je indexfondsen in zit, als deel van al je beleggingen.</p>' +
+    '<p class="sub">Je losse aandelen plus wat er via je fondsen in zit, als deel van al je beleggingen.</p>' +
     '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Bedrijf</th><th class="num">Los</th><th class="num">Via fondsen</th><th class="num">Totaal</th><th><span class="sr-only">Los en via fondsen in beeld</span></th></tr></thead><tbody>' +
     top.map((o) => '<tr' + (M.byTk.has(o.tk) || (o.tk === 'META' && M.byTk.has('FB')) ? ' class="rowlink" data-ticker="' + esc(M.byTk.has(o.tk) ? o.tk : 'FB') + '"' : '') + '><td class="co"><b>' + esc(o.tk) + '</b><span class="nm">' + esc(o.name) + '</span></td>' +
       '<td class="num">' + esc(o.direct ? eur(o.direct) : '–') + '</td><td class="num">' + esc(o.via >= 0.005 ? eur(o.via) : '–') + '</td>' +

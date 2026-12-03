@@ -86,7 +86,7 @@ function anOpenRest(id) {
   const fees = T.has ? T.fees : null;
   if (id === 'an-exp') {
     const L = lookAllModel();
-    const top = L.secs[0];
+    const top = L.secs.find((x) => isSector(x.key)) || L.secs[0];
     if (!top) return null;
     const us = L.lands.find((x) => x.key === 'US');
     const top10 = sum(L.comps.slice(0, 10).map((c) => c.w));

@@ -5,7 +5,7 @@ import { terugblikDag, terugblikVeld } from './terugblik.js';
 import { bronnenRoute } from './extra-bronnen.js';
 import { dividendDag, dividendSec, dividendVeld } from './inkomen.js';
 import { newsSearch, orderWatch, ordersDaily, rssExtra, rssSave, rssStep, stopSet, stopState } from './nieuws-extra.js';
-import { fondsVeld } from './fondsen.js';
+import { fondsVeld, fondsZet } from './fondsen.js';
 import { topStand } from './alarmen.js';
 import { apparatenInfo, koppelMaak, kort, leesInfo, nieuweLeesCode, sleutelRuim, trekIn } from './apparaten.js';
 import { discordTest, kanalenInfo, kanalenZet } from './kanalen.js';
@@ -15,6 +15,7 @@ import { csvStand, csvVraag, dagActie, dagenInfo, gegevensVelden, herstelProef, 
 // 'GET /api/pad': async ({ env, url, request, auth }) => object (wordt JSON met ok: true; een fout wordt status 400)
 export const extraRoutes = () => ({
   'GET /api/bronnen': bronnenRoute,
+  'POST /api/fonds': async ({ env, request }) => fondsZet(env, await request.json().catch(() => ({}))),
   'POST /api/dividend': ({ env }) => dividendSec(env, 8),
   'GET /api/news/zoek': newsSearch,
   'POST /api/rss': rssSave,

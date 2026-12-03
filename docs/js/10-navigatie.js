@@ -350,7 +350,7 @@ const PAGE_VIEWS = { home: ['home', 'home-rest', 'home-slot'], list: ['list', 'w
 // niet in index.html, wel in de cachelijst van sw.js, zodat ze ook zonder verbinding werken.
 // Sleutel: de weergave die erop wacht; waarde: de scripts.
 const VIEW_SCRIPTS = { plan: ['js/29-plannen-extra.js', 'js/43-inkomen.js'],
-  analyse: ['js/33-geschiedenis.js', 'js/40-terugblik.js', 'js/41-terugblik2.js', 'js/42-risico-fondsen.js', 'js/50-leren.js'],
+  analyse: ['js/33-geschiedenis.js', 'js/40-terugblik.js', 'js/41-terugblik2.js', 'js/42-risico-fondsen.js', 'js/50-leren.js', 'js/52-soorten.js'],
   detail: ['js/45-bedrijf-cijfers.js', 'js/46-bedrijf-bronnen.js'], 'home-slot': ['js/44-leuk.js'] };
 const viewScriptsOk = new Set();
 const viewScriptsBusy = new Map();

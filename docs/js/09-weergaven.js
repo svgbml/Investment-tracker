@@ -287,7 +287,7 @@ function renderMHome() {
 const M_CHIPS = [['label', 'Toon'], ['filter', 'all', 'Alle'], ['filter', 'up', 'Gestegen'], ['filter', 'down', 'Gedaald'],
   ['label', 'Periode'], ['span', 'today', 'Vandaag'], ['span', '1m', '30 dagen'], ['span', 'all', 'Alles']];
 const PCT0 = nf({ style: 'percent', maximumFractionDigits: 0 });
-const listSectorOf = (c) => { const s = M.mk && M.mk.ok ? M.mk.sectorOf(c) : (isFundC(c) ? FUNDS : 'Onbekend'); return s === FUNDS ? 'Fondsen' : sectorNl(s); };
+const listSectorOf = (c) => sectorNl(sectorVan(c));
 function spanPct(c, pts) {
   if (ui.listSpan === 'today') return c.changePct;
   return pts.length > 1 && pts[0].v > 0 ? pts[pts.length - 1].v / pts[0].v - 1 : null;
@@ -460,7 +460,8 @@ const hasView = (k) => isPseudo(k) || (M && M.byTk.has(k)) || (isWatchKey(k) && 
 const viewHash = (k) => (isPseudo(k) ? '#' + PSEUDO[k] : isWatchKey(k) ? '#volg/' + encodeURIComponent(k.slice(1)) : '#bedrijf/' + encodeURIComponent(k));
 const PIE = ['#1E3A8A', '#2B5BD7', '#5B86E5', '#8FAEF0', '#0E7490', '#4FB3C8', '#6D28D9', '#A78BFA'];
 const CASH = '#0B7A4B', REST = '#C9CED6';
-const ETF_RE = /\bETF\b|UCITS|\((Acc|Dist)\)|iShares|Vanguard|Xtrackers|Amundi|SPDR|Invesco|Lyxor/i;
+// Het bedrijf WisdomTree, Inc. is zelf een aandeel
+const ETF_RE = /\bET[FC]\b|UCITS|\((Acc|Dist)\)|iShares|Vanguard|Xtrackers|Amundi|SPDR|Invesco|Lyxor|VanEck|WisdomTree,? (?!Inc)/i;
 
 function donut(slices, c1, c2, label) {
   const tot = sum(slices.map((x) => x.v)) || 1;
@@ -494,13 +495,6 @@ function renderAccount() {
     '<span class="muted small">' + esc(eur(c.value)) + '</span><b style="min-width:52px;text-align:right">' + esc(pctOf(c.value)) + '</b></button>').join('') +
     (cash > 0 ? '<div class="legend-row"><i style="background:' + CASH + '"></i><span class="nm">Vrij saldo</span><span class="muted small">' + esc(eur(cash)) + '</span><b style="min-width:52px;text-align:right">' + esc(pctOf(cash)) + '</b></div>' : '') + '</div>';
 
-  const etf = sum(M.companies.filter((c) => ETF_RE.test(c.name) || BENCHES.some((b) => b[1].test(c.tk))).map((c) => c.value));
-  const stocks = M.totalValue - etf;
-  const kinds = [{ label: 'Fondsen (ETF’s)', v: etf, color: '#1E3A8A' }, { label: 'Losse aandelen', v: stocks, color: '#8FAEF0' }];
-  if (cash > 0) kinds.push({ label: 'Vrij saldo', v: cash, color: CASH });
-  const kindLegend = '<div class="legend-list">' + kinds.filter((k) => k.v > 0).map((k) =>
-    '<div class="legend-row"><i style="background:' + k.color + '"></i><span class="nm">' + esc(k.label) + '</span><span class="muted small">' + esc(eur(k.v)) + '</span><b style="min-width:52px;text-align:right">' + esc(pctOf(k.v)) + '</b></div>').join('') + '</div>';
-
   const pl = M.companies.filter((c) => isNum(c.unreal)).sort((a, b) => b.unreal - a.unreal);
   const mx = Math.max(1e-9, ...pl.map((c) => Math.abs(c.unreal)));
   const plBars = '<div class="hbars">' + pl.map((c) => {
@@ -529,8 +523,8 @@ function renderAccount() {
   const secTile = (M.mk.ok ? sectorTiles()[0] : '') + accountsSummaryTile() + idleCashTile() + (typeof cashHistTile === 'function' ? cashHistTile() : '');
   const tiles = [
     '<section class="tile pad"><h3>Verdeling over posities</h3>' + donut(slices, eur(total), 'accountwaarde', 'Verdeling van je accountwaarde over posities en vrij saldo') + legend + '</section>',
-    '<section class="tile pad"><h3>Soort belegging</h3>' + donut(kinds.filter((k) => k.v > 0), pctOf(etf), 'in fondsen', 'Verdeling over fondsen, losse aandelen en vrij saldo') + kindLegend +
-      '<p class="sub" style="margin-top:10px">Fondsen herkend aan de naam (ETF, UCITS, iShares, Vanguard en dergelijke).</p></section>',
+    '<section class="tile pad"><h3>Soort belegging</h3>' + soortRing(M.companies, cash) +
+      '<p class="sub" style="margin-top:10px">Herkend aan de naam. Klopt er een niet, dan verander je hem op Analyse, onder Verdeling per soort.</p></section>',
     '<section class="tile pad"><h3>Winst en verlies per positie</h3>' + plBars + '<p class="sub" style="margin-top:10px">Ongerealiseerd resultaat ten opzichte van wat je erin hebt gestoken. Klik op een positie voor de details.</p></section>',
     '<section class="tile pad"><h3>In cijfers</h3>' + facts + liveCheckBlock('') + '</section>',
   ];
@@ -590,8 +584,6 @@ function pseudoHead(label, value, sub, cls) {
     '<p class="' + (mode === 'm' ? 'base' : 'hero-change muted') + '" style="' + (mode === 'm' ? 'padding:6px 0 0' : '') + '">' + esc(sub) + '</p>';
 }
 
-const isFundC = (c) => ETF_RE.test(c.name) || BENCHES.some((b) => b[1].test(c.tk));
-
 // Rekenvoorbeelden: hoe verandert de beweeglijkheid als de verdeling anders is (koersen van het laatste jaar)
 function riskIdeas(R) {
   const total = M.totalValue || 0;
@@ -639,10 +631,11 @@ function riskIdeas(R) {
       to: canIdx && excess > 0 ? sim((x) => (!isFundC(x.c) && x.w > 0.10 ? 0.10 : x.w), excess) : null });
   }
   // 3. Meer in brede fondsen
-  if (isNum(R.fundsW) && R.fundsW < 0.5 && stocks.length) {
-    const k = (1 - 0.5) / Math.max(1e-9, 1 - R.fundsW);
+  const stocksW = sum(stocks.map((c) => c.weight || 0));
+  if (isNum(R.fundsW) && R.fundsW < 0.5 && stocksW > 0.5 - R.fundsW) {
+    const k = 1 - (0.5 - R.fundsW) / stocksW;
     out.push({ title: 'De helft in brede indexfondsen',
-      text: 'Nu ' + P1.format(R.fundsW) + ' in fondsen. Een indexfonds spreidt over honderden bedrijven, waardoor tegenvallers van één bedrijf weinig uitmaken. In het voorbeeld gaat ' + P1.format(0.5 - R.fundsW) + ' van je losse aandelen (naar verhouding) naar ' + idxName + '.' + viaInleg(total * (1 - 2 * R.fundsW), 'in brede fondsen'),
+      text: 'Nu ' + P1.format(R.fundsW) + ' in aandelenfondsen. Een indexfonds spreidt over honderden bedrijven, waardoor tegenvallers van één bedrijf weinig uitmaken. In het voorbeeld gaat ' + P1.format(0.5 - R.fundsW) + ' van je losse aandelen (naar verhouding) naar ' + idxName + '.' + viaInleg(total * (1 - 2 * R.fundsW), 'in brede fondsen'),
       to: canIdx ? sim((x) => (isFundC(x.c) ? x.w : x.w * k), 0.5 - R.fundsW) : null });
   }
   // 4. Eén sector
@@ -694,6 +687,12 @@ const SECTOR_RISK = {
   'Consumer Defensive': [-1, 'Basisconsumptie: mensen blijven deze producten kopen, ook in een slechte economie.'],
   'Utilities': [-1, 'Nutsbedrijven: stabiele, vaak gereguleerde inkomsten.'],
 };
+const SOORT_RISICO = {
+  obligaties: [-1, 'Een obligatiefonds: leningen schommelen meestal minder dan aandelen, maar de koers daalt als de rente stijgt.'],
+  goud: [1, 'Goud of ander edelmetaal: het levert geen winst of dividend op, dus de koers hangt alleen af van vraag en aanbod.'],
+  grondstoffen: [1, 'Grondstoffen: de prijzen schommelen sterk met de economie en het aanbod.'],
+  geldmarkt: [-1, 'Geldmarkt: kortlopende leningen, de koers schommelt nauwelijks.'],
+};
 const INDUSTRY_RISK = {
   'Semiconductors': [1, 'Chips: een sterk cyclische branche; vraag en prijzen wisselen snel, met grote koersuitslagen.'],
   'Semiconductor Equipment & Materials': [1, 'Chipmachines: orders hangen af van investeringen van chipmakers en wisselen sterk per jaar.'],
@@ -726,9 +725,11 @@ function riskWhy(c) {
     if (ratio >= 1.25) add(1, 'Schommelde het laatste jaar ' + P1.format(x.vol) + ' per jaar, ongeveer ' + N1.format(ratio) + ' keer zo veel als ' + (sp ? sp.name : 'de brede markt') + ' (' + P1.format(mktVol) + ').');
     else if (ratio <= 0.85) add(-1, 'Schommelde het laatste jaar ' + P1.format(x.vol) + ' per jaar, minder dan ' + (sp ? sp.name : 'de brede markt') + ' (' + P1.format(mktVol) + ').');
   }
-  if (isFund) {
+  const soort = soortVan(c);
+  if (SOORT_RISICO[soort]) add(SOORT_RISICO[soort][0], SOORT_RISICO[soort][1]);
+  else if (isFund) {
     if (BENCHES[1][1].test(c.tk) || /nasdaq/i.test(c.name)) { add(-1, 'Een fonds met 100 bedrijven: een tegenvaller bij één bedrijf weegt weinig.'); add(1, 'Wel geconcentreerd in grote technologiebedrijven, daardoor beweeglijker dan een breed fonds.'); }
-    else add(-1, 'Een breed indexfonds met honderden bedrijven uit allerlei sectoren: tegenvallers bij één bedrijf middelen uit.');
+    else add(-1, 'Een fonds met veel bedrijven: tegenvallers bij één bedrijf middelen uit.');
   } else if (p) {
     if (isNum(p.beta) && p.beta >= 1.3) add(1, 'Reageert sterk op de markt (beta ' + N2.format(p.beta) + '): daalt de markt 10%, dan daalt dit aandeel gemiddeld zo\'n ' + Math.round(p.beta * 10) + '%.');
     else if (isNum(p.beta) && p.beta > 0 && p.beta <= 0.8) add(-1, 'Rustiger dan de markt (beta ' + N2.format(p.beta) + '): beweegt gemiddeld minder mee met dalingen en stijgingen.');
@@ -773,7 +774,7 @@ function riskWhy(c) {
   if (isFund) {
     if (BENCHES[1][1].test(c.tk) || /nasdaq/i.test(c.name)) funds.push('Een breed S&P 500- of wereldfonds: minder afhankelijk van technologie, daardoor meestal minder beweeglijk.');
     else if (BENCHES[0][1].test(c.tk)) funds.push('Een wereldfonds (MSCI World of FTSE All-World) spreidt ook over Europa, Japan en andere landen, en minder over de dollar.');
-    funds.push('Een obligatiefonds of geld schommelt veel minder, maar levert op lange termijn meestal ook minder op.');
+    if (soort !== 'obligaties' && soort !== 'geldmarkt') funds.push('Een obligatiefonds of geld schommelt veel minder, maar levert op lange termijn meestal ook minder op.');
   } else {
     if (p && p.sector) funds.push('Een sectorfonds voor ' + sectorNl(p.sector).toLowerCase() + ': dezelfde sector, maar verspreid over tientallen bedrijven.');
     funds.push(ownBroad ? 'Meer in je brede fonds (' + ownBroad.tk + '): honderden bedrijven in één keer.' : 'Een breed indexfonds (S&P 500 of wereld): honderden bedrijven in één keer.');
@@ -830,7 +831,7 @@ function diversifyIdeas() {
   const total = M.totalValue || 0;
   // Gewicht per sector (fondsen apart: die zijn al breed gespreid)
   const secW = new Map();
-  M.companies.forEach((c) => { const s = M.mk.ok ? M.mk.sectorOf(c) : 'Onbekend'; if (s === FUNDS) return; secW.set(s, (secW.get(s) || 0) + (total ? c.value / total : 0)); });
+  M.companies.forEach((c) => { const s = M.mk.ok ? M.mk.sectorOf(c) : 'Onbekend'; if (s !== 'Onbekend' && !isSector(s)) return; secW.set(s, (secW.get(s) || 0) + (total ? c.value / total : 0)); });
   // Dagrendementen van je portefeuille met de huidige verdeling (uit het risicomodel)
   const pmap = new Map();
   for (let i = 1; i < R.simIdx.length; i++) pmap.set(R.days[i], (1 + R.simIdx[i].v) / (1 + R.simIdx[i - 1].v) - 1);

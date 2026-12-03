@@ -65,13 +65,14 @@ function rfPieces(list) {
       out.push({ c, v: c.value, s: (p && p.sector) || null, l, m });
       return;
     }
-    const idx = rfIndex(c);
-    const src = (data.etf || {})[raBenchKey(c)];
+    const soort = soortVan(c);
+    if (soort !== 'fonds' && soort !== 'aandeel') { out.push({ c, v: c.value, s: SOORTEN[soort], l: null, m: null }); return; }
+    const idx = rfIndex(c), src = (data.etf || {})[etfKeyOf(c)];
     let rest = 1;
-    if (src) src.rows.forEach(([tk, , s, w]) => {
-      const q = M.mk.ok ? M.mk.prof(tk) : null, l = (q && q.country) || 'US';
+    if (src) src.rows.forEach(([tk, , s, w, ld]) => {
+      const q = M.mk.ok ? M.mk.prof(tk) : null, l = ld || (q && q.country) || (src.eigen ? null : 'US');
       rest -= w / 100;
-      out.push({ c, v: c.value * w / 100, s: ETF_SECTOR[s] || s || null, l, m: 'USD' });
+      out.push({ c, v: c.value * w / 100, s: ETF_SECTOR[s] || s || (q && q.sector) || null, l, m: l ? rfCur(l) : null });
     });
     if (rest < 0.001) return;
     const mix = idx && RF_LAND[idx];
@@ -351,7 +352,7 @@ function rfNieuwTile() {
   const mijn = M.companies.concat(rfElders());
   const lijst = (a) => a.map((x) => x[1] || x[0]).join(', ');
   return rfHead('Nieuw in je fonds') + keys.map((k) => {
-    const n = N[k], eig = mijn.filter((c) => rfIsFonds(c) && raBenchKey(c) === k).map((c) => c.tk);
+    const n = N[k], eig = mijn.filter((c) => rfIsFonds(c) && fundKeyOf(c) === k).map((c) => c.tk);
     return '<h4 class="rf-h4">' + esc(etf[k].label + (eig.length ? ' (' + [...new Set(eig)].join(', ') + ')' : '')) + '</h4>' +
       '<p class="small muted">' + esc((eig.length ? '' : 'Je hebt nu geen fonds op deze index. ') + 'Van ' + n.van + ' tot ' + n.tot) + '</p>' + kvList([
         ['Erbij gekomen', n.in.length ? lijst(n.in) : 'geen', ''], ['Verdwenen', n.uit.length ? lijst(n.uit) : 'geen', ''],
