@@ -18,7 +18,7 @@ const browser = await chromium.launch({ args: ['--no-sandbox'] });
 const { page, ctx, errors } = await openSite(browser, base, { size: 'desktop', theme: 'light' });
 
 // Het geschiedenismodel laadt lui (alleen Analyse heeft het nodig): eerst inladen
-await page.evaluate(() => loadViewScripts('analyse'));
+await page.evaluate(() => Promise.all(Object.keys(VIEW_SCRIPTS).map(loadViewScripts)));
 
 const results = await page.evaluate(() => {
   // Bij een mislukte saldotest de gegevens van dat geval meegeven, zodat het na te rekenen is
@@ -410,6 +410,21 @@ const results = await page.evaluate(() => {
   return out;
 });
 
+// Tests van losse onderdelen: elk bestand in tools/reken/ draait in de pagina met T, OK en SKIP (zie hierboven)
+const { readdirSync, readFileSync } = await import('node:fs');
+const extraDir = new URL('./reken/', import.meta.url);
+for (const f of readdirSync(extraDir).filter((x) => x.endsWith('.js')).sort()) {
+  results.push(...await page.evaluate(`(async () => {
+    const out = [];
+    const nb = (v) => (typeof v === 'string' ? v.replace(/[\\u00a0\\u202f\\u2060\\s]+/g, ' ') : v);
+    const T = (naam, got, want, eps) => out.push({ naam, got: String(got), want: String(want), ok: typeof want === 'number' && typeof got === 'number' ? Math.abs(got - want) <= (eps == null ? 1e-9 : eps) : JSON.stringify(nb(got)) === JSON.stringify(nb(want)) });
+    const OK = (naam, cond, uitleg) => out.push({ naam, ok: !!cond, got: cond ? 'ja' : 'nee', want: uitleg || 'ja' });
+    const SKIP = (naam, waarom) => out.push({ naam, ok: true, skip: waarom, got: '-', want: '-' });
+    try { ${readFileSync(new URL(f, extraDir), 'utf8')}
+    } catch (e) { OK(${JSON.stringify(f)} + ' draait', false, String(e && e.stack || e).slice(0, 400)); }
+    return out;
+  })()`));
+}
 const errs = realErrors(errors);
 await ctx.close();
 await browser.close();

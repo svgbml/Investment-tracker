@@ -21,7 +21,8 @@ const extra = [
   ['docs/config.js', readFileSync(join(root, 'docs/config.js'), 'utf8')],
 ];
 const toolFiles = readdirSync(join(root, 'tools')).filter((f) => f.endsWith('.mjs')).map((f) => ['tools/' + f, readFileSync(join(root, 'tools', f), 'utf8')]);
-const workerFiles = [['worker/src/index.js', readFileSync(join(root, 'worker/src/index.js'), 'utf8')], ['worker/test/run.mjs', readFileSync(join(root, 'worker/test/run.mjs'), 'utf8')]];
+const workerSrc = readdirSync(join(root, 'worker/src')).filter((f) => f.endsWith('.js')).map((f) => ['worker/src/' + f, readFileSync(join(root, 'worker/src', f), 'utf8')]);
+const workerFiles = workerSrc.concat([['worker/test/run.mjs', readFileSync(join(root, 'worker/test/run.mjs'), 'utf8')]]);
 
 // Namen op het hoogste niveau (zelfde patroon als tools/check-site.mjs)
 const DECL = /^(?:async function|function|const|let|class|var) ([A-Za-z_$][\w$]*)/gm;
@@ -55,5 +56,5 @@ function report(titel, declFiles, zoekIn) {
 }
 
 report('Website', siteFiles, siteFiles.concat(extra, toolFiles));
-if (withWorker) report('Worker', [workerFiles[0]], workerFiles);
+if (withWorker) report('Worker', workerSrc, workerFiles);
 console.log('Let op: namen die alleen via window[...] of uit HTML worden aangeroepen, lijken hier dood.');

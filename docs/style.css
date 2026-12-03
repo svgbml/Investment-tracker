@@ -925,7 +925,6 @@ details.acct summary { display: grid; grid-template-columns: auto minmax(0, 1fr)
 .chart-hover { touch-action: pan-y; }
 .cursor-h { position: absolute; left: 0; right: 0; height: 1px; background: rgba(20, 24, 31, .25); pointer-events: none; }
 :root[data-theme="dark"] .cursor-h { background: rgba(230, 233, 239, .25); }
-.zoom-reset { position: absolute; top: 6px; right: 6px; z-index: 2; font: 600 12px/1 inherit; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink); cursor: pointer; }
 /* Begrippen */
 .term { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-color: var(--ink-2); }
 .term-pop { position: fixed; z-index: 90; background: var(--surface); color: var(--ink); border: 1px solid var(--rule); border-radius: 14px; padding: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .18); font-size: 14px; }
@@ -2183,15 +2182,19 @@ html[data-motion="off"] .calc-wait::before { animation: none; }
 :root[data-theme="dark"] .term:hover::after, :root[data-theme="dark"] .term[aria-expanded="true"]::after { color: #0F1217; }
 
 /* 87 Grafiek als tabel: knop in de hoek van de grafiek, de tabel komt erover te liggen (de bladspiegel blijft gelijk) */
-.chart-alt-btn {
-  /* Linksboven: rechtsonder lag hij op het nieuwste punt van de lijn */
-  position: absolute; left: 6px; top: 6px; z-index: 3; font: 600 11.5px/1 inherit; padding: 6px 10px;
-  border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink-2); cursor: pointer; opacity: .6;
+/* De knoppen van een grafiek (Tabel, Meten, Log, Opslaan) op één rij, linksboven: rechtsonder lagen ze op het nieuwste punt van de lijn */
+.chart-tools { position: absolute; left: 6px; top: 6px; z-index: 3; display: flex; gap: 6px; }
+.chart-tool, .save-btn {
+  position: relative; font: 600 11.5px/1 inherit; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--rule);
+  background: var(--surface); color: var(--ink-2); cursor: pointer; opacity: .6;
 }
-.chart-alt-btn:hover, .chart-alt-btn:focus-visible { opacity: 1; color: var(--ink); }
+.chart-tool:hover, .chart-tool:focus-visible, .chart-tool[aria-pressed="true"], .save-btn:hover, .save-btn:focus-visible, .save-btn[aria-expanded="true"] { opacity: 1; color: var(--ink); }
+.chart-tool[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); }
 /* Telefoon: bij de grote grafieken rechts boven de grafiek, in de lege ruimte naast "sinds het slot van …", niet op de lijn */
 @media (max-width: 760px) {
-  #m-hero-chart > .chart-alt-btn, .md #d-chart > .chart-alt-btn { top: -40px; left: auto; right: 12px; }
+  #m-hero-chart > .chart-tools, .md #d-chart > .chart-tools { top: -34px; left: 12px; right: 12px; justify-content: flex-end; pointer-events: none; }
+  #m-hero-chart > .chart-tools > *, .md #d-chart > .chart-tools > * { pointer-events: auto; }
+  .md #d-chart { margin-top: 40px; }
 }
 .chart-alt-tbl { position: absolute; inset: 0; z-index: 2; overflow: auto; background: var(--surface); border-radius: 12px; padding: 0 0 36px; }
 .chart-alt-tbl table { width: 100%; }
@@ -2227,8 +2230,8 @@ h1:focus, h2:focus, #m-title:focus { outline: none; }
   .tbl tr.rowlink td, .tbl tr.rowlink th { padding-top: 12px; padding-bottom: 12px; }
   input:not([type="checkbox"]):not([type="radio"]), select, .m-table [data-sortcol] { min-height: 44px; }
   .stepper > button, .stepper.big > button, .plan-tbl .stepper > button { width: 44px; height: 44px; }
-  .chart-alt-btn { padding: 7px 11px; }
-  .chart-alt-btn::after { content: ''; position: absolute; inset: -8px; }
+  .chart-tool, .save-btn { padding: 7px 11px; }
+  .chart-tool::after { content: ''; position: absolute; inset: -8px -3px; }
   .linklike { display: inline-block; padding: 4px 0; }
   .mood-dot { min-height: 40px; padding: 0 4px; }
   .mood-dot i { width: 14px; height: 14px; }
@@ -2393,19 +2396,8 @@ html, body { overflow-x: clip; }
 }
 .measure-pill.gain { color: var(--gain); }
 .measure-pill.loss { color: var(--loss); }
-.measure-btn {
-  position: absolute; left: 62px; top: 6px; z-index: 3; font: 600 11.5px/1 inherit; padding: 6px 10px;
-  border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink-2); cursor: pointer; opacity: .6;
-}
-.measure-btn:hover, .measure-btn:focus-visible, .measure-btn[aria-pressed="true"] { opacity: 1; color: var(--ink); }
-.measure-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); }
 .hero-measure { margin: 8px 0 0; font-size: 14px; color: var(--ink); line-height: 1.5; }
 .hero-measure[hidden] { display: none; }
-@media (max-width: 760px) {
-  #m-hero-chart > .measure-btn { top: -40px; left: auto; right: 84px; }
-  .measure-btn { padding: 7px 11px; }
-  .measure-btn::after { content: ''; position: absolute; inset: -8px; }
-}
 
 /* Elke dag van het jaar (idee 3): gekozen dag, details eronder, euro per maand, weekdagen */
 .yheat span[data-heat-day] { cursor: pointer; }
@@ -2470,20 +2462,11 @@ html, body { overflow-x: clip; }
 }
 
 /* Grafiek opslaan (idee 21): knop naast Tabel, met een klein menu PNG of SVG */
-.save-chart { position: absolute; left: 62px; top: 6px; z-index: 3; }
-.save-btn {
-  font: 600 11.5px/1 inherit; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--rule); background: var(--surface); color: var(--ink-2); cursor: pointer; opacity: .6;
-}
-.save-btn:hover, .save-btn:focus-visible, .save-btn[aria-expanded="true"] { opacity: 1; color: var(--ink); }
+.save-chart { position: relative; }
 .save-menu { position: absolute; top: calc(100% + 4px); left: 0; display: flex; flex-direction: column; min-width: 110px; padding: 4px; border: 1px solid var(--rule); border-radius: 10px; background: var(--page); }
 .save-menu[hidden] { display: none; }
 .save-menu button { padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .save-menu button:hover, .save-menu button:focus-visible { background: var(--accent-tint); }
-/* Grote grafiek: Meten staat al naast Tabel, Opslaan komt daarnaast */
-.chart > .measure-btn ~ .save-chart, .chart > .save-chart:has(~ .measure-btn) { left: 130px; }
 @media (max-width: 760px) {
-  #m-hero-chart > .save-chart { top: -40px; left: auto; right: 156px; }
-  .md #d-chart > .save-chart { top: -40px; left: auto; right: 84px; }
-  .save-menu { left: auto; right: 0; }
-  .save-btn { padding: 7px 11px; }
+  #m-hero-chart .save-menu, .md #d-chart .save-menu { left: auto; right: 0; }
 }

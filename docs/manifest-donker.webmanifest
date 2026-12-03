@@ -159,5 +159,18 @@
       "url": "share_url"
     }
   },
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "text/csv": [
+          ".csv"
+        ]
+      }
+    }
+  ],
   "prefer_related_applications": false
 }

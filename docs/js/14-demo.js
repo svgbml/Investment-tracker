@@ -588,7 +588,7 @@ function makeDemoData() {
     // Stortingen met hun tijdstip (de Worker bewaart ze uit de transactiegeschiedenis van Trading 212): vrijdagavond vóór de weekmeting
     extraDemo.ext2.deposits = cashSteps.filter((x) => x.dep).map((x) => [x.t, x.d]);
   }
-  return Object.assign({
+  const out = Object.assign({
     ok: true, generated: iso(now), currency: 'EUR', weeks, cashNow, positionsDate: iso(now), positions, today, events, market, marketNews, newsFlash, demoNotes, demoAccounts, demoPrefs, demoViews, demoPriv,
     orders: { columns: ['time', 'ticker', 'name', 'side', 'qty', 'price', 'currency', 'fxRate', 'net', 'realised', 'feeFx', 'feeOther', 'kind'], rows: orders },
     posExtra, etf, peil: peilDemo, settings: {}, demoTrade,
@@ -596,7 +596,20 @@ function makeDemoData() {
     hours: { columns: ['hour', 'ticker', 'open', 'close', 'low', 'high', 'avg'], rows: hours },
     days: { columns: ['date', 'ticker', 'open', 'close', 'low', 'high', 'avg', 'range', 'rangePct'], rows: days },
   }, extraDemo);
+  DEMO_ADD.forEach((f) => f(out));
+  return out;
 }
+// Voorbeeldgegevens van latere onderdelen: DEMO_ADD.push((d) => { … }) vult de gegevens d aan
+const DEMO_ADD = [];
+// Terugblikken (js/40-terugblik.js): redenen bij een paar orders, en voor het net verkochte INTC een koers die bij de verkoop past
+DEMO_ADD.push((d) => {
+  const R = d.orders.rows, P = d.market.prices.INTC, s = R.filter((o) => o[1] === 'INTC' && o[3] === 'SELL').pop();
+  if (P && P.length && s) { const k = s[5] / P[P.length - 1][1]; d.market.prices.INTC = P.map(([day, v]) => [day, +(v * k).toFixed(2)]); }
+  [['AAPL', 'Maandelijkse inleg.'], ['GOOGL', 'Waardering lager dan bij de andere grote techbedrijven.'], ['JPM', 'Goed nieuws over de rente-inkomsten.'], ['JNJ', 'Maandelijkse inleg.']].forEach(([tk, txt]) => {
+    const o = R.find((x) => x[1] === tk && x[3] === 'BUY');
+    if (o) d.demoNotes[tk + '|' + new Date(o[0]).getTime()] = txt;
+  });
+});
 
 // ---------- Storingen in de demo (idee 58) ----------
 // ?demo&storing haalt willekeurig optionele bronnen weg, ?demo&storing=finnhub,fmp kiest zelf welke en
@@ -606,7 +619,7 @@ function makeDemoData() {
 const DEMO_STORING = {
   fmp: (d) => { d.market = null; d.fin = {}; if (d.events) Object.assign(d.events, { earnings: [], dividends: [], lastEarnings: [] }); if (d.ext2) { delete d.ext2.earnHist; delete d.ext2.econ; } },
   finnhub: (d) => { d.research = {}; d.newsFlash = []; d.marketNews = null; },
-  sec: (d) => { if (d.ext2) { delete d.ext2.filings; delete d.ext2.f13; } },
+  sec: (d) => { if (d.ext2) { delete d.ext2.filings; delete d.ext2.f13; if (d.ext2.divIn) d.ext2.divIn.sec = {}; } },
   ecb: (d) => { d.fx = null; },
   inflatie: (d) => { d.hicp = null; },
   indexen: (d) => { d.idx = null; },
@@ -641,3 +654,123 @@ function demoStoringStatus(kind, S) {
   (B.sources || []).forEach((b) => { if (demoStoringSet.has(b.src) && b.limit) Object.assign(b, { used: b.limit, pct: 1 }); });
   return S;
 }
+
+// Bedrijfspagina (js/45-bedrijf-cijfers.js): kwartalen, aantal aandelen, schuld, bedrijfsacties en bestuurswissels
+DEMO_ADD.push((d) => {
+  const day = (n) => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
+  const Y = new Date().getFullYear(), eind = [];
+  for (let k = 0; eind.length < 9; k++) { const t = new Date(Date.UTC(Y, Math.floor(new Date().getMonth() / 3) * 3 - 3 * k, 0)); if (t.getTime() < Date.now() - 20 * DAY) eind.unshift(t.toISOString().slice(0, 10)); }
+  Object.values(d.fin || {}).forEach((f, i) => {
+    const S = f.series;
+    if (!S || !S.rev || S.shr) return;
+    const map = (k, fn) => ({ unit: S.rev.unit, rows: S[k].rows.map(([y, v], j) => [y, Math.round(fn(v, j))]) });
+    const last = (k) => S[k].rows[S[k].rows.length - 1][1] / 4;
+    const kw = (k, up) => eind.map((e, j) => [e, Math.round(last(k) * (0.82 + j * up) * (1 + ((j * 7 + i) % 4) * 0.012))]);
+    f.q = { rev: kw('rev', 0.022), net: kw('net', 0.028) };
+    S.shr = { unit: 'shares', rows: S.rev.rows.map(([y], j) => [y, Math.round((2 + i % 5) * 1e9 * (1 + j * (i % 3 ? -0.012 : 0.02)))]) };
+    S.ocf = map('net', (v) => v * 1.25); S.capex = map('net', (v) => Math.abs(v) * 0.3); S.debt = map('rev', (v, j) => v * (0.28 - j * 0.02));
+  });
+  const X = d.ext2 || (d.ext2 = {});
+  X.corp = [{ kind: 'split', ticker: 'NVDA', ratio: 10, day: day(-140) }, { kind: 'naam', from: 'VRB', to: 'MSFT', day: day(-200) }];
+  Object.values((X.filings && X.filings.per) || {}).forEach((p, i) => {
+    p.acts = [[day(-34 - i * 3), '5.02,9.01', ''], [day(-120 - i * 9), '2.01,9.01', ''], [day(-210 - i * 5), '5.02', '']];
+    if (!i) p.names = [[day(-2900), 'Voorbeeld Holding Inc']];
+  });
+});
+
+// Terugblikken (js/41-terugblik2.js): weekkoersen van de sectorfondsen, inflatiedata, de volglijst en hoe vaak de app open was
+DEMO_ADD.push((d) => {
+  const day = (n) => new Date(Date.now() - n * DAY).toLocaleDateString('sv');
+  const sec = {}, opens = {};
+  ['XLK', 'XLV', 'XLF', 'XLY', 'XLP', 'XLC', 'XLI', 'XLE', 'XLB', 'XLRE', 'XLU'].forEach((s, i) => {
+    sec[s] = Array.from({ length: 56 }, (_, k) => [day((55 - k) * 7 + 1), +(60 + 14 * i + k * (0.25 - i * 0.03) + 2.5 * Math.sin(k / 3 + i)).toFixed(2)]);
+  });
+  for (let n = 0; n < 130; n++) opens[day(n)] = 1 + (n * 7) % 4;
+  // INTC is verkocht en staat niet op de volglijst: de koers komt uit de terugblikgegevens. LMT krijgt een koersverloop.
+  if (d.market) {
+    delete d.market.prices.INTC;
+    d.market.prices.LMT = d.market.prices.ASML.map(([x, v], k) => [x, +(v * (0.7 + k * 0.0006)).toFixed(2)]);
+  }
+  d.ext2.terug = { px: { INTC: { d: day(1), v: 25.4 } }, sec, cpi: Array.from({ length: 24 }, (_, k) => day(12 + k * 30)).reverse(), since: { ASML: day(50), LMT: day(34) } };
+  d.demoOpens = opens;
+});
+
+// Jaarbrief en Voor je naasten (js/50-leren.js): een paar ingevulde antwoorden
+DEMO_ADD.push((d) => {
+  d.demoPrefs.jaarbrief = { [new Date().getFullYear()]: { plan: 'Elke maand inleggen en niets verkopen om het nieuws. Dat lukte, op één maand na.' } };
+  d.demoPrefs.naasten = { papieren: 'In de blauwe map in de kast op zolder.' };
+});
+
+// Dividend (js/43-inkomen.js): een eenmalige uitkering, een die uitbleef en verzonnen SEC-cijfers
+DEMO_ADD.push((d) => {
+  const day = (n) => new Date(Date.now() - n * DAY).toISOString().slice(0, 10), y = new Date().getFullYear();
+  d.events.received.push({ ticker: 'MSFT', date: day(61), amount: 6.55, perShare: 3, qty: 2.8 });
+  const sec = (paid, net, cfo, capex, g) => ({ at: day(3), todo: [], paid: { end: day(60), v: paid }, net: { end: day(60), v: net }, cfo: { end: day(60), v: cfo }, capex: { end: day(60), v: capex }, dps: g.map((x, i) => [y - g.length + i, x]) });
+  d.ext2.divIn = { exp: [{ tk: 'PG', ex: day(60), pay: day(48), eur: 0.86, ps: 1.06 }], missing: [{ tk: 'JPM', date: day(16), eur: 1.1, why: 'aangekondigd' }],
+    sec: { PG: sec(9.9e9, 15.8e9, 18.6e9, 3.6e9, [0.03, 0.06, 0.08, 0.05, 0.03, 0.06, 0.05]), MSFT: sec(24e9, 101e9, 136e9, 65e9, [0.1, 0.11, 0.1, 0.1]), AAPL: sec(15.3e9, 99e9, 110e9, 11e9, [0.05, 0, 0.04, 0.04]), JNJ: sec(12e9, 15e9, 23e9, 4.6e9, [0.05, 0.05, 0.04]) } };
+});
+
+// Eigen RSS-bron en het gevoel bij je laatste orders (js/47-nieuws-orders.js)
+DEMO_ADD.push((d) => {
+  const t = Date.now();
+  d.ext2 = Object.assign({}, d.ext2, { rss: [{ id: 'demo', u: 'https://example.com/rss', n: 'Voorbeeld: centrale bank', tk: null, at: t - HOUR, err: null,
+    items: [['Centrale bank houdt de rente gelijk', 5], ['Nieuwe cijfers over de inflatie', 29]].map(([h, uur]) => ({ t: t - Number(uur) * HOUR, headline: h + ' (geen echt nieuws)', url: 'https://example.com/' + uur, summary: '' })) }] });
+  d.demoPrefs.orderFeel = d.orders.rows.slice(-18).map((o, i) => [Date.parse(o[0]), o[1], o[3] === 'SELL' ? 'S' : 'B', 'rrgrb'[i % 5]]);
+});
+
+// Risico en indexfondsen (js/42-risico-fondsen.js): thema's, scenario's, een olieprijs die licht meebeweegt met de
+// portefeuille, een andere samenstelling van de fondsen en een voorbeeldfonds om met de index te vergelijken
+DEMO_ADD.push((d) => {
+  Object.assign(d.demoPrefs, {
+    eigenThemas: { AI: ['NVDA', 'MSFT', 'GOOGL', 'AVGO', 'PLTR', 'ORCL'], Chips: ['NVDA', 'AVGO', 'AMD'], Betalen: ['V', 'MA', 'JPM'] },
+    eigenScen: [{ n: 'Chipcrisis en zwakke dollar', r: [['s', 'Technology', -30], ['m', 'USD', -10]] }],
+  });
+  // Trading 212 geeft bij elke positie een ISIN; de eerste twee letters zijn het land
+  Object.values(d.posExtra).forEach((x) => { if (!x.isin) x.isin = 'US0000000000'; });
+  const tot = d.days.rows.filter((r) => r[1] === TOTAL);
+  let v = 68;
+  d.idx.series.DCOILWTICO = tot.slice(1).map((r, i) => {
+    const m = r[3] / tot[i][3] - 1;
+    v *= 1 + (Math.abs(m) < 0.03 ? 1.2 * m : 0) + 0.006 * Math.sin(i * 7.3);
+    return [String(r[0]).slice(0, 10), +v.toFixed(2)];
+  });
+  const fx = new Map(d.fx.rates.USD);
+  d.demoFonds = [{ tk: 'VUAG', name: 'Vanguard S&P 500 (Acc), voorbeeld', pts: d.idx.series.SP500.filter((x) => fx.has(x[0])).map((x, i) =>
+    ({ t: ymd(x[0]), v: x[1] / fx.get(x[0]) * Math.exp(0.0093 * i / 252) * (1 + 0.0008 * Math.sin(i * 5.1)) })) }];
+  d.ext2.fondsNieuw = {
+    SP500: { van: '14/Aug/2026', tot: '13/Nov/2026', in: [['VBA', 'VOORBEELD AI INC', 0.12], ['VBB', 'VOORBEELD BANK CORP', 0.04]], uit: [['VBC', 'VOORBEELD CABLE INC', 0.02]], groei: [['PLTR', 'PALANTIR TECHNOLOGIES INC', 0.52, 0.7], ['AVGO', 'BROADCOM INC', 1.9, 2.5]] },
+    NDX: { van: '14/Aug/2026', tot: '13/Nov/2026', in: [], uit: [], groei: [['PLTR', 'PALANTIR TECHNOLOGIES INC', 1.3, 1.7]] },
+  };
+});
+
+// Meldingen per apparaat, leescodes en bezoeken aan de deel-link (js/48-apparaten.js)
+DEMO_ADD.push((d) => {
+  const t = Date.now(), iso = (h) => new Date(t - h * 36e5).toISOString();
+  Object.assign(d.demoPriv, {
+    kanalen: {
+      soorten: [['koers', 'Koersen en koersalarmen'], ['bedrijf', 'Cijfers, dividend, analisten en insiders'], ['nieuws', 'Nieuws'], ['geld', 'Inleg, verdeling en pies'], ['pf', 'Je hele portefeuille'], ['week', 'Weekoverzicht'], ['tracker', 'Storingen van je tracker'], ['overig', 'Overige meldingen']],
+      apparaten: [{ id: 'd1', label: 'Android', uit: ['week'] }, { id: 'd2', label: 'Windows', uit: ['koers', 'nieuws'] }],
+      discord: { aan: true, uit: ['tracker'], bedragen: false }, stil: 0,
+    },
+    apparaten: { ruim: false, lees: [
+      { id: 'l1', soort: 'kort', label: 'Tablet in de keuken', bedragen: false, seen: iso(1), until: null },
+      { id: 'l2', soort: 'lees', label: 'Geleende laptop', bedragen: true, seen: iso(30), until: iso(-120) },
+    ] },
+    bezoek: { n: 3, keer: [t - 9 * 864e5, t - 4 * 864e5, t - 20 * 36e5] },
+  });
+});
+
+// Delen en gegevens (js/51-delen-data.js)
+DEMO_ADD.push((d) => {
+  const dag = (n) => { const t = new Date(Date.now() - n * 864e5); while (t.getDay() % 6 === 0) t.setDate(t.getDate() - 1); return t.toISOString().slice(0, 10); };
+  const tot = d.positions.reduce((s, p) => s + p.value, 0);
+  d.ext2.workerV = DD_WORKER;
+  d.ext2.dagen = { ver: 'demo', berekend: [dag(40), dag(12)] };
+  d.demoDagen = { gaten: [{ dag: dag(33), totaal: tot * 0.97, deel: 0.94, n: d.positions.length }, { dag: dag(75), totaal: 0, deel: 0, n: 0 }], meer: 0, log: [
+    { id: 'demo1', at: dag(11) + 'T10:12:00', soort: 'gat', dagen: [dag(40), dag(12)] },
+    { id: 'demo2', at: dag(20) + 'T19:40:00', soort: 'verbeterd', dagen: [dag(21)], tk: 'NVDA', oud: 12, nieuw: 1204.5, terug: dag(19) + 'T08:00:00' }] };
+  d.demoDeel = [{ token: 'voorbeeld1', soort: 'bedrijf', id: 'NVDA', result: true, until: dag(-20) + 'T12:00:00' }, { token: 'voorbeeld2', soort: 'doel', id: 'huis', until: null }];
+  d.demoProef = { at: dag(3) + 'T06:17:00', kopie: dag(3), ok: true, fouten: [], tabellen: { weeks: 92, positions: 2300, days: 11800, hours: 9400, orders: 64, kv: 9 } };
+  d.demoJaren = [String(new Date().getFullYear() - 1)];
+  d.demoPriv.friend.samen = d.positions.slice(0, 3).map((p) => ({ ticker: p.ticker, name: p.name }));
+});

@@ -1,0 +1,153 @@
+// Investeringstracker – apparaten: codes met alleen leesrechten, inloggen met een QR-code, de korte route en de teller
+// op de deel-link. Wat een leescode mag, staat in toegang.js (LEES_MAG); daar wordt het ook afgedwongen.
+import { shareBody } from './delen.js';
+import { HOUR_MS, TOTAL, featureFlags, fetch, getBig, getKv, hourStart, isoLocal, parts, setKv } from './kern.js';
+import { lastRows } from './markt.js';
+import { b64u } from './meldingen.js';
+import { LEES_MAG, auditLog, json, leesList, newSession, safeEqual, sha256Hex } from './toegang.js';
+
+const netjes = (t) => String(t || '').replace(/[^A-Za-z0-9 /+.()-]/g, '').trim().slice(0, 40);
+const dagen = (d) => { const n = Math.floor(Number(d)); return n > 0 && n <= 400 ? n : 0; };
+
+// ---------- Codes met alleen leesrechten (kv 'leescodes', apart van de gewone apparaatcodes) ----------
+// Apart, zodat code die een leescode niet kent hem weigert in plaats van er volle toegang in te zien.
+const LEES_MAX = 10;
+async function nieuweLeesCode(env, b) {
+  const soort = String((b && b.soort) || '');
+  if (!Object.hasOwn(LEES_MAG, soort)) throw new Error('Onbekend soort code.');
+  const list = await leesList(env);
+  if (list.length >= LEES_MAX) throw new Error('Er zijn al ' + LEES_MAX + ' leescodes. Trek er eerst een in.');
+  const code = b64u(crypto.getRandomValues(new Uint8Array(24))), now = Date.now(), d = dagen(b.dagen);
+  const o = { id: b64u(crypto.getRandomValues(new Uint8Array(6))), hash: await sha256Hex(code), soort, label: netjes(b.label) || 'Meekijker', bedragen: b.bedragen === true,
+    at: isoLocal(now), seen: null, until: d ? now + d * 864e5 : null };
+  await setKv(env, 'leescodes', JSON.stringify(list.concat([o])));
+  await auditLog(env, 'apparaat', 'leescode gemaakt voor ' + o.label);
+  return { code, id: o.id };
+}
+async function trekIn(env, id) {
+  const list = await leesList(env), weg = list.find((x) => x.id === id);
+  if (!weg) throw new Error('Deze code bestaat niet meer.');
+  await setKv(env, 'leescodes', JSON.stringify(list.filter((x) => x !== weg)));
+  await auditLog(env, 'apparaat', 'leescode ingetrokken: ' + weg.label);
+}
+
+// Wat een meekijker ziet: dezelfde lijst toegestane velden als de deel-link (geen notities, sleutels of instellingen)
+const leesBody = (env, auth) => shareBody(env, { amounts: auth.bedragen }, auth.bedragen ? 'lees1' : 'lees0');
+
+// ---------- Inloggen met een QR-code ----------
+// Eén code tegelijk, 5 minuten geldig, één keer te gebruiken. De Worker bewaart alleen de afdruk (SHA-256).
+const KOPPEL_MS = 5 * 60e3, KOPPEL_FOUT = 5;
+async function koppelMaak(env, b) {
+  const soort = String((b && b.soort) || '');
+  if (!['vol', 'lees', 'kort'].includes(soort)) throw new Error('Onbekend soort toegang.');
+  const code = b64u(crypto.getRandomValues(new Uint8Array(16))), tot = Date.now() + KOPPEL_MS;
+  await setKv(env, 'koppel', JSON.stringify({ hash: await sha256Hex(code), soort, label: netjes(b.label), dagen: dagen(b.dagen), bedragen: b.bedragen === true, tot, fout: 0 }));
+  await auditLog(env, 'apparaat', 'QR-code gemaakt om een apparaat te koppelen');
+  return { code, tot };
+}
+// Openbaar adres: ruilt de code uit de QR voor een eigen code van dit apparaat
+async function koppelRuil(env, body, cors) {
+  const weg = () => json({ ok: false, error: 'Deze QR-code is verlopen of al gebruikt. Maak een nieuwe op je andere apparaat.' }, 410, cors);
+  const raw = await getKv(env, 'koppel');
+  let k = null;
+  try { k = JSON.parse(raw || 'null'); } catch (e) { k = null; }
+  if (!k || !k.hash) return weg();
+  const wis = async () => { const r = await env.DB.prepare('DELETE FROM kv WHERE key = ? AND value = ?').bind('koppel', raw).run(); return !!(r && r.meta && r.meta.changes === 1); };
+  if (!(k.tot > Date.now())) { await wis(); return weg(); }
+  const code = String((body && body.code) || '').slice(0, 60);
+  if (!safeEqual(k.hash, await sha256Hex(code))) {
+    k.fout = (k.fout || 0) + 1;
+    if (k.fout >= KOPPEL_FOUT) { await wis(); await auditLog(env, 'inloggen', 'QR-code ongeldig gemaakt na ' + KOPPEL_FOUT + ' verkeerde pogingen'); }
+    // Alleen bijwerken als de code er nog staat: anders zou een poging een net gebruikte code terugzetten
+    else await env.DB.prepare('UPDATE kv SET value = ? WHERE key = ? AND value = ?').bind(JSON.stringify(k), 'koppel', raw).run();
+    return json({ ok: false, error: 'Deze QR-code klopt niet. Maak een nieuwe op je andere apparaat.' }, 401, cors);
+  }
+  // Wie de regel echt weghaalt, krijgt de toegang: twee verzoeken tegelijk geven er dus maar één
+  if (!(await wis())) return weg();
+  const label = k.label || netjes(body && body.label);
+  if (k.soort === 'vol') { const s = await newSession(env, label, k.dagen); return json({ ok: true, soort: 'vol', token: s.token }, 200, cors); }
+  const c = await nieuweLeesCode(env, { soort: k.soort, label, dagen: k.dagen, bedragen: k.bedragen });
+  return json({ ok: true, soort: k.soort, token: c.code }, 200, cors);
+}
+
+// ---------- Korte route: een paar getallen voor een widget, het dashboard aan de muur of een spreadsheet ----------
+// Vandaag = koersbeweging van je huidige posities sinds de laatste meting van de vorige dag (aan- en verkopen tellen niet mee)
+const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 1e4) / 1e4;
+const pctTekst = (v) => (v == null ? '–' : (v < 0 ? '−' : '+') + (Math.abs(v) * 100).toFixed(2).replace('.', ',') + '%');
+async function kortBouw(env) {
+  const d = JSON.parse((await getBig(env, 'data_core')) || 'null');
+  if (!d || !d.ok) return null;
+  const pos = (d.positions || []).filter((p) => p.value > 0), w = (d.weeks || []).filter((x) => x.accountValue > 0);
+  const waarde = pos.reduce((a, p) => a + p.value, 0), lw = w[w.length - 1];
+  const at = Date.parse(d.positionsDate || '') ? new Date(d.positionsDate) : null;
+  let nu = 0, was = 0;
+  const los = [];
+  // positionsDate is Amsterdamse tijd; alleen de datum telt: middernacht van die dag
+  if (at && pos.some((p) => p.quantity > 0)) {
+    const noon = new Date(String(d.positionsDate).slice(0, 10) + 'T12:00:00Z'), midnight = hourStart(noon.getTime()) - parts(noon).hour * HOUR_MS;
+    const oud = new Map(((await lastRows(env, midnight)) || []).filter((r) => r.qty > 0 && r.value > 0).map((r) => [r.ticker, r.value / r.qty]));
+    pos.forEach((p) => { const o = oud.get(p.ticker); if (!o || !(p.quantity > 0) || p.ticker === TOTAL) return; nu += p.value; was += o * p.quantity; los.push([p.ticker, r4(p.value / p.quantity / o - 1)]); });
+  }
+  const cash = d.cashNow && isFinite(d.cashNow.cash) ? d.cashNow.cash : lw ? lw.cash || 0 : 0;
+  los.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  return { gemeten: d.positionsDate, waarde: r2(waarde), rekening: r2(waarde + cash), vandaag: was > 0 ? r2(nu - was) : null, vandaagPct: was > 0 ? r4(nu / was - 1) : null,
+    weekPct: lw && lw.weekResultPct != null ? r4(lw.weekResultPct) : null, bewegers: los.slice(0, 6), lijn: w.slice(-26).map((x) => r2(x.accountValue)) };
+}
+async function kort(env, bedragen) {
+  let tags = {}, c = null;
+  try { tags = JSON.parse((await getKv(env, 'data_etags')) || '{}'); } catch (e) { tags = {}; }
+  try { c = JSON.parse((await getKv(env, 'kort_cache')) || 'null'); } catch (e) { c = null; }
+  if (!c || !tags.core || c.tag !== tags.core) {
+    const o = await kortBouw(env);
+    if (!o) throw new Error('Er is nog geen meting.');
+    c = { tag: tags.core || '', o };
+    await setKv(env, 'kort_cache', JSON.stringify(c));
+  }
+  const o = Object.assign({}, c.o);
+  if (!bedragen) { o.waarde = o.rekening = o.vandaag = null; const a = o.lijn[0]; o.lijn = a > 0 ? o.lijn.map((v) => r2(v / a * 100)) : []; }
+  const eur = (v) => '€ ' + String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, '.');
+  o.tekst = (bedragen ? eur(o.waarde) + '  ' : 'Vandaag ') + pctTekst(o.vandaagPct);
+  return o;
+}
+
+// ---------- Teller op de deel-link: alleen aantallen en tijden ----------
+// Een open pagina ververst zichzelf elk kwartier; verzoeken binnen 30 minuten na het vorige horen bij hetzelfde bezoek.
+async function deelTel(env, token) {
+  const t = (await sha256Hex(token)).slice(0, 12), now = Date.now();
+  let o = null;
+  try { o = JSON.parse((await getKv(env, 'deel_tel')) || 'null'); } catch (e) { o = null; }
+  if (!o || o.t !== t) o = { t, n: 0, last: 0, keer: [] };   // nieuwe link: opnieuw tellen
+  if (now - o.last > 30 * 60e3) { o.n++; o.keer = o.keer.concat([now]).slice(-10); }
+  else if (now - o.last < 5 * 60e3) return;                   // scheelt schrijven
+  o.last = now;
+  await setKv(env, 'deel_tel', JSON.stringify(o));
+}
+async function deelBezoek(env, token) {
+  let o = null;
+  try { o = JSON.parse((await getKv(env, 'deel_tel')) || 'null'); } catch (e) { o = null; }
+  return o && token && o.t === (await sha256Hex(token)).slice(0, 12) ? { n: o.n, keer: o.keer } : { n: 0, keer: [] };
+}
+
+// ---------- Mag de Trading 212-sleutel meer dan nodig is? ----------
+// Alleen als je er zelf om vraagt (nieuw = true) en kopen en verkopen uitstaat: vraag om order 0 in te trekken. Die bestaat nooit, dus
+// er verandert niets; 403 betekent dat het orderrecht ontbreekt, 404 dat de sleutel orders zou mogen wijzigen.
+async function sleutelRuim(env, nieuw) {
+  if (!env.T212_KEY || !env.T212_SECRET || (await featureFlags(env)).trading) return null;
+  const h = (await sha256Hex(env.T212_KEY)).slice(0, 12);
+  let o = null;
+  try { o = JSON.parse((await getKv(env, 'sleutel_recht')) || 'null'); } catch (e) { o = null; }
+  if (!nieuw) return o && o.h === h ? !!o.ruim : null;   // null: nog niet gecontroleerd
+  try {
+    const res = await fetch((env.T212_BASE || 'https://live.trading212.com') + '/api/v0/equity/orders/0', { method: 'DELETE', headers: { Authorization: 'Basic ' + btoa(env.T212_KEY + ':' + env.T212_SECRET) } });
+    if (res.status !== 403 && res.status !== 404) return null;   // zegt niets over het recht
+    await setKv(env, 'sleutel_recht', JSON.stringify({ h, ruim: res.status === 404 }));
+    return res.status === 404;
+  } catch (e) { return null; }
+}
+
+const leesInfo = async (env) => (await leesList(env)).map((x) => ({ id: x.id, soort: x.soort, label: x.label, bedragen: !!x.bedragen, at: x.at, seen: x.seen, until: x.until ? isoLocal(x.until) : null }));
+const apparatenInfo = async (env) => ({ lees: await leesInfo(env), ruim: await sleutelRuim(env) });
+
+export {
+  apparatenInfo, deelBezoek, deelTel, koppelMaak, koppelRuil, kort, leesBody, leesInfo, nieuweLeesCode, sleutelRuim, trekIn,
+};

@@ -114,9 +114,31 @@ document.addEventListener('click', async (e) => {
   catch (err) { b.textContent = 'Kopiëren lukte niet'; toastErr('Kopiëren lukte niet: deze browser geeft de site geen toegang tot het klembord. Selecteer de regels hierboven en kopieer ze zelf.'); }
 });
 
+// ---------- Hoe vaak de app open was (gedragsspiegel op Analyse, js/41-terugblik2.js) ----------
+// Een teller per dag, alleen op dit apparaat: hij gaat nooit naar de Worker. 'uit' = niet bijhouden.
+// Terugkomen na een half uur telt als opnieuw openen.
+const LS_OPENS = 'tracker.opens';
+let opensSeen = 0;
+function countOpen() {
+  if (document.hidden || demo || sharedView) return;
+  const again = Date.now() - opensSeen > 30 * 60000;
+  opensSeen = Date.now();
+  if (!again) return;
+  try {
+    const v = localStorage.getItem(LS_OPENS);
+    if (v === 'uit') return;
+    const o = JSON.parse(v || '{}'), k = new Date().toLocaleDateString('sv');
+    o[k] = (o[k] || 0) + 1;
+    Object.keys(o).sort().slice(0, -400).forEach((d) => { delete o[d]; });
+    localStorage.setItem(LS_OPENS, JSON.stringify(o));
+  } catch (e) { /* geen opslag: dan niet tellen */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) opensSeen = Date.now(); else countOpen(); });
+
 // ---------- Start ----------
 const startQuery = new URLSearchParams(location.search);
 if (startQuery.has('demo')) demo = true;
+countOpen();
 // Componentengalerij (?gallery): net als de voorbeeldgegevens pas laden als erom gevraagd wordt,
 // zodat gewone bezoekers dit hulpmiddel niet hoeven te downloaden. Zie docs/js/21-galerij.js.
 if (startQuery.has('gallery')) {

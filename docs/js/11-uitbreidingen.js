@@ -153,7 +153,7 @@ function divForecast() {
   const end = new Date(start); end.setMonth(end.getMonth() + 12);
   const endT = end.getTime();
   const hist = new Map();
-  E.received.forEach((d) => { if (!hist.has(d.ticker)) hist.set(d.ticker, []); hist.get(d.ticker).push(d); });
+  E.received.filter((d) => !d.extra).forEach((d) => { if (!hist.has(d.ticker)) hist.set(d.ticker, []); hist.get(d.ticker).push(d); });
   const ps = (d) => (isNum(d.perShare) && d.perShare > 0 ? d.perShare : isNum(d.qty) && d.qty > 0 ? d.amount / d.qty : null);
   const pays = [], info = [];
   M.companies.forEach((c) => {
@@ -169,17 +169,18 @@ function divForecast() {
     let growth = null, gSince = null;
     if (withPs.length >= 2) { const Lp = withPs[withPs.length - 1]; const ago = withPs.filter((d) => d.t <= Lp.t - 300 * DAY).pop() || withPs[0]; if (ago !== Lp) { growth = ps(Lp) / ps(ago) - 1; gSince = ago.t; } }
     const mine = [];
-    seeds.forEach((u) => { const v = isNum(u.eur) ? u.eur : base; if (u.t <= endT && isNum(v)) mine.push({ tk: c.tk, t: u.t, eur: v, kind: u.kind }); });
-    const t0 = mine.length ? mine[mine.length - 1].t : L && gap ? L.t : null;
-    if (t0 != null && gap && isNum(base)) { let t = t0 + gap; while (t < today) t += gap; while (t <= endT) { mine.push({ tk: c.tk, t, eur: base, kind: 'Verwacht' }); t += gap; } }
+    seeds.forEach((u) => { const v = isNum(u.eur) ? u.eur : base; if (u.t <= endT && isNum(v)) mine.push({ tk: c.tk, t: u.t, eur: v, kind: u.kind, extra: !!u.extra }); });
+    const reg = mine.filter((p) => !p.extra);   // een eenmalige uitkering staat wel in de agenda, maar telt niet mee in het jaarinkomen
+    const t0 = reg.length ? reg[reg.length - 1].t : L && gap ? L.t : null;
+    if (t0 != null && gap && isNum(base)) { let t = t0 + gap; while (t < today) t += gap; while (t <= endT) { mine.push({ tk: c.tk, t, eur: base, kind: 'Verwacht', extra: false }); t += gap; } }
     if (!mine.length && !list.length) return;
     mine.forEach((p) => pays.push(p));
-    info.push({ c, gap, growth, gSince, next: mine[0] || null, total: sum(mine.map((p) => p.eur)), n: mine.length, perShare: L ? ps(L) : null });
+    info.push({ c, gap, growth, gSince, next: mine[0] || null, total: sum(mine.filter((p) => !p.extra).map((p) => p.eur)), n: mine.length, perShare: L ? ps(L) : null });
   });
   const months = [];
   for (let i = 0; i < 12; i++) {
     const s = new Date(start.getFullYear(), start.getMonth() + i, 1).getTime(), e = new Date(start.getFullYear(), start.getMonth() + i + 1, 1).getTime();
-    const inM = pays.filter((p) => p.t >= s && p.t < e);
+    const inM = pays.filter((p) => p.t >= s && p.t < e && !p.extra);
     months.push({ t: s, v: sum(inM.map((p) => p.eur)), tks: [...new Set(inM.map((p) => p.tk))] });
   }
   return { months, info: info.sort((a, b) => b.total - a.total), total: sum(months.map((m) => m.v)), pays: pays.sort((a, b) => a.t - b.t) };
@@ -691,15 +692,29 @@ function parseAccountCsv(text) {
   let iV = find(/waarde in eur|value in eur|eur value/); if (iV < 0) iV = find(/waarde|value|market/);
   const iC = find(/aankoop|kostprijs|cost|inleg|book/);
   if (iN < 0 || iV < 0) throw new Error('kolommen voor naam en waarde niet gevonden');
-  let cash = 0; const holdings = [];
+  let cash = 0; const holdings = [], over = [];
   lines.slice(1).forEach((l) => {
     const c = parseCsvLine(l, sep); const name = c[iN]; let v = parseNum(c[iV]);
-    if (!name || !isNum(v)) { const alt = c.slice(iV).map(parseNum).filter(isNum).pop(); if (!name || !isNum(alt)) return; v = alt; }
+    if (!name || !isNum(v)) { const alt = c.slice(iV).map(parseNum).filter(isNum).pop(); if (!name || !isNum(alt)) { over.push(l.slice(0, 60)); return; } v = alt; }
     if (/^cash|geldmarkt|saldo/i.test(name)) { cash += v; return; }
     holdings.push({ name: name.slice(0, 60), tk: iT >= 0 ? String(c[iT] || '').slice(0, 20) : '', qty: iQ >= 0 ? parseNum(c[iQ]) : null, value: v, cost: iC >= 0 ? parseNum(c[iC]) : null });
   });
   if (!holdings.length && !cash) throw new Error('geen posities gevonden');
-  return { holdings, cash };
+  // Wat herkend is, voor het voorbeeld vóór het overnemen (idee 26)
+  const h0 = parseCsvLine(lines[0], sep);
+  const cols = [['Naam', iN], ['Ticker of ISIN', iT], ['Aantal', iQ], ['Waarde', iV], ['Inleg', iC]].map(([k, i]) => ({ k, kolom: Number(i) >= 0 ? h0[i] || 'nummer ' + (Number(i) + 1) : null }));
+  return { holdings, cash, cols, over };
+}
+// Eerst laten zien wat de app in het CSV-bestand herkent; pas na Overnemen staat het in het formulier
+let acctCsvNu = null;
+function acctCsvPreview(P) {
+  return '<div class="dd-csv" role="group" aria-label="Voorbeeld van het CSV-bestand"><b>Dit herkent de app</b>' +
+    kvList(P.cols.map((c) => [c.k, c.kolom ? 'kolom “' + c.kolom + '”' : 'niet gevonden', c.kolom ? '' : 'muted'])
+      .concat([['Posities', P.holdings.length + ', samen ' + eur(sum(P.holdings.map((h) => h.value))), ''], ['Vrij saldo', eur(P.cash), '']], P.over.length ? [['Overgeslagen regels', String(P.over.length), 'loss']] : [])) +
+    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Naam</th><th>Ticker of ISIN</th><th class="num">Aantal</th><th class="num">Waarde</th><th class="num">Inleg</th></tr></thead><tbody>' +
+    P.holdings.slice(0, 8).map((h) => '<tr><td>' + esc(h.name) + '</td><td>' + esc(h.tk || '–') + '</td><td class="num">' + esc(isNum(h.qty) ? N4.format(h.qty) : '–') + '</td><td class="num">' + esc(eur(h.value)) + '</td><td class="num">' + esc(isNum(h.cost) ? eur(h.cost) : '–') + '</td></tr>').join('') + '</tbody></table></div>' +
+    (P.holdings.length > 8 ? '<p class="small muted">En nog ' + (P.holdings.length - 8) + ' posities.</p>' : '') + (P.over.length ? '<p class="small muted">Overgeslagen: ' + esc(P.over.slice(0, 3).join(' | ')) + '</p>' : '') +
+    '<div class="plan-actions"><button type="button" class="btn primary" data-xa="acct-csv-ok">Overnemen</button><button type="button" class="btn ghost" data-xa="acct-csv-no">Annuleren</button></div></div>';
 }
 function readAcctForm(f) {
   const a = accts().find((x) => x.id === f.dataset.acct) || { id: f.dataset.acct };

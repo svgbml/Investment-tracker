@@ -5,13 +5,13 @@
  * komt de laatst binnengekomen stand uit die opslag, met de kop X-Tracker-Cached erbij. De site bewaart
  * de laatste stand daarnaast zelf in IndexedDB.
  */
-const CACHE = 'tracker-v118';
+const CACHE = 'tracker-v119';
 // Aparte opslag voor de gegevens van je Worker: die blijft staan als de site zelf een nieuwe versie krijgt
 const API_CACHE = 'tracker-api-v1';
-const FILES = ['./', './index.html', './style.css?v=118', './ontwerp.css?v=118', './config.js?v=118', './manifest.webmanifest',
-  './js/00-vroeg.js?v=118', './js/00-kern.js?v=118', './js/01-basis.js?v=118', './js/02-instellingen.js?v=118', './js/03-model.js?v=118', './js/04-grafieken.js?v=118', './js/05-portefeuille.js?v=118', './js/06-plannen.js?v=118', './js/07-onderzoek.js?v=118', './js/08-risico.js?v=118', './js/09-weergaven.js?v=118', './js/10-navigatie.js?v=118', './js/11-uitbreidingen.js?v=118', './js/12-nieuws.js?v=118', './js/13-app.js?v=118', './js/14-demo.js?v=118', './js/15-prestaties.js?v=118', './js/15-ui.js?v=118', './js/15-risico-analyse.js?v=118', './js/15-toon.js?v=118', './js/15-bronnen.js?v=118', './js/16-analyse.js?v=118', './js/17-markt.js?v=118', './js/18-gemak.js?v=118', './js/20-handel.js?v=118', './js/21-toegankelijk.js?v=118', './js/21-privacy.js?v=118', './js/21-markt-extra.js?v=118', './js/22-handel-extra.js?v=118', './js/21-plannen2.js?v=118', './js/29-plannen-extra.js?v=118', './js/33-geschiedenis.js?v=118', './js/21-nieuwsplus.js?v=118', './js/24-nieuwskrant.js?v=118', './js/26-posities.js?v=118', './js/27-volglijst.js?v=118', './js/28-tickerkaart.js?v=118', './js/21-overzicht.js?v=118', './js/21-handig.js?v=118', './js/23-live.js?v=118', './js/30-bedrijven.js?v=118', './js/31-analyse-rapport.js?v=118', './js/32-plannen-rapport.js?v=118', './js/34-pies.js?v=118', './js/35-saldo-analyse.js?v=118', './js/36-bedrijf-extra.js?v=118', './js/19-start.js?v=118', './js/21-galerij.js?v=118', './js/21-pwa.js?v=118',
-  './js/nieuws-preact.js?v=118', './js/plannen-preact.js?v=118', './vendor/preact-htm.js', './fonts/figtree-latin.woff2', './fonts/figtree-latin-ext.woff2',
-  './widget-vandaag.json', './widget-vandaag-data.json', './bedrijven.json?v=118',
+const FILES = ['./', './index.html', './style.css?v=119', './ontwerp.css?v=119', './config.js?v=119', './manifest.webmanifest',
+  './js/00-vroeg.js?v=119', './js/00-kern.js?v=119', './js/01-basis.js?v=119', './js/02-instellingen.js?v=119', './js/03-model.js?v=119', './js/04-grafieken.js?v=119', './js/05-portefeuille.js?v=119', './js/06-plannen.js?v=119', './js/07-onderzoek.js?v=119', './js/08-risico.js?v=119', './js/09-weergaven.js?v=119', './js/10-navigatie.js?v=119', './js/11-uitbreidingen.js?v=119', './js/12-nieuws.js?v=119', './js/13-app.js?v=119', './js/14-demo.js?v=119', './js/15-prestaties.js?v=119', './js/15-ui.js?v=119', './js/15-risico-analyse.js?v=119', './js/15-toon.js?v=119', './js/15-bronnen.js?v=119', './js/16-analyse.js?v=119', './js/17-markt.js?v=119', './js/18-gemak.js?v=119', './js/20-handel.js?v=119', './js/21-toegankelijk.js?v=119', './js/21-privacy.js?v=119', './js/21-markt-extra.js?v=119', './js/22-handel-extra.js?v=119', './js/21-plannen2.js?v=119', './js/29-plannen-extra.js?v=119', './js/33-geschiedenis.js?v=119', './js/21-nieuwsplus.js?v=119', './js/24-nieuwskrant.js?v=119', './js/26-posities.js?v=119', './js/27-volglijst.js?v=119', './js/28-tickerkaart.js?v=119', './js/21-overzicht.js?v=119', './js/21-handig.js?v=119', './js/23-live.js?v=119', './js/30-bedrijven.js?v=119', './js/31-analyse-rapport.js?v=119', './js/32-plannen-rapport.js?v=119', './js/34-pies.js?v=119', './js/35-saldo-analyse.js?v=119', './js/36-bedrijf-extra.js?v=119', './js/40-terugblik.js?v=119', './js/41-terugblik2.js?v=119', './js/42-risico-fondsen.js?v=119', './js/43-inkomen.js?v=119', './js/44-leuk.js?v=119', './js/45-bedrijf-cijfers.js?v=119', './js/46-bedrijf-bronnen.js?v=119', './js/47-nieuws-orders.js?v=119', './js/48-apparaten.js?v=119', './js/49-grafieken.js?v=119', './js/50-leren.js?v=119', './js/51-delen-data.js?v=119', './js/19-start.js?v=119', './js/21-galerij.js?v=119', './js/21-pwa.js?v=119',
+  './js/nieuws-preact.js?v=119', './js/plannen-preact.js?v=119', './vendor/preact-htm.js', './fonts/figtree-latin.woff2', './fonts/figtree-latin-ext.woff2',
+  './widget-vandaag.json', './widget-vandaag-data.json', './bedrijven.json?v=119',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './icon-monochrome-512.png', './apple-touch-icon.png', './favicon.png'];
 
 // Een nieuwe versie wacht tot de gebruiker op de site "Nu bijwerken" kiest (of alle vensters sluit)
@@ -77,12 +77,23 @@ self.addEventListener('push', (e) => {
   // Stip op het app-icoon tot je de app opent
   try { if (self.navigator && self.navigator.setAppBadge) self.navigator.setAppBadge().catch(() => {}); } catch (err) { /* niet ondersteund */ }
   e.waitUntil(self.registration.showNotification(m.title || 'Investeringstracker', {
-    body: m.body || '', tag: m.tag || undefined, icon: './icon-192.png', badge: './favicon.png', data: { url: m.url || '' },
+    body: m.body || '', tag: m.tag || undefined, icon: './icon-192.png', badge: './favicon.png', data: { url: m.url || '', stil: m.stil || null },
+    // Knoppen in de melding (iPhone toont ze niet; daar blijft de tik op de melding)
+    actions: [{ action: 'open', title: 'Bekijken' }].concat(m.stil ? [{ action: 'stil', title: 'Een dag stil' }] : []),
   }));
 });
+// "Een dag stil": de code uit de melding zelf kan alleen dit, dus er is geen toegangscode nodig
+async function eenDagStil(s) {
+  let ok = false;
+  try { ok = (await fetch(s.u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: s.c }) })).ok; } catch (e) { ok = false; }
+  return self.registration.showNotification(ok ? 'Een dag stil' : 'Dempen lukte niet', {
+    body: ok ? 'Meldingen wachten 24 uur. Eerder weer aan: Instellingen, Meldingen.' : 'Zet de meldingen stil bij Instellingen, Meldingen.', tag: 'stil', silent: true, icon: './icon-192.png', badge: './favicon.png', data: { url: '' },
+  });
+}
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  if (e.action === 'stil' && e.notification.data && e.notification.data.stil) { e.waitUntil(eenDagStil(e.notification.data.stil)); return; }
   const target = new URL('./' + (e.notification.data && e.notification.data.url ? e.notification.data.url : ''), self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     const open = list.find((c) => c.url.startsWith(self.registration.scope));
@@ -147,3 +158,22 @@ self.addEventListener('sync', (e) => {
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     .then((list) => { list.forEach((c) => c.postMessage({ type: 'flush-prefs' })); }));
 });
+
+// ---------- Vers bij openen: een paar keer per dag de stand ophalen (geïnstalleerde app in Chromium) ----------
+// Met een eigen code die alleen mag lezen (js/48-apparaten.js). De vingerafdruk van de vorige keer blijft staan, zodat
+// de site bij het openen zelf nog de nieuwe metingen voor de grafieken ophaalt.
+const idbKv = (mode, fn) => swIdb((db, ok, no) => { const t = db.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => ok(q.result); t.onerror = () => no(t.error); });
+async function versOphalen() {
+  const v = await idbKv('readonly', (s) => s.get('vers')), last = await idbKv('readonly', (s) => s.get('last'));
+  if (!v || !last || last.url !== v.url || !last.data) return;
+  const h = { Authorization: 'Bearer ' + v.token };
+  if (last.tags && last.tags.core) h['If-None-Match'] = last.tags.core;
+  const res = await fetch(v.url + '?part=core&split=1', { cache: 'no-store', headers: h });
+  if (res.status === 401 || res.status === 403) { await idbKv('readwrite', (s) => s.delete('vers')); return; }   // ingetrokken
+  // Niets nieuws (304), of de Worker staat in de spaarstand: deze ronde overslaan
+  if (!res.ok || res.headers.get('X-Tracker-Save') === '1') return;
+  const core = await res.json();
+  delete core.part;
+  await idbKv('readwrite', (s) => s.put(Object.assign({}, last, { saved: Date.now(), data: Object.assign({}, last.data, core) }), 'last'));
+}
+self.addEventListener('periodicsync', (e) => { if (e.tag === 'tracker-vers') e.waitUntil(versOphalen().catch(() => {})); });

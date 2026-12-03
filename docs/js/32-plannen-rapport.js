@@ -30,7 +30,7 @@ function plChapters() {
     { id: 'pl-kosten', title: 'Kosten, herbalanceren en rekeningen', sub: 'Kosten, terug naar je streefverdeling, spreiding, je andere rekeningen en exporteren', own: [],
       tiles: () => [costTile(), terTile(), journalTile()].concat(plExtra('Belasting, herbalanceren en rente', 1), plExtra('Inkomen en belastinghulp', 2),
         [overlapTile(), exposureTile(), accountsTile()], plExtra('Vermogen buiten de tracker'), [weekShareTile(), exportTile()]) },
-  ];
+  ].map((c) => Object.assign(c, { tiles: ((own) => () => own().concat(slotTiles(c.id)))(c.tiles) }));
 }
 
 // ---------- Cijfers die de strook en de openingen delen ----------
