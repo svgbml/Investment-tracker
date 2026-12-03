@@ -181,13 +181,9 @@ const WORKER = {
         if (body && body.rotate) await auditLog(env, 'link', 'nieuwe agenda-link gemaakt');
         return json({ ok: true, url: url.origin + '/cal/' + tok + '.ics' }, 200, cors);
       }
-      // Eigen adres onthouden (voor meldingen en de link in de weekmail)
+      // Eigen adres onthouden (voor de knop in meldingen); dat van de website komt via /api/kanalen
       if (url.pathname === '/api/features' || url.pathname === '/api/push/subscribe') {
         if ((await getKv(env, 'self_origin')) !== url.origin) await setKv(env, 'self_origin', url.origin);
-        // Adres van de website (voor de link in de weekmail), uit de Referer: alles tot en met de laatste /
-        const base = /^https:\/\/[^/?#]+\/[^?#]*/.exec(request.headers.get('Referer') || '');
-        const site = base ? base[0].replace(/[^/]*$/, '') : null;
-        if (site && (await getKv(env, 'site_origin')) !== site) await setKv(env, 'site_origin', site);
       }
       if (url.pathname === '/api/lees' && request.method === 'GET') {
         return new Response(await leesBody(env, auth), { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors } });
@@ -278,7 +274,7 @@ const WORKER = {
         const sub = b && b.sub;
         if (!sub || !/^https:\/\//.test(sub.endpoint || '') || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return json({ ok: false, error: 'Ongeldig abonnement.' }, 400, cors);
         const all = await pushDevices(env), list = all.filter((x) => x.endpoint !== sub.endpoint), was = all.find((x) => x.endpoint === sub.endpoint);
-        list.push({ uit: (was && was.uit) || [], endpoint: String(sub.endpoint).slice(0, 600), keys: { p256dh: String(sub.keys.p256dh).slice(0, 200), auth: String(sub.keys.auth).slice(0, 60) }, added: isoLocal(Date.now()), label: String((b && b.label) || '').slice(0, 60) });
+        list.push({ uit: (was && was.uit) || [], stand: !!(was && was.stand), endpoint: String(sub.endpoint).slice(0, 600), keys: { p256dh: String(sub.keys.p256dh).slice(0, 200), auth: String(sub.keys.auth).slice(0, 60) }, added: isoLocal(Date.now()), label: String((b && b.label) || '').slice(0, 60) });
         await setKv(env, 'push_subs', JSON.stringify(list.slice(-10)));
         return json({ ok: true, devices: Math.min(list.length, 10) }, 200, cors);
       }

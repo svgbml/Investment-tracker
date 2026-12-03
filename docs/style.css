@@ -467,7 +467,7 @@ button.m-stat.clickable:active { background: var(--bg); }
 .legend-list .legend-row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 4px; border-top: 1px solid var(--rule); }
 .legend-list i { flex: none; }
 .hbars { display: flex; flex-direction: column; }
-.hbars .r { display: grid; grid-template-columns: 58px minmax(0, 1fr) 84px; align-items: center; gap: 10px; min-height: 34px; padding: 0 4px; border: 0; border-top: 1px solid var(--rule); background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.hbars .r { display: grid; grid-template-columns: 68px minmax(0, 1fr) 84px; align-items: center; gap: 10px; min-height: 34px; padding: 0 4px; border: 0; border-top: 1px solid var(--rule); background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .hbars .r:hover { background: var(--bg); }
 .hbars .tk { font-weight: 700; }
 .hbars .track { position: relative; height: 14px; }

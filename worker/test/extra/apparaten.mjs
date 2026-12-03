@@ -108,12 +108,14 @@ export default async ({ test, assert, req, jsonOf, kv, setKv, env, WM, W, reply,
     setKv('push_subs', '[]');
     assert.equal(await sendPush(env, { title: '@everyone Pie: € 1.250,50 inleggen?', body: 'Nu +€ 3,10 en 4,2% [klik](https://kwaad.test). Al 1.500 euro.' }), 1);
     assert.deepEqual(uit[0].allowed_mentions, { parse: [] });
-    assert.ok(!/1\.250|3,10|1\.500/.test(uit[0].content) && /4,2%/.test(uit[0].content), uit[0].content);
-    assert.ok(!uit[0].content.includes('[klik]('));
+    const alles = JSON.stringify(uit[0]);
+    assert.ok(!/1\.250|3,10|1\.500/.test(alles) && /4,2%/.test(alles), alles);
+    assert.ok(!alles.includes('[klik]('));
+    assert.ok(!uit[0].embeds[0].url, 'zonder bekend adres van de site geen link');
     await post('/api/kanalen', { id: 'discord', uit: ['koers'], bedragen: true });
     assert.equal(await sendPush(env, { title: 'AAPL', body: 'x', soort: 'koers' }), 0);
     await sendPush(env, { title: 'Saldo € 5,00', body: 'x', soort: 'geld' });
-    assert.match(uit[1].content, /€ 5,00/);
+    assert.match(uit[1].embeds[0].title, /€ 5,00/);
     assert.equal((await post('/api/kanalen/test', {})).ok, true);
     // De webhook is verwijderd in Discord: melden zonder het adres te noemen
     nep([[/discord\.com/, () => reply({ message: 'Unknown Webhook' }, 404)]]);
@@ -121,6 +123,84 @@ export default async ({ test, assert, req, jsonOf, kv, setKv, env, WM, W, reply,
     assert.ok(!t.ok && /nieuwe/.test(t.error) && !t.error.includes('http'));
     await post('/api/keys', { name: 'DISCORD_WEBHOOK', value: '' });
     setKv('src_health', '{}'); setKv('ext_errors', '{}'); setKv('kanalen', '{}');
+  });
+
+  await test('Discord: blokken met kleur en link naar de eigen site, binnen de grenzen van Discord', async () => {
+    leeg(); setKv('push_subs', '[]'); setKv('kanalen', '{}'); setKv('discord_tel', '{}'); setKv('site_adres', '');
+    await req('/api/keys', { method: 'POST', body: { name: 'DISCORD_WEBHOOK', value: HOOK } });
+    const was = env.ALLOWED_ORIGIN;
+    env.ALLOWED_ORIGIN = 'https://ik.example';
+    for (const fout of ['https://kwaad.test/x/', 'http://ik.example/x/', 'javascript:alert(1)', 'https://ik.example@kwaad.test/', 'https://a:b@ik.example/', 'x']) {
+      await req('/api/kanalen?site=' + encodeURIComponent(fout));
+      assert.equal(kv('site_adres'), '', fout);
+    }
+    await req('/api/kanalen?site=' + encodeURIComponent('https://ik.example/tracker/index.html?demo#x'));
+    assert.equal(kv('site_adres'), 'https://ik.example/tracker/');
+    const uit = [];
+    nep([[/discord\.com/, (u, i) => { uit.push(JSON.parse(i.body)); return new Response(null, { status: 204 }); }]]);
+    const { sendPush } = await import('../../src/meldingen.js');
+    await sendPush(env, { title: 'NVDA +5%', body: 'x', soort: 'koers', url: '#bedrijf/NVDA' });
+    const a = uit[0].embeds[0];
+    assert.equal(a.url, 'https://ik.example/tracker/#bedrijf/NVDA');
+    assert.ok(a.color > 0 && a.footer.text && uit[0].flags == null, 'flags 4 zou het blok verbergen');
+    await sendPush(env, { title: 'a', body: 'x', url: 'https://kwaad.test' });
+    assert.ok(!uit[1].embeds[0].url);
+    // Tien lange meldingen met alleen tekens die een streepje krijgen: samen onder 6000; elf worden één samenvatting
+    const lang = (n) => Array.from({ length: n }, () => ({ title: '*'.repeat(300), body: '*'.repeat(3000) + '€ 5,00', soort: 'bedrijf' }));
+    await sendPush(env, lang(10)); await sendPush(env, lang(11)); await sendPush(env, lang(1));
+    assert.deepEqual(uit.slice(2).map((x) => x.embeds.length), [10, 1, 1]);
+    for (const x of uit) {
+      assert.ok(x.embeds.reduce((n, e) => n + e.title.length + e.description.length + (e.footer ? e.footer.text.length : 0), 0) <= 6000);
+      assert.ok(x.embeds.every((e) => e.title.length <= 256 && e.description.length <= 4096));
+    }
+    env.ALLOWED_ORIGIN = was;
+    await post('/api/keys', { name: 'DISCORD_WEBHOOK', value: '' });
+    setKv('kanalen', '{}'); setKv('site_adres', ''); setKv('discord_tel', '{}');
+  });
+
+  await test('vaste stand: alleen op verzoek, één keer per uur, niet in stille uren, en buiten het logboek', async () => {
+    leeg(); setKv('alert_log', '[]'); setKv('discord_tel', '{}');
+    setKv('push_subs', [await sub('tel', []), await sub('pc', [])]);
+    const naar = [];
+    nep([[/push\.test/, (u, i) => { naar.push([u.split('/').pop(), i.headers]); return reply('', 201); }]]);
+    const { standMelding, kort } = await import('../../src/apparaten.js');
+    const at = (t) => new Date('2026-11-18T' + t + ':00Z');   // woensdag, wintertijd: een uur later in Amsterdam
+    // Een stand met een beweging, zodat er iets te melden is
+    await kort(env, true);
+    const c = JSON.parse(kv('kort_cache')); c.o.vandaagPct = 0.0123; c.o.bewegers = [['NVDA', 0.02]]; setKv('kort_cache', c);
+    await standMelding(env, at('13:10')); assert.equal(naar.length, 0, 'standaard uit');
+    const id = (await jsonOf(await req('/api/kanalen'))).apparaten[0].id;
+    const K = await post('/api/kanalen', { id, uit: [], stand: true });
+    assert.deepEqual(K.apparaten.map((x) => x.stand), [true, false]);
+    assert.equal((await post('/api/kanalen', { id, uit: [] })).apparaten[0].stand, true, 'een oude site zet hem niet uit');
+    for (const t of ['13:00', '13:20', '13:50', '03:10', '22:10']) await standMelding(env, at(t));
+    await standMelding(env, new Date('2026-11-21T13:10:00Z')); assert.equal(naar.length, 0, 'zaterdag');
+    await standMelding(env, at('13:10'));
+    assert.deepEqual(naar.map((x) => x[0]), ['tel']);
+    assert.equal(naar[0][1].Topic, 'stand'); assert.equal(naar[0][1].TTL, '3600');
+    await post('/api/settings', { alerts: { quietFrom: 13, quietTo: 16 } });
+    await standMelding(env, at('13:10')); assert.equal(naar.length, 1, 'stille uren');
+    await post('/api/settings', { alerts: {} });
+    setKv('stil_tot', String(Date.now() + 1e6)); await standMelding(env, at('13:10')); assert.equal(naar.length, 1, 'een dag stil');
+    c.o.vandaagPct = 0; setKv('kort_cache', c); setKv('stil_tot', '0');
+    await standMelding(env, at('13:10')); assert.equal(naar.length, 1, 'niets bewogen');
+    assert.equal(kv('alert_log'), '[]'); assert.equal(kv('alert_queue'), '[]');
+    setKv('push_subs', '[]'); setKv('kort_cache', '');
+  });
+
+  await test('widget: koersen en het volgende dividend, zonder bedragen als de code dat niet mag', async () => {
+    leeg(); setKv('kort_cache', '');
+    const ev = kv('events');
+    const over = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const div = (tk, n, o) => Object.assign({ ticker: tk, payDate: over(n), exDate: over(n - 9), estEur: 1.5, announced: true }, o);
+    setKv('events', { dividends: [div('LATER', 20), div('AAPL', 5), div('OUD', -5), div('VOLG', 2, { watch: true }), div('GOK', 1, { announced: false })] });
+    const met1 = (await post('/api/apparaten', { soort: 'kort', label: 'b', bedragen: true })).code, zonder1 = (await post('/api/apparaten', { soort: 'kort', label: 'c' })).code;
+    const a = await jsonOf(await req('/api/kort?token=' + met1, zonder)), b = await jsonOf(await req('/api/kort?token=' + zonder1, zonder));
+    assert.match(a.dividend, /^AAPL \d+ \S+ {2}€ 1,50$/); assert.match(b.dividend, /^AAPL \d+ \S+$/);
+    assert.ok(typeof a.koersen === 'string' && a.koersen && !/€/.test(a.koersen) && !('div' in a));
+    setKv('events', { dividends: [] }); setKv('kort_cache', '');
+    assert.equal((await jsonOf(await req('/api/kort?token=' + met1, zonder))).dividend, 'Geen dividend aangekondigd');
+    setKv('events', ev || 'null'); setKv('kort_cache', '');
   });
 
   await test('meldingen: per apparaat kiezen, ook in de bundel, en een dag stil vanuit de melding', async () => {

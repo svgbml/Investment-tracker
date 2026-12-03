@@ -2,7 +2,7 @@
 import { soortGroep } from './fondsen.js';
 import { ymdUTC } from './bronnen.js';
 import { getSettings } from './instellingen.js';
-import { discordAdres, soortVan, stilCode, stilTot, stuurDiscord, wil, kanaalConf } from './kanalen.js';
+import { DISCORD_BLOKKEN, discordAdres, kanaalConf, siteAdres, soortVan, stilCode, stilTot, stuurDiscord, wil } from './kanalen.js';
 import {
   ETF_RE, HOUR_MS, SYMBOL_MAP, TOTAL, featureFlags, fetch, getKv, hourStart, isoLocal, noteExtError, parts, setKv,
   srcBackup, srcFail, srcOk } from './kern.js';
@@ -79,22 +79,32 @@ function bundel(items) {
 // Stuurt een melding (of een lijst) naar alle apparaten en kanalen die deze soort willen; verlopen abonnementen
 // (404/410) worden opgeruimd
 async function sendPush(env, msgs) {
-  const items = [].concat(msgs), subs = await pushDevices(env);
+  const items = [].concat(msgs);
   let sent = 0;
-  try { const D = (await kanaalConf(env)).discord, m = bundel(items.filter((x) => wil(D, x.soort))); if (m) sent += await stuurDiscord(env, m); } catch (e) { console.error('discord', e); }
-  if (!subs.length) return sent;
+  try {
+    const D = (await kanaalConf(env)).discord, l = items.filter((x) => wil(D, x.soort));
+    if (l.length) sent += await stuurDiscord(env, l.length > DISCORD_BLOKKEN ? bundel(l) : l);
+  } catch (e) { console.error('discord', e); }
+  if (!(await pushDevices(env)).length) return sent;
   // Voor de knop "Een dag stil" in de melding (zie stilCode in kanalen.js)
   const origin = await getKv(env, 'self_origin'), stil = origin ? { u: origin + '/api/stil', c: await stilCode(env) } : null;
-  const keep = [];
-  for (const s of subs) {
+  return sent + await naarApparaten(env, (s) => {
     const msg = bundel(items.filter((x) => wil(s, x.soort)));
+    return msg && { title: String(msg.title || 'Investeringstracker').slice(0, 80), body: String(msg.body || '').slice(0, 300), url: msg.url || '', tag: msg.tag || '', urgent: !!msg.urgent, ...(stil ? { stil } : {}) };
+  });
+}
+// Versleutelt en stuurt per apparaat wat maak(apparaat) teruggeeft (niets: dat apparaat overslaan)
+async function naarApparaten(env, maak, kop) {
+  const subs = await pushDevices(env), keep = [];
+  let sent = 0;
+  for (const s of subs) {
+    const msg = maak(s);
     if (!msg) { keep.push(s); continue; }
-    const body = JSON.stringify({ title: String(msg.title || 'Investeringstracker').slice(0, 80), body: String(msg.body || '').slice(0, 300), url: msg.url || '', tag: msg.tag || '', ...(stil ? { stil } : {}) });
     try {
       const res = await fetch(s.endpoint, {
         method: 'POST',
-        headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: msg.urgent ? 'high' : 'normal', Authorization: await vapidHeader(env, s.endpoint) },
-        body: await encryptPush(s, body),
+        headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: msg.urgent ? 'high' : 'normal', Authorization: await vapidHeader(env, s.endpoint), ...kop },
+        body: await encryptPush(s, JSON.stringify(msg)),
       });
       if (res.status === 404 || res.status === 410) continue;
       keep.push(s);
@@ -351,14 +361,14 @@ async function weeklyMail(env, test) {
   if (amounts) lines.push('Accountwaarde: ' + nlEur(S.account) + ', netto gestort ' + nlEur(S.deposits));
   if (S.up.length) lines.push('Stijgers: ' + S.up.map(([tk, v]) => tk + ' ' + nlPct(v)).join(', '));
   if (S.down.length) lines.push('Dalers: ' + S.down.map(([tk, v]) => tk + ' ' + nlPct(v)).join(', '));
-  const site = (await getKv(env, 'site_origin')) || 'https://svgbml.github.io/Investment-tracker/';
+  const site = await siteAdres(env);
   const subject = 'Weekoverzicht ' + S.date + ': ' + nlPct(S.pct);
-  const text = lines.join('\n') + '\n\nBekijk alles: ' + site + '\n\nJe ontvangt deze mail omdat het weekoverzicht per e-mail aanstaat in je tracker (Instellingen > Koppelingen).';
+  const text = lines.join('\n') + (site ? '\n\nBekijk alles: ' + site : '') + '\n\nJe ontvangt deze mail omdat het weekoverzicht per e-mail aanstaat in je tracker (Instellingen > Koppelingen).';
   const html = '<div style="font-family:system-ui,sans-serif;font-size:15px;color:#14181F;max-width:520px">' +
     '<p style="color:#5B6472;margin:0">Weekoverzicht tot ' + esc(S.date) + '</p>' +
     '<p style="font-size:34px;font-weight:700;margin:6px 0;color:' + ((S.pct || 0) >= 0 ? '#0B7A4B' : '#B4311F') + '">' + esc(nlPct(S.pct)) + '</p>' +
     lines.slice(amounts ? 1 : 0).map((l) => '<p style="margin:4px 0">' + esc(l) + '</p>').join('') +
-    '<p style="margin-top:16px"><a href="' + esc(site) + '" style="color:#2B5BD7">Open de tracker</a></p>' +
+    (site ? '<p style="margin-top:16px"><a href="' + esc(site) + '" style="color:#2B5BD7">Open de tracker</a></p>' : '') +
     '<p style="color:#5B6472;font-size:12px">Je ontvangt deze mail omdat het weekoverzicht per e-mail aanstaat in je tracker. Uitzetten: Instellingen &gt; Koppelingen.</p></div>';
   let err = null;
   try {
@@ -432,5 +442,5 @@ async function flushAlerts(env, now) {
 
 export {
   ALERT_DEFAULTS, alert13F, alertDrift, alertEarnings, alertInsider, alertMoves, alertOnce, alertQueue, alertRatings,
-  alertRules, b64u, flushAlerts, nlEur, pushDevices, pushSubs, sendPush, vapidKeys, weeklyMail,
+  alertRules, b64u, flushAlerts, inQuiet, naarApparaten, nlEur, pushDevices, pushSubs, sendPush, vapidKeys, weeklyMail,
 };

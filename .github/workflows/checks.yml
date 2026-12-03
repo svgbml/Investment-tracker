@@ -65,6 +65,8 @@ jobs:
         run: node tools/check-demo.mjs
       - name: Alle pagina's openen (fouten in de console, overloop)
         run: node tools/smoke.mjs
+      - name: De vorm van een echte portefeuille (56 posities, kleine orders, korte reeksen)
+        run: node tools/test-vorm.mjs
       - name: Rekenwerk en opmaak
         run: node tools/test-reken.mjs
       - name: Site en Worker samen

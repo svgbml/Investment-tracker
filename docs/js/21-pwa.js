@@ -54,9 +54,8 @@ function syncUnread() {
     if (!demo) { try { localStorage.setItem(LS_SEEN, String(seen)); } catch (e) { /* niet erg */ } }
   }
   const n = Math.min(99, unreadCount(seen));
-  // Geen teller meer op het menu of het app-pictogram; het aantal staat nog wel op de pagina Vandaag
+  // Geen teller op het menu; het aantal staat op de pagina Vandaag. Het app-pictogram telt meldingen (57-android.js)
   $$('.pillnav a[data-page="news"], .m-tabs a[data-page="news"]').forEach((a) => { delete a.dataset.unread; a.removeAttribute('aria-label'); });
-  try { if (nav2.clearAppBadge) nav2.clearAppBadge().catch(() => {}); } catch (e) { /* niet ondersteund */ }
   return n;
 }
 

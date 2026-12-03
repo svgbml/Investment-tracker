@@ -188,9 +188,9 @@ function apTeken() {
     '<p class="muted small">Een rustig scherm met je totaal, de dag en de grootste bewegingen. Handig op een oude tablet; het scherm blijft aan. Voor een apparaat dat verder niets mag, maak je bij Privacy en veiligheid een QR-code voor het dashboard.</p>' +
     '<div class="dlg-actions" style="justify-content:flex-start"><button type="button" class="btn ghost" data-ap-wand="aan">Hier openen</button></div>');
   toon(apVak('ap-widget', 'install', 'Widget op je Android-telefoon'),
-    '<p class="muted small">Met de gratis app KWGT zet je je totaal en de verandering van vandaag op je beginscherm.</p><ol class="small ap-stap"><li>Maak hieronder de regel voor de widget en kopieer hem.</li><li>Installeer <a href="https://play.google.com/store/apps/details?id=org.kustom.widget" target="_blank" rel="noopener">KWGT</a>, houd je beginscherm ingedrukt, kies Widgets en zet een lege KWGT-widget neer.</li><li>Tik op de widget, voeg een Tekst-onderdeel toe en plak de regel in het veld Tekst.</li><li>Kies Opslaan. KWGT bepaalt zelf hoe vaak hij ververst.</li></ol>' +
+    '<p class="muted small">Met de gratis app KWGT zet je drie dingen op je beginscherm: je stand, je stijgers en dalers, en je volgende dividend.</p><ol class="small ap-stap"><li>Maak hieronder de regels en kopieer de regel van de widget die je wilt.</li><li>Installeer <a href="https://play.google.com/store/apps/details?id=org.kustom.widget" target="_blank" rel="noopener">KWGT</a>, houd je beginscherm ingedrukt, kies Widgets en zet een lege KWGT-widget neer.</li><li>Tik op de widget, voeg een Tekst-onderdeel toe en plak de regel in het veld Tekst.</li><li>Kies Opslaan. KWGT bepaalt zelf hoe vaak hij ververst.</li></ol>' +
     '<div class="alert-rules">' + apDagen + '<label class="check small"><input type="checkbox" data-ap-f="bedragen" checked> Met bedragen</label></div>' +
-    '<div class="dlg-actions" style="justify-content:flex-start"><button type="button" class="btn ghost" data-ap-widget>Regel maken</button></div><div class="ap-widget-uit"></div>');
+    '<div class="dlg-actions" style="justify-content:flex-start"><button type="button" class="btn ghost" data-ap-widget>Regels maken</button></div><div class="ap-widget-uit"></div>');
   if ('periodicSync' in (/** @type {any} */ (window).ServiceWorkerRegistration || {}).prototype || demo) {
     toon(apVak('ap-vers', 'install', 'Vers bij openen'),
       '<label class="check"><input type="checkbox" data-ap-vers' + (apVersAan() ? ' checked' : '') + '> De stand een paar keer per dag op de achtergrond ophalen</label>' +
@@ -208,7 +208,7 @@ async function apLaad() {
   apTeken();
   if (demo || sharedView || !isWorker() || !getToken()) return;
   const oud = (id) => (err) => { const el = /** @type {any} */ ($(id)); if (el) el._h = null; if (el) el.innerHTML = '<p class="small loss">' + esc(foutTekst('Dit kon niet worden geladen', err, 'Werk je Worker bij als dit blijft.')) + '</p>'; };
-  const links = workerCall('/api/apparaten', { method: 'GET' }).then((j) => { apInfo = j; }), kan = workerCall('/api/kanalen', { method: 'GET' }).then((j) => { apKan = j; });
+  const links = workerCall('/api/apparaten', { method: 'GET' }).then((j) => { apInfo = j; }), kan = workerCall('/api/kanalen?site=' + encodeURIComponent(location.origin + location.pathname), { method: 'GET' }).then((j) => { apKan = j; });
   await Promise.allSettled([links, kan, workerCall('/api/share', { method: 'GET' }).then((j) => { shareExtra = j; })]);
   apTeken();
   links.then(() => renderLinks()).catch(oud('ap-lees'));
@@ -232,12 +232,13 @@ apKlik('data-ap-intrek', async (id, b, say) => {
 });
 apKlik('data-ap-widget', async (x, b, say, box) => {
   const r = demo ? { code: 'voorbeeld', lees: apInfo && apInfo.lees } : await apPost('/api/apparaten', Object.assign({ soort: 'kort', label: 'Widget' }, apKeuze(box)));
-  const regel = '$wg("' + (demo ? 'https://voorbeeld.workers.dev' : workerOrigin()) + '/api/kort?token=' + r.code + '", json, ".tekst")$';
+  // Kustom leest het antwoord van de Worker met JSONPath: https://docs.kustom.rocks/docs/reference/functions/wg/
+  const regel = (veld) => '$wg("' + (demo ? 'https://voorbeeld.workers.dev' : workerOrigin()) + '/api/kort?token=' + r.code + '", json, ".' + veld + '")$';
   if (apInfo) apInfo.lees = r.lees;
   apTeken();
   const uit = box.querySelector('.ap-widget-uit');
-  if (uit) uit.innerHTML = String(tpl`<div class="key-in"><input type="text" readonly value="${regel}" aria-label="Regel voor de widget"><button type="button" class="btn ghost" data-ap-kopie="${regel}">Kopiëren</button></div>`);
-  say(demo ? 'Voorbeeld: deze regel werkt niet.' : 'Je ziet deze regel maar één keer. De code erin kan alleen een paar getallen lezen; intrekken kan bij Privacy en veiligheid.');
+  if (uit) uit.innerHTML = [['Je stand', 'tekst'], ['Stijgers en dalers', 'koersen'], ['Volgend dividend', 'dividend']].map(([naam, veld]) => String(tpl`<p class="small ap-regel"><b>${naam}</b></p><div class="key-in"><input type="text" readonly value="${regel(veld)}" aria-label="Regel voor de widget ${naam}"><button type="button" class="btn ghost" data-ap-kopie="${regel(veld)}">Kopiëren</button></div>`)).join('');
+  say(demo ? 'Voorbeeld: deze regels werken niet.' : 'Je ziet deze regels maar één keer. De code erin kan alleen een paar getallen lezen; intrekken kan bij Privacy en veiligheid.');
 });
 
 // ---------- Instellingen: welke melding waarheen, en een dag stil ----------
@@ -247,7 +248,8 @@ function apKanalen(toon) {
     K.soorten.map(([k, l]) => '<label class="check small"><input type="checkbox" data-ap-soort="' + esc(k) + '"' + (o.uit.includes(k) ? '' : ' checked') + '> ' + esc(l) + '</label>').join('') + (extra || '') + '</div></details>';
   toon(apVak('ap-kan', 'push', 'Welke melding waarheen', 'quiet-body'), !K ? '<p class="muted small">Bezig met laden…</p>'
     : '<p class="muted small">Standaard krijgt elk apparaat alles. Vink uit wat je ergens niet wilt.</p>' +
-      K.apparaten.map((a) => rij(a.id, a.label, a)).join('') +
+      K.apparaten.map((a) => rij(a.id, a.label, a, '<label class="check small"><input type="checkbox" data-ap-stand' + (a.stand ? ' checked' : '') + '> Stand als vaste melding</label>')).join('') +
+      (K.apparaten.length ? '<p class="muted small">De vaste melding is stil en vervangt zichzelf elk uur tijdens de handelsdagen, behalve in je stille uren. Bedragen staan er alleen in als je ze op dat apparaat toont (het oog). Je kunt hem wegvegen; het volgende uur komt hij terug.</p>' : '') +
       (K.discord.aan ? rij('discord', 'Discord', K.discord, '<label class="check small"><input type="checkbox" data-ap-bedragen' + (K.discord.bedragen ? ' checked' : '') + '> Met bedragen in euro</label>')
         : '<p class="muted small">Wil je meldingen ook in Discord? Plak een webhook bij Koppelingen.</p>') +
       (K.apparaten.length || K.discord.aan ? '' : '<p class="muted small">Er is nog geen apparaat aangemeld voor meldingen.</p>') +
@@ -260,10 +262,10 @@ document.addEventListener('change', async (e) => {
   if (!d) return;
   const st = d.closest('.ap-vak').querySelector('.ap-st');
   const uit = /** @type {HTMLInputElement[]} */ ([...d.querySelectorAll('[data-ap-soort]')]).filter((x) => !x.checked).map((x) => x.dataset.apSoort);
-  const b = /** @type {HTMLInputElement|null} */ (d.querySelector('[data-ap-bedragen]'));
+  const b = /** @type {HTMLInputElement|null} */ (d.querySelector('[data-ap-bedragen]')), s = /** @type {HTMLInputElement|null} */ (d.querySelector('[data-ap-stand]'));
   try {
     if (demo) { st.textContent = AP_DEMO; return; }
-    const j = await apPost('/api/kanalen', { id: d.dataset.apKan, uit, bedragen: !!(b && b.checked) });
+    const j = await apPost('/api/kanalen', { id: d.dataset.apKan, uit, bedragen: !!(b && b.checked), stand: !!(s && s.checked) });
     apKan = j; st.textContent = 'Opgeslagen.';   // niet opnieuw tekenen: de lijst blijft open
   } catch (err) { st.textContent = foutTekst('De keuze kon niet worden opgeslagen', err); t.checked = !t.checked; }
 });
@@ -271,7 +273,7 @@ apKlik('data-ap-disc', async (x, b, say) => { if (demo) { say(AP_DEMO); return; 
 apKlik('data-ap-stil', async (aan, b, say) => { if (demo) { say(AP_DEMO); return; } apKan = await apPost('/api/kanalen', { stil: !!aan }); apTeken(); });
 
 // Koppelingen: Discord, en een opmerking als de Trading 212-sleutel meer mag dan nodig is
-LINKS.push({ id: 'discord', title: 'Discord (meldingen, optioneel)', need: 'webhook', what: 'Stuurt je meldingen ook naar een kanaal in Discord. Maak in Discord een webhook (kanaalinstellingen, Integraties, Webhooks) en plak het adres hier. Standaard gaan er geen bedragen mee; welke meldingen je krijgt en een testbericht staan bij Meldingen.',
+LINKS.push({ id: 'discord', title: 'Discord (meldingen, optioneel)', need: 'webhook', what: 'Stuurt je meldingen ook naar een kanaal in Discord. Maak in Discord een webhook (kanaalinstellingen, Integraties, Webhooks) en plak het adres hier. Elke melding krijgt een kleur per soort en een link naar je site. Standaard gaan er geen bedragen mee; welke meldingen je krijgt en een testbericht staan bij Meldingen.',
   keys: [['DISCORD_WEBHOOK', 'Webhook-adres']], href: 'https://support.discord.com/hc/nl/articles/228383668' });
 LINK_SOURCES.discord = ['discord'];
 /** @type {any} */ (SOURCE_NAMES).discord = 'Discord';
