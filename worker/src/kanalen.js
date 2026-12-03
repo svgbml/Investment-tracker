@@ -12,7 +12,7 @@ const SOORTEN = {
   geld: ['Inleg, verdeling en pies', ['deposit', 'cash', 'drift', 'piebuy', 'piedrift', 'piesrc']],
   pf: ['Je hele portefeuille', ['pfdd', 'pfrec', 'ath']],
   week: ['Weekoverzicht', ['week']],
-  tracker: ['Storingen van je tracker', ['watchdog', 'db', 'd1']],
+  tracker: ['Storingen van je tracker', ['watchdog', 'db', 'd1', 'stil', 'stilweer', 'rek']],
   overig: ['Overige meldingen', []],
 };
 const soortVan = (key) => { const k = String(key).split('|')[0]; return Object.keys(SOORTEN).find((s) => SOORTEN[s][1].includes(k)) || 'overig'; };
