@@ -125,6 +125,13 @@ function derive() {
   if (cn && isNum(cn.cash) && isNum(cnT) && (!lw || cnT >= lw.t)) { m.cash = cn.cash; m.cashAt = cnT; m.cashParts = cn.parts || null; m.cashT212 = isNum(cn.t212) ? cn.t212 : null; }
   else { m.cash = lw && isNum(lw.cash) ? lw.cash : null; m.cashAt = lw ? lw.t : null; m.cashParts = null; m.cashT212 = null; }
   m.accountNow = m.totalValue + (m.cash || 0);
+  // Netto gestort en resultaat van nu; een oudere Worker geeft alleen de weekmeting
+  m.netDep = cn && isNum(cn.dep) ? cn.dep : lw && isNum(lw.netDeposits) ? lw.netDeposits : null;
+  m.result = isNum(m.netDep) ? m.accountNow - m.netDep : null;
+  m.resultPct = m.netDep > 0 ? m.result / m.netDep : null;
+  // De weekmetingen plus wat er sinds de laatste week gestort is, voor alles wat stortingen optelt
+  const nieuw = lw && isNum(m.netDep) && isNum(lw.netDeposits) ? m.netDep - lw.netDeposits : 0;
+  m.weeksNow = Math.abs(nieuw) >= 0.01 ? m.weeks.concat([{ t: Math.max(Date.now(), lw.t + HOUR), date: new Date().toISOString(), accountValue: m.accountNow, netDeposits: m.netDep, newDeposits: nieuw, cash: m.cash }]) : m.weeks;
   // Verloop van het vrije saldo, bij elke meting bijgehouden zodra het verandert: [tijd in ms, saldo]
   // Stortingen en opnames met hun tijdstip (Worker, kv deposits): storting positief, opname negatief
   m.deposits = (((data.ext2 || {}).deposits) || []).filter((x) => Array.isArray(x) && isNum(x[0]) && isNum(x[1]) && x[1] !== 0).map((x) => ({ t: x[0], v: x[1] })).sort((a, b) => a.t - b.t);
@@ -409,6 +416,8 @@ function netDepAt(t) {
   const W = M.weeks.filter((w) => isNum(w.netDeposits));
   const D = M.deposits || [];
   const sumD = (a, b) => D.reduce((s, x) => (x.t > a && x.t <= b ? s + x.v : s), 0);
+  // De Worker houdt het bedrag van nu en alle stortingen bij: dan terugrekenen
+  if (D.length && data.cashNow && isNum(data.cashNow.dep)) return M.netDep - sumD(t, Infinity);
   if (!W.length) return D.length ? sumD(-Infinity, t) : null;
   let w = null;
   for (const x of W) { if (x.t <= t) w = x; else break; }
@@ -430,12 +439,13 @@ function ptSpan(pts) {
   return g >= 20 * HOUR ? DAY : g >= 50 * 60000 ? HOUR : 0;
 }
 // Vrij saldo optellen bij een reeks van je beleggingen; zonder bekend saldo blijft de reeks zoals hij is
+// Het saldo op de laatste meting van dat uur of die dag (elke 10 minuten): een verkoop daarna telt pas in het volgende punt
 function withCash(pts, span) {
   const K = cashModel();
   if (!K || !pts.length) return pts;
   const sp = span == null ? ptSpan(pts) : span;
   const cap = isNum(M.lastT) ? M.lastT : Infinity;
-  return pts.map((p) => (isNum(p.v) ? Object.assign({}, p, { v: Math.round((p.v + K.at(Math.max(p.t, Math.min(p.t + sp - 1, cap)))) * 100) / 100 }) : p));
+  return pts.map((p) => (isNum(p.v) ? Object.assign({}, p, { v: Math.round((p.v + K.at(Math.max(p.t, Math.min(p.t + sp - 10 * 60e3, cap)))) * 100) / 100 }) : p));
 }
 
 // Lijn van de grote grafiek: je beleggingen plus je vrije saldo. Een aan- of verkoop verschuift alleen geld tussen die

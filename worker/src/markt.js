@@ -756,8 +756,8 @@ async function twelveDaily(env, sym) {
   return b.values.map((v) => [String(v.datetime).slice(0, 10), numOrNull(v.close)]).filter((x) => x[1] != null).sort((a, c) => a[0].localeCompare(c[0]));
 }
 
-// ---------- Economische agenda: publicatiedata van inflatie, banen, bbp en de Fed (FRED, met sleutel) ----------
-const ECON_RE = /^(Consumer Price Index|Employment Situation|Gross Domestic Product|FOMC Press Release|Personal Income and Outlays|Producer Price Index)/i;
+// ---------- Economische agenda: publicatiedata van inflatie, banen en bbp (FRED, met sleutel) ----------
+const ECON_RE = /^(Consumer Price Index|Employment Situation|Gross Domestic Product|Personal Income and Outlays|Producer Price Index)/i;
 async function econCalendar(env) {
   if (!env.FRED_KEY) return 0;
   const from = ymdUTC(Date.now()), to = ymdUTC(Date.now() + 75 * 864e5);

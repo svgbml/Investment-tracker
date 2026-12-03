@@ -69,7 +69,7 @@ function ledgerItems() {
   M.tx.list.forEach((x) => out.push({ t: x.t, kind: x.side === 'SELL' ? 'verkoop' : x.kind && x.kind !== 'TRADE' ? 'overig' : 'koop', tk: x.tk, text: (x.qty ? N4.format(x.qty) + ' × ' + money(x.price, x.cur) : x.name || ''), v: x.side === 'SELL' ? x.net : -x.net, fee: (x.feeFx || 0) + (x.feeOther || 0) }));
   M.ev.received.forEach((d) => out.push({ t: d.t, kind: 'dividend', tk: d.ticker, text: d.perShare ? money(d.perShare, curOfTk(d.ticker)) + ' per aandeel' : 'dividend', v: d.amount }));
   ((data.ext2 && data.ext2.interest) || []).forEach((d) => { const t = ymd(d.date); if (t != null) out.push({ t, kind: 'rente', tk: '', text: 'rente over vrij saldo', v: d.amount }); });
-  M.weeks.forEach((w) => { if (isNum(w.newDeposits) && Math.abs(w.newDeposits) >= 0.01) out.push({ t: w.t, kind: w.newDeposits > 0 ? 'storting' : 'opname', tk: '', text: 'netto in de week tot ' + fDM.format(w.t), v: w.newDeposits }); });
+  M.weeksNow.forEach((w) => { if (isNum(w.newDeposits) && Math.abs(w.newDeposits) >= 0.01) out.push({ t: w.t, kind: w.newDeposits > 0 ? 'storting' : 'opname', tk: '', text: 'netto in de week tot ' + fDM.format(w.t), v: w.newDeposits }); });
   return out.sort((a, b) => b.t - a.t);
 }
 function ledgerFiltered() {

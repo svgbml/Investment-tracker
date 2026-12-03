@@ -52,6 +52,7 @@ async function alertEvents(env, out) {
 
 // Ontvangen dividenden komen uit Trading 212. Aankomende kwartaalcijfers en dividenden komen van
 // Financial Modeling Prep (gratis sleutel, 250 verzoeken per dag); per aandeel 2 verzoeken.
+const EV_CALLS = 26, EV_DAYS = 3;   // verzoeken per ronde, en na hoeveel dagen een aandeel weer aan de beurt is
 async function refreshEvents(env) {
   const today = parts(new Date()).day;
   const out = { updated: isoLocal(Date.now()), fmp: !!env.FMP_KEY, errors: [], received: [], earnings: [], dividends: [], lastEarnings: [], splits: [] };
@@ -79,10 +80,17 @@ async function refreshEvents(env) {
   let prev = null;
   try { prev = JSON.parse((await getKv(env, 'events')) || 'null'); } catch (e) { prev = null; }
   const failed = new Set();
+  // Hoogstens 50 externe verzoeken per aanroep: de aandelen die het langst niet aan de beurt waren eerst, de rest houdt
+  // de vorige gegevens en komt de volgende ronde (events_meer, zie index.js)
+  const at = Object.assign({}, prev && prev.at), tried = new Set();
+  let left = EV_CALLS, fmpDown = false, reserve = 0;   // reserve: verzoeken die Finnhub hieronder nog nodig heeft
   const watchList = (await watchStocks(env)).filter((w) => !held.some((h) => (SYMBOL_MAP[h.ticker] || h.ticker) === w.symbol))
     .map((w) => ({ ticker: w.ticker, name: w.symbol, qty: 0, value: 0, eurPerUnit: null, etf: false, watch: true }));
+  const stocks = held.filter((x) => !x.etf).concat(watchList).sort((a, b) => String(at[a.ticker] || '').localeCompare(String(at[b.ticker] || '')));
   if (env.FMP_KEY) {
-    for (const h of held.filter((x) => !x.etf).concat(watchList)) {
+    for (const h of stocks) {
+      if (left - reserve < 2 || fmpDown) { failed.add(h.ticker); continue; }
+      tried.add(h.ticker); at[h.ticker] = today; left--;
       const sym = SYMBOL_MAP[h.ticker] || h.ticker;
       try {
         const er = await fmp(env, '/earnings?symbol=' + encodeURIComponent(sym));
@@ -92,7 +100,14 @@ async function refreshEvents(env) {
           epsEst: numOrNull(fut[0].epsEstimated), revEst: numOrNull(fut[0].revenueEstimated) });
         if (past[0]) out.lastEarnings.push({ ticker: h.ticker, date: past[0].date, eps: numOrNull(past[0].epsActual),
           epsEst: numOrNull(past[0].epsEstimated), rev: numOrNull(past[0].revenueActual), revEst: numOrNull(past[0].revenueEstimated) });
-      } catch (e) { out.errors.push(sym + ' cijfers: ' + e.message); failed.add(h.ticker); if (/limiet|401|403/.test(e.message)) { held.forEach((x) => failed.add(x.ticker)); break; } }
+      } catch (e) {
+        failed.add(h.ticker);
+        // Niet in het gratis abonnement (402): het dividend dan ook niet, en Finnhub hieronder geeft de datum
+        if (/402/.test(e.message)) { reserve++; continue; }
+        out.errors.push(sym + ' cijfers: ' + e.message);
+        if (/limiet|401|403/.test(e.message)) { fmpDown = true; continue; }
+      }
+      left--;
       try {
         const dv = await fmp(env, '/dividends?symbol=' + encodeURIComponent(sym));
         const per = (x) => numOrNull(x.dividend != null ? x.dividend : x.adjDividend);
@@ -114,11 +129,11 @@ async function refreshEvents(env) {
             perShare: per(last), frequency: last.frequency || null,
             estEur: h.eurPerUnit ? r2(per(last) * h.qty * h.eurPerUnit) : null, announced: false });
         }
-      } catch (e) { out.errors.push(sym + ' dividend: ' + e.message); failed.add(h.ticker); if (/limiet|401|403/.test(e.message)) { held.forEach((x) => failed.add(x.ticker)); break; } }
+      } catch (e) { failed.add(h.ticker); if (!/402/.test(e.message)) out.errors.push(sym + ' dividend: ' + e.message); if (/limiet|401|403/.test(e.message)) fmpDown = true; }
     }
   }
   // Aangekondigde aandelensplitsingen (idee 12): één verzoek voor de komende 75 dagen, alleen je aandelen en je volglijst
-  if (env.FMP_KEY && failed.size < held.length + watchList.length) {
+  if (env.FMP_KEY && !fmpDown) {
     try {
       const to = new Date(Date.now() + 75 * 864e5).toISOString().slice(0, 10);
       const want = new Map(held.concat(watchList).map((h) => [SYMBOL_MAP[h.ticker] || h.ticker, h]));
@@ -133,13 +148,14 @@ async function refreshEvents(env) {
   } else out.splits = ((prev && prev.splits) || []).filter((x) => x.date >= today);
   // Reserve: datum en verwachting van de volgende kwartaalcijfers van Finnhub, voor aandelen waarvoor FMP niets gaf
   if (env.FINNHUB_KEY) {
-    const need = held.filter((x) => !x.etf).concat(watchList).filter((h) => (!env.FMP_KEY || failed.has(h.ticker)) && !out.earnings.some((e) => e.ticker === h.ticker)).slice(0, 15);
+    const need = stocks.filter((h) => (!env.FMP_KEY || fmpDown || (tried.has(h.ticker) && failed.has(h.ticker))) && !out.earnings.some((e) => e.ticker === h.ticker)).slice(0, Math.min(15, left));
     const to = new Date(Date.now() + 100 * 864e5).toISOString().slice(0, 10);
     let used = 0;
     for (const h of need) {
       const sym = SYMBOL_MAP[h.ticker] || h.ticker;
       const r = await getJson(FINNHUB_BASE + '/calendar/earnings?from=' + today + '&to=' + to + '&symbol=' + encodeURIComponent(sym) + '&token=' + encodeURIComponent(env.FINNHUB_KEY));
       if (r.status === 429) break;
+      at[h.ticker] = today;
       const list = ((r.ok && r.body && r.body.earningsCalendar) || []).filter((x) => x.date && x.date >= today).sort((a, b) => a.date.localeCompare(b.date));
       if (list[0]) {
         out.earnings.push({ ticker: h.ticker, symbol: sym, date: list[0].date, epsEst: numOrNull(list[0].epsEstimate), revEst: numOrNull(list[0].revenueEstimate), src: 'finnhub' });
@@ -154,6 +170,10 @@ async function refreshEvents(env) {
       (prev[k] || []).forEach((x) => { if (failed.has(x.ticker) && !out[k].some((y) => y.ticker === x.ticker && y.date === x.date)) out[k].push(x); });
     });
   }
+  out.earnings = out.earnings.filter((x) => x.date >= today);
+  out.at = Object.fromEntries(stocks.filter((h) => at[h.ticker]).map((h) => [h.ticker, at[h.ticker]]));
+  const oud = parts(new Date(Date.now() - EV_DAYS * 864e5)).day;
+  await setKv(env, 'events_meer', !fmpDown && stocks.some((h) => (at[h.ticker] || '') < oud) ? '1' : '');
   out.earnings.sort((a, b) => a.date.localeCompare(b.date));
   try {
     const last = (await getKv(env, 'etf_updated')) || '';

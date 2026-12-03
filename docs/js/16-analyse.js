@@ -76,7 +76,7 @@ function xirrOf(flows) {
 
 // Hele account: begin met de eerste weekwaarde, dan elke storting, eind = accountwaarde nu
 function accountFlows() {
-  const W = M.weeks.filter((w) => isNum(w.accountValue));
+  const W = M.weeksNow.filter((w) => isNum(w.accountValue));
   if (W.length < 2) return null;
   const f = [{ t: W[0].t, v: -W[0].accountValue }];
   W.slice(1).forEach((w) => { if (isNum(w.newDeposits) && w.newDeposits) f.push({ t: w.t, v: -w.newDeposits }); });
@@ -85,7 +85,7 @@ function accountFlows() {
 }
 // Tijdgewogen rendement van de account uit de weekmetingen (stortingen tellen niet mee)
 function accountTwr() {
-  const W = M.weeks.filter((w) => isNum(w.accountValue));
+  const W = M.weeksNow.filter((w) => isNum(w.accountValue));
   if (W.length < 2) return null;
   let idx = 1;
   W.slice(1).forEach((w, i) => {
@@ -154,7 +154,7 @@ function benchPts(k) {
 }
 function benchModel(k) {
   const pts = benchPts(k);
-  const W = M.weeks.filter((w) => isNum(w.accountValue));
+  const W = M.weeksNow.filter((w) => isNum(w.accountValue));
   if (pts.length < 20 || W.length < 2) return null;
   const i0 = W.findIndex((w) => w.t >= pts[0].t - 3 * DAY);
   if (i0 < 0 || i0 > W.length - 2) return null;
@@ -499,7 +499,7 @@ function periodStats(k) {
   const line = [{ i: 0, v: 0 }];
   R.forEach((p, i) => { idx *= 1 + p.r; peak = Math.max(peak, idx); mdd = Math.min(mdd, idx / peak - 1); line.push({ i: i + 1, v: idx - 1 }); });
   const best = R.reduce((x, p) => (!x || p.r > x.r ? p : x), null), worst = R.reduce((x, p) => (!x || p.r < x.r ? p : x), null);
-  const dep = sum(M.weeks.filter((w) => w.t >= a && w.t <= b && isNum(w.newDeposits)).map((w) => w.newDeposits));
+  const dep = sum(M.weeksNow.filter((w) => w.t >= a && w.t <= b && isNum(w.newDeposits)).map((w) => w.newDeposits));
   const div = sum(M.ev.received.filter((d) => d.t >= a && d.t <= b).map((d) => d.amount));
   return { label, ret: idx - 1, vol: R.length > 4 ? stdev(R.map((p) => p.r)) * Math.sqrt(252) : null, mdd, best, worst, dep, div, n: R.length, line };
 }
@@ -619,11 +619,11 @@ function wrappedModel(Y) {
   const top = cm && cm.rows.length ? cm.rows[0] : null;
   const divs = sum(M.ev.received.filter((d) => d.t >= a && d.t < b).map((d) => d.amount));
   const dep = new Map();
-  M.weeks.filter((w) => w.t >= a && w.t < b && isNum(w.newDeposits) && w.newDeposits > 0).forEach((w) => dep.set(new Date(w.t).getMonth(), true));
+  M.weeksNow.filter((w) => w.t >= a && w.t < b && isNum(w.newDeposits) && w.newDeposits > 0).forEach((w) => dep.set(new Date(w.t).getMonth(), true));
   let streak = 0, run = 0;
   for (let m = 0; m < 12; m++) { if (dep.has(m)) { run++; streak = Math.max(streak, run); } else run = 0; }
   const trades = M.tx.trades.filter((x) => x.t >= a && x.t < b).length;
-  return { Y, ret, best, worst, top, divs, streak, trades, deposited: sum(M.weeks.filter((w) => w.t >= a && w.t < b && isNum(w.newDeposits)).map((w) => w.newDeposits)) };
+  return { Y, ret, best, worst, top, divs, streak, trades, deposited: sum(M.weeksNow.filter((w) => w.t >= a && w.t < b && isNum(w.newDeposits)).map((w) => w.newDeposits)) };
 }
 function wrappedTile() {
   const ys = [...new Set(twrReturns(TOTAL).map((p) => new Date(p.t).getFullYear()))].sort((a, b) => b - a);
@@ -956,7 +956,7 @@ function box3Compare(Y) {
   const start = peil ? peil.total : wBefore ? wBefore.accountValue : null;
   const wEnd = b <= Date.now() ? (M.weeks.filter((w) => w.t <= b + 3 * DAY).pop() || null) : null;
   const end = b <= Date.now() ? (wEnd ? wEnd.accountValue : null) : M.accountNow;
-  const dep = sum(M.weeks.filter((w) => w.t > a && w.t <= b && isNum(w.newDeposits)).map((w) => w.newDeposits));
+  const dep = sum(M.weeksNow.filter((w) => w.t > a && w.t <= b && isNum(w.newDeposits)).map((w) => w.newDeposits));
   if (!isNum(start) || !isNum(end)) return null;
   const actual = end - start - dep;
   const p = box3Params(), k = anState.b3Partner ? 2 : 1;

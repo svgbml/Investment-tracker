@@ -585,6 +585,7 @@ function makeDemoData() {
     const hist = [[firstDay, c]];
     cashSteps.forEach((x) => { c = r2(c + x.d); hist.push([x.t, c]); });
     cashNow.hist = hist;
+    cashNow.dep = weeks[weeks.length - 1].netDeposits;
     // Stortingen met hun tijdstip (de Worker bewaart ze uit de transactiegeschiedenis van Trading 212): vrijdagavond vóór de weekmeting
     extraDemo.ext2.deposits = cashSteps.filter((x) => x.dep).map((x) => [x.t, x.d]);
   }

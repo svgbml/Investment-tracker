@@ -510,9 +510,7 @@ function feeDragModel() {
   tr.forEach((x) => { const y = new Date(x.t).getFullYear(); const o = byYear.get(y) || { y, fee: 0, fx: 0, vol: 0, n: 0 }; o.fee += fee(x); o.fx += isNum(x.feeFx) ? x.feeFx : 0; o.vol += x.net; o.n++; byYear.set(y, o); });
   let acc = 0;
   const cum = tr.slice().sort((a, b) => a.t - b.t).map((x) => { acc += fee(x); return { t: x.t, v: acc }; });
-  const W = M.weeks.filter((w) => isNum(w.totalResult));
-  const result = W.length ? W[W.length - 1].totalResult : null;
-  const dep = W.length && isNum(W[W.length - 1].netDeposits) ? W[W.length - 1].netDeposits : null;
+  const result = M.result, dep = M.netDep;
   const years = tr.length ? Math.max(0.25, (Date.now() - Math.min(...tr.map((x) => x.t))) / (365.25 * DAY)) : null;
   return { tr, totFee, totFx, byYear: [...byYear.values()].sort((a, b) => b.y - a.y), cum, result, dep, years,
     perYear: isNum(years) && years > 0 ? totFee / years : null, dragPct: isNum(dep) && dep > 0 && isNum(years) && years > 0 ? (totFee / years) / dep : null };
@@ -681,11 +679,9 @@ document.addEventListener('input', (e) => {
 
 // ---------- 43. Analyse als rapport afdrukken (de browser maakt er een pdf van) ----------
 function reportHead() {
-  const W = M.weeks.filter((w) => isNum(w.accountValue));
-  const last = W.length ? W[W.length - 1] : null;
   return '<div class="report-head" aria-hidden="true">' +
     '<p><b>' + esc('Rapport van ' + new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }).format(Date.now())) + '</b></p>' +
-    '<p>' + esc('Accountwaarde ' + eur(M.accountNow) + (last && isNum(last.totalResult) ? ' · totaal resultaat ' + seur(last.totalResult) : '') + ' · ' + M.companies.length + ' posities') + '</p>' +
+    '<p>' + esc('Accountwaarde ' + eur(M.accountNow) + (isNum(M.result) ? ' · totaal resultaat ' + seur(M.result) : '') + ' · ' + M.companies.length + ' posities') + '</p>' +
     '<p class="report-note">Eigen overzicht uit de Investeringstracker. Getallen komen van Trading 212 en de gekoppelde bronnen en kunnen afwijken van je jaaroverzicht. Geen beleggingsadvies.</p></div>';
 }
 function startReport() {

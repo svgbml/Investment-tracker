@@ -182,7 +182,7 @@ async function buildData(env) {
     weeks,
     positionsDate,
     positions,
-    cashNow: await cashNowOf(env),
+    cashNow: await (async () => { const c = await cashNowOf(env), d = await getKv(env, 'net_dep'); return c && d ? Object.assign(c, { dep: Number(d) }) : c; })(),
     today,
     newsFlash: await (async () => { try { return flashBreakingNow(JSON.parse((await getKv(env, 'news_flash')) || '{}').items || []); } catch (e) { return []; } })(),
   };

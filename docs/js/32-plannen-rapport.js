@@ -41,8 +41,8 @@ function plCore() {
   const total = M.accountNow || 0;
   const goals = G.map((g) => { const have = total * (g.share || 0) / 100; return { g, have, pct: g.target > 0 ? have / g.target : null, done: have >= g.target }; });
   const now = new Date(), m0 = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-  // Gestort deze maand: de stortingen uit de weekmetingen sinds het begin van de maand
-  const dep = sum(M.weeks.filter((w) => w.t >= m0 && isNum(w.newDeposits) && w.newDeposits > 0).map((w) => w.newDeposits));
+  // Gestort deze maand: de stortingen sinds het begin van de maand
+  const dep = sum(M.weeksNow.filter((w) => w.t >= m0 && isNum(w.newDeposits) && w.newDeposits > 0).map((w) => w.newDeposits));
   let F = { total: 0, months: [], info: [], pays: [] };
   try { F = divForecast(); } catch (e) { /* geen dividendgegevens */ }
   const D = typeof driftModel === 'function' ? driftModel() : null;

@@ -129,7 +129,7 @@ function targetTile() {
 }
 
 function monthlyGuess() {
-  const W = M.weeks.filter((w) => isNum(w.netDeposits));
+  const W = M.weeksNow.filter((w) => isNum(w.netDeposits));
   if (W.length < 2) return 0;
   const last = W[W.length - 1];
   const from = W.filter((w) => w.t <= last.t - 85 * DAY).pop() || W[0];

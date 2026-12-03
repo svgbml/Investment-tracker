@@ -785,7 +785,7 @@ document.addEventListener('click', async (e) => {
 // =====================================================================
 // ---------- Inleg per maand: gestort tegenover je plan ----------
 function depositMonths() {
-  const W = M.weeks.filter((w) => isNum(w.newDeposits));
+  const W = M.weeksNow.filter((w) => isNum(w.newDeposits));
   const by = new Map();
   W.forEach((w) => { const d = new Date(w.t); const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); by.set(k, (by.get(k) || 0) + w.newDeposits); });
   const out = [];
@@ -805,7 +805,7 @@ function depositTile() {
     '<div style="margin-top:12px">' + bars(ms.map((m) => ({ v: m.v, color: monthly && m.v >= monthly * 0.9 ? C.gain : C.soft, tip: fMonY.format(m.t) + ': ' + eur(m.v) + (monthly ? ' van ' + eur(monthly) : '') })), true) +
     barLabels(ms.map((m) => fMon.format(m.t).replace('.', ''))) + '</div>' +
     '<label class="check small" style="margin-top:6px"><input type="checkbox" data-deposit-remind' + (remind ? ' checked' : '') + '> Herinnering op de 25e als ik nog niet genoeg heb ingelegd (melding)</label>' +
-    '<p class="sub">Uit je weekmetingen: stortingen min opnames per kalendermaand. Een storting telt mee vanaf de zaterdag erna.</p></section>';
+    '<p class="sub">Stortingen min opnames per kalendermaand. Een nieuwe storting telt mee vanaf de volgende meting.</p></section>';
 }
 document.addEventListener('change', async (e) => {
   const cb = e.target.closest && e.target.closest('input[data-deposit-remind]');

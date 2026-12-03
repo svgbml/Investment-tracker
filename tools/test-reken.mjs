@@ -195,7 +195,7 @@ const results = await page.evaluate(() => {
     };
     eigenschap('xirr: zelfde teken als het resultaat (eind − inleg), nooit NaN', (R) => {
       const w = weekReeks(R);
-      M = { weeks: w.weeks, accountNow: w.eind };
+      M = { weeks: w.weeks, weeksNow: w.weeks, accountNow: w.eind };
       const f = accountFlows(), x = xirrOf(f);
       if (geen(x)) return 'xirr is ' + x;
       const res = w.eind - w.inleg;
@@ -204,7 +204,7 @@ const results = await page.evaluate(() => {
     });
     eigenschap('twr: gelijk aan het koersrendement, wat je ook stort; zonder stortingen zelfde teken als het resultaat', (R) => {
       const w = weekReeks(R);
-      M = { weeks: w.weeks, accountNow: w.eind };
+      M = { weeks: w.weeks, weeksNow: w.weeks, accountNow: w.eind };
       const tw = accountTwr();
       if (!tw || geen(tw.total)) return 'twr is ' + (tw && tw.total);
       const koers = w.prices[w.prices.length - 1] / w.prices[0] - 1;

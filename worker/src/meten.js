@@ -102,12 +102,17 @@ async function tick(env, now, force) {
       const stmt = env.DB.prepare('INSERT OR REPLACE INTO intraday (ts, ticker, name, value, unrealized, price, qty) VALUES (?,?,?,?,?,?,?)');
       await env.DB.batch(toWrite.map((r) => stmt.bind(ts, r.ticker, r.name, r.value, r.unrealized, r.price, r.qty))
         .concat([stmt.bind(ts, TOTAL, 'Totaal beleggingen', r2(total), r2(totalUnreal), nPos, null)]));
+      // Iets gekocht of verkocht: de orders bij deze ronde ophalen, anders telt de aankoop de hele dag als winst
+      const aantal = (s) => JSON.stringify(Object.entries(s || {}).map(([k, v]) => [k, v.split('|')[3]]).sort());
+      if (measLast && aantal(measLast.s) !== aantal(sNext)) await setKv(env, 'orders_synced', '');
       if (!sameSet || toWrite.length) await setKv(env, 'meas_last', JSON.stringify({ h: hr, s: sNext }));
       // Een geweigerde positie houdt zijn vorige gegevens, zodat een foute koers geen nieuwe maatstaf wordt
       const extra = posExtra(positions);
       chk.bad.forEach((b) => { if (prevExtra[b.ticker]) extra[b.ticker] = prevExtra[b.ticker]; else delete extra[b.ticker]; });
       await setKv(env, 'pos_extra', JSON.stringify(extra));
       msgs.push(`${rows.length - 1} posities gemeten (totaal €${total.toFixed(2)}).`);
+      // Vóór het saldo: de daling van de portefeuille rekent met de stortingen
+      try { await checkDeposits(env); } catch (e) { console.error('stortingen', e); }
       // Vrij saldo bij elke meting (anders alleen in de weeksnapshot, en dan klopt de accountwaarde niet na een aankoop)
       try {
         const sum = await t212(env, '/api/v0/equity/account/summary');
@@ -221,12 +226,13 @@ async function logRejects(env, bad) {
 // ---------- Splitsingen en nieuwe tickers (idee 149) ----------
 // Splitsing: het aantal stukken verandert terwijl de koers omgekeerd meebeweegt (2:1 -> twee keer zo veel
 // stukken voor de halve koers). Bij een aankoop blijft de koers gelijk, dus die wordt niet als splitsing gezien.
-const SPLIT_TOL = 0.2;
+const SPLIT_TOL = 0.2, SPLIT_MIN = 1.2;
+const isSplit = (r) => Math.max(r, 1 / r) >= SPLIT_MIN - 0.001;
 function splitRatio(prevQty, prevPrice, qty, price) {
   if (!(prevQty > 0 && qty > 0 && prevPrice > 0 && price > 0)) return null;
-  const q = qty / prevQty;
-  if (Math.abs(q - 1) < 0.02) return null;
-  const inv = prevPrice / price;
+  const q = qty / prevQty, inv = prevPrice / price;
+  // De kleinste gewone splitsing is 6:5, en de koers moet meebewegen; anders is het een (kleine) aan- of verkoop
+  if (!isSplit(q) || Math.abs(Math.log(inv / q)) > Math.abs(Math.log(inv)) / 2) return null;
   if (Math.abs(inv / q - 1) > SPLIT_TOL) return null;
   // Op een ronde verhouding afronden (2:1, 3:1, 1:10); past die niet, dan is het geen splitsing
   const r = q >= 1 ? Math.round(q * 20) / 20 : 1 / (Math.round((1 / q) * 20) / 20);
@@ -245,6 +251,20 @@ async function applySplit(env, ticker, ratio) {
   ]);
   await bumpMarket(env, [SYMBOL_MAP[ticker] || ticker]);
   try { await env.DB.prepare('UPDATE ext_prices SET price = price / ? WHERE symbol = ?').bind(ratio, SYMBOL_MAP[ticker] || ticker).run(); } catch (e) { /* tabel bestaat nog niet */ }
+}
+// Tot v119 ging een kleine bijkoop soms door voor een splitsing (1,15:1). Zo'n fout terugdraaien: alleen in de rijen die
+// er toen al waren. Koersen van andere bronnen worden daarna per dag aangevuld, dus ook daar telt de dag.
+async function undoSplit(env, a) {
+  const utc = Date.parse(a.at + 'Z'), at = 2 * utc - Date.parse(isoLocal(utc) + 'Z'), r = a.ratio;
+  await env.DB.batch([
+    env.DB.prepare('UPDATE intraday SET price = price * ?, qty = qty / ? WHERE ticker = ? AND ts < ? AND price IS NOT NULL').bind(r, r, a.ticker, Math.floor(at / 6e5) * 6e5),
+    env.DB.prepare('UPDATE hours SET close_price = close_price * ? WHERE ticker = ? AND hour < ? AND close_price IS NOT NULL').bind(r, a.ticker, hourStart(at)),
+    env.DB.prepare('UPDATE days SET close_price = close_price * ? WHERE ticker = ? AND day < ? AND close_price IS NOT NULL').bind(r, a.ticker, a.day),
+    env.DB.prepare('UPDATE positions SET qty = qty / ? WHERE ticker = ? AND date < ?').bind(r, a.ticker, a.day),
+  ]);
+  const sym = SYMBOL_MAP[a.ticker] || a.ticker;
+  try { await env.DB.prepare('UPDATE ext_prices SET price = price * ? WHERE symbol = ? AND day < ?').bind(r, sym, a.day).run(); } catch (e) { /* tabel bestaat nog niet */ }
+  await bumpMarket(env, [sym]);
 }
 // Naamswijziging: hetzelfde ISIN onder een nieuwe ticker, terwijl de oude ticker weg is
 async function renameTicker(env, from, to) {
@@ -277,6 +297,14 @@ async function corporateActions(env, positions, prevExtra) {
   const out = { splits: [], renames: [] };
   let log = [];
   try { log = JSON.parse((await getKv(env, 'corp_actions')) || '[]'); } catch (e) { log = []; }
+  const fout = log.filter((x) => x.kind === 'split' && x.at && !isSplit(x.ratio));
+  if (fout.length) {
+    // Eerst uit het logboek: loopt dit halverwege vast, dan wordt niets twee keer teruggedraaid
+    log = log.filter((x) => !fout.includes(x));
+    await setKv(env, 'corp_actions', JSON.stringify(log));
+    for (const a of fout) await undoSplit(env, a);
+    await invalidateSeries(env);
+  }
   const seen = (k) => log.some((x) => x.key === k);
   const day = parts(new Date()).day;
   const now = positions.map((p) => ({ tk: shortTicker(p.instrument.ticker), isin: p.instrument.isin || null, qty: num(p.quantity), price: num(p.currentPrice) }));
@@ -606,18 +634,27 @@ function depositRows(tx) {
   }).filter(Boolean);
 }
 const DEPOSITS_MAX = 1000;
-async function saveDeposits(env, rows, full) {
-  let old = [];
-  try { old = JSON.parse((await getKv(env, 'deposits')) || '[]'); } catch (e) { old = []; }
-  if (!Array.isArray(old)) old = [];
-  const map = new Map((full ? [] : old).concat(rows).filter((r) => Array.isArray(r) && isFinite(r[0]) && isFinite(r[1])).map((r) => [r[0] + '|' + r[1], [r[0], r[1]]]));
+async function depositsOf(env) {
+  try { const d = JSON.parse((await getKv(env, 'deposits')) || '[]'); return Array.isArray(d) ? d : []; } catch (e) { return []; }
+}
+async function saveDeposits(env, rows) {
+  const old = await depositsOf(env);
+  const map = new Map(rows.filter((r) => Array.isArray(r) && isFinite(r[0]) && isFinite(r[1])).map((r) => [r[0] + '|' + r[1], [r[0], r[1]]]));
   const next = [...map.values()].sort((a, b) => a[0] - b[0]).slice(-DEPOSITS_MAX);
   if (JSON.stringify(next) !== JSON.stringify(old)) await setKv(env, 'deposits', JSON.stringify(next));
   return next.length;
 }
+// Staat er een storting of opname in de nieuwste 50 die nog niet bewaard is? Dan netto gestort opnieuw uitrekenen.
+async function checkDeposits(env) {
+  const tr = await t212(env, '/api/v0/equity/history/transactions?limit=50');
+  const have = new Set((await depositsOf(env)).map(String));
+  if ((await getKv(env, 'net_dep')) && depositRows(tr.items).every((r) => have.has(String(r)))) return;
+  await sleep(3100);
+  await netDepositsNow(env);
+}
 async function netDepositsNow(env) {
   const tx = await t212All(env, '/api/v0/equity/history/transactions?limit=50');
-  try { await saveDeposits(env, depositRows(tx), true); } catch (e) { console.error('stortingen', e); }
+  try { await saveDeposits(env, depositRows(tx)); } catch (e) { console.error('stortingen', e); }
   let total = 0;
   const withdrawCounts = {};
   for (const t of tx) {
@@ -637,7 +674,9 @@ async function netDepositsNow(env) {
     return (withdrawCounts[k] || 0) < p.countAtEntry + used[k];
   });
   if (still.length !== pending.length) await setKv(env, 'pending', JSON.stringify(still));
-  return total - still.reduce((s, p) => s + p.amount, 0);
+  const net = total - still.reduce((s, p) => s + p.amount, 0);
+  await setKv(env, 'net_dep', String(r2(net)));
+  return net;
 }
 
 async function getPending(env) {
@@ -656,7 +695,7 @@ async function addPending(env, amount) {
 }
 
 export {
-  addPending, alertDrawdown, archiveHours, batchChunks, buildAllowed, cashHistNext, cashNowOf, checkPositions,
+  addPending, alertDrawdown, archiveHours, batchChunks, buildAllowed, cashHistNext, cashNowOf, checkDeposits, checkPositions,
   cleanupOld, ddNext, depositRows, getPending, hoursArchive, housekeeping, num, r2, saveDeposits, shortTicker, sleep,
   splitRatio, t212, t212All, tick, weeklySnapshot,
 };

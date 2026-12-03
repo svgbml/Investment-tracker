@@ -8,6 +8,12 @@
 // (gemaakt met node tools/changelog.mjs); hieronder staat alleen wat de gebruiker merkt.
 // Bij een nieuwe versie: zet de regels van die versie bovenaan, met VERSION uit js/01-basis.js als sleutel.
 const WHATS_NEW = {
+  v120: [
+    'Netto gestort en Totaal resultaat tellen een nieuwe storting meteen mee, en niet pas na de weekmeting van zaterdag.',
+    'Een aankoop telt niet meer als winst van die dag, en kleine bijkopen gelden niet meer als aandelensplitsing. Koersen die daardoor verkeerd stonden, worden hersteld.',
+    'De agenda met kwartaalcijfers en dividenden werkt weer, ook met veel posities.',
+    'De knop Netto gestort bij de grote grafiek werkt ook als je nog maar kort meet.',
+  ],
   v119: [
     'Analyse heeft ruim veertig nieuwe onderdelen, van een tijdmachine tot een wereldkaart. Onderaan elk hoofdstuk kies je bij Meer onderdelen wat je wilt zien.',
     'Meldingen kunnen naar Discord: plak een webhook bij Koppelingen. Per apparaat kies je welke meldingen je krijgt.',
