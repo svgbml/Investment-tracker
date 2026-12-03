@@ -24,7 +24,7 @@ const bigNum = (v, unit) => {
 
 function companyResearch(c) {
   const F = FEAT();
-  const isFund = ETF_RE.test(c.name) || BENCHES.some((b) => b[1].test(c.tk));
+  const isFund = isFundC(c);
   if (isFund) return ['<section class="tile pad"><h3>Nieuws en cijfers</h3><p class="muted">Voor fondsen zijn er geen bedrijfsnieuws, analisten of jaarcijfers; kijk bij de bedrijven erin (Plannen > Werkelijke spreiding).</p></section>'];
   const R = (data.research || {})[c.tk];
   const tiles = [];

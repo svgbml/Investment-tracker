@@ -285,7 +285,7 @@ function companyAgenda(c) {
   const le = E.lastEarn.get(c.tk);
   const d = E.divs.find((x) => x.tk === c.tk);
   const rec = E.received.filter((x) => x.ticker === c.tk);
-  const isFund = ETF_RE.test(c.name) || BENCHES.some((b) => b[1].test(c.tk));
+  const isFund = isFundC(c);
   const rows = [];
   if (!isFund) {
     rows.push(['Volgende kwartaalcijfers', e ? fD.format(e.t) + ', ' + whenText(e.t) : E.fmp ? 'nog niet aangekondigd' : 'vraagt een FMP-sleutel']);
@@ -327,7 +327,45 @@ const INDUSTRY_NL = {
 };
 const sectorNl = (x) => SECTOR_NL[x] || x || 'Onbekend';
 const industryNl = (x) => INDUSTRY_NL[x] || x || 'Onbekend';
-const FUNDS = 'Fondsen (breed gespreid)';
+
+// ---------- Soorten beleggingen ----------
+// De eerste regel die bij de naam van een fonds past, geeft de soort; past er geen, dan is het een aandelenfonds.
+// Dezelfde lijst staat in worker/src/fondsen.js (worker/test/extra/soorten.mjs vergelijkt ze).
+const SOORT_RE = /** @type {[string, RegExp][]} */ ([
+  ['fonds', /dividend|equit|stocks|miners|mining|producers|exploration|companies/i],
+  ['geldmarkt', /money market|overnight|fed funds|€STR|\b(ESTR|SONIA|SOFR)\b|geldmarkt/i],
+  ['obligaties', /\bi?bonds?\b|treasur|\bgilts?\b|\bgovt\b|govies|t-bill|high yield|\bcorp(orate)?\b|fixed income|aggregate|floating rate|inflation.linked|\b(TIPS|AT1|CLO)\b|obligatie/i],
+  ['goud', /\b(gold|silver|platinum|palladium|goud|zilver)\b|precious metal/i],
+  ['grondstoffen', /commodit|grondstof|\b(oil|crude|natural gas|copper|wheat|agriculture|industrial metals)\b/i],
+]);
+const FUNDS = 'Aandelenfondsen';
+const SOORTEN = { aandeel: 'Losse aandelen', fonds: FUNDS, obligaties: 'Obligaties', goud: 'Goud en edelmetaal', grondstoffen: 'Grondstoffen', geldmarkt: 'Geldmarkt' };
+const SOORT_KLEUR = { aandeel: '#8FAEF0', fonds: '#1E3A8A', obligaties: '#0E7490', goud: '#F59E0B', grondstoffen: '#B45309', geldmarkt: '#6D28D9' };
+function soortVan(c) {
+  const eigen = (userPrefs().soorten || {})[c.tk];
+  if (SOORTEN[eigen]) return eigen;
+  const x = ((data && data.posExtra) || {})[c.tk];
+  if (!ETF_RE.test(c.name) && !BENCHES.some((b) => /** @type {RegExp} */ (b[1]).test(c.tk)) && !(x && x.figi && /fund|etp/i.test(x.figi.type || ''))) return 'aandeel';
+  const r = SOORT_RE.find((y) => y[1].test(c.name));
+  return r ? r[0] : 'fonds';
+}
+const isFundC = (c) => soortVan(c) !== 'aandeel';
+// De sector van een aandeel, of de soort van een fonds
+const sectorVan = (c) => (isFundC(c) ? SOORTEN[soortVan(c)] : M.mk && M.mk.ok ? M.mk.sectorOf(c) : 'Onbekend');
+const isSector = (s) => s !== 'Onbekend' && s[0] !== '@' && !Object.values(SOORTEN).includes(s);
+// Waarde per soort, met een ring en een legenda; cash is het vrije saldo
+function soortSom(list) {
+  return Object.keys(SOORTEN).map((k) => { const cs = list.filter((c) => soortVan(c) === k); return { k, cs, v: sum(cs.map((c) => c.value)) }; }).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+}
+function soortRing(list, cash) {
+  const S = soortSom(list).map((x) => ({ label: SOORTEN[x.k], v: x.v, tks: x.cs.slice().sort((a, b) => b.value - a.value).map((c) => c.tk).join(', '), color: SOORT_KLEUR[x.k] }));
+  if (cash > 0) S.push({ label: 'Vrij saldo', v: cash, tks: '', color: CASH });
+  const tot = sum(S.map((x) => x.v)) || 1;
+  return donut(S, S.length ? P1.format(S[0].v / tot) : '–', S.length ? S[0].label.toLowerCase() : '', 'Verdeling over soorten beleggingen') + '<div class="legend-list">' + S.map((x) =>
+    '<div class="legend-row"><i style="background:' + x.color + '"></i><span class="nm">' + esc(x.label) + (x.tks ? ' <span class="muted small" title="' + esc(x.tks) + '">' + esc(x.tks) + '</span>' : '') + '</span><span class="muted small">' + esc(eur(x.v)) +
+    '</span><b style="min-width:52px;text-align:right">' + esc(P1.format(x.v / tot)) + '</b></div>').join('') + '</div>';
+}
+
 const SECTOR_COLORS = ['#1E3A8A', '#2B5BD7', '#5B86E5', '#8FAEF0', '#0E7490', '#4FB3C8', '#6D28D9', '#A78BFA', '#B45309', '#F59E0B', '#475569'];
 
 function mcap(v, cur) {
@@ -364,7 +402,7 @@ function deriveMarket(mk, m) {
   X.lastDay = X.days[X.days.length - 1] || null;
   X.sectorNames = Object.keys(mk.sectors || {});
   X.sectorOf = (c) => {
-    if (ETF_RE.test(c.name) || BENCHES.some((b) => b[1].test(c.tk))) return FUNDS;
+    if (isFundC(c)) return SOORTEN[soortVan(c)];
     const p = X.profOf(c.tk);
     return p && p.sector ? p.sector : 'Onbekend';
   };
@@ -415,8 +453,8 @@ function figiListings(tk) {
 
 function companyMarket(c) {
   const X = M.mk;
-  const isFund = ETF_RE.test(c.name) || BENCHES.some((b) => b[1].test(c.tk));
-  if (isFund) return { tiles: ['<section class="tile pad"><h3>Sector</h3><p class="muted">Dit is een fonds dat over veel bedrijven en sectoren is gespreid; een vergelijking met één sector past daar niet bij.</p></section>'], table: '' };
+  const isFund = isFundC(c);
+  if (isFund) return { tiles: ['<section class="tile pad"><h3>Sector</h3><p class="muted">Dit is een fonds (' + esc(SOORTEN[soortVan(c)].toLowerCase()) + '); een vergelijking met één sector past daar niet bij.</p></section>'], table: '' };
   if (!X.ok) return { tiles: ['<section class="tile pad"><h3>Sector en vergelijkbare bedrijven</h3><p class="muted">Deze gegevens komen van Financial Modeling Prep en worden elke ochtend opgehaald. Ze zijn er nog niet.</p></section>'], table: '' };
   const sym = X.sym(c.tk);
   const p = X.prof(sym);
@@ -517,10 +555,10 @@ function sectorTiles() {
   const list = [...groups.entries()].map(([s, cs]) => ({ s, cs, v: sum(cs.map((c) => c.value)) })).sort((a, b) => b.v - a.v);
   const pctOf = (v) => (M.totalValue ? P1.format(v / M.totalValue) : '–');
   const colorOf = (s, i) => (s === FUNDS ? '#C9CED6' : SECTOR_COLORS[i % SECTOR_COLORS.length]);
-  const slices = list.map((g, i) => ({ label: g.s === FUNDS ? FUNDS : sectorNl(g.s), v: g.v, color: colorOf(g.s, i) }));
-  const stocksOnly = list.filter((g) => g.s !== FUNDS && g.s !== 'Onbekend');
+  const slices = list.map((g, i) => ({ label: sectorNl(g.s), v: g.v, color: colorOf(g.s, i) }));
+  const stocksOnly = list.filter((g) => isSector(g.s));
   const legend = '<div class="legend-list">' + list.map((g, i) =>
-    '<div class="legend-row"><i style="background:' + colorOf(g.s, i) + '"></i><span class="nm">' + esc(g.s === FUNDS ? FUNDS : sectorNl(g.s)) +
+    '<div class="legend-row"><i style="background:' + colorOf(g.s, i) + '"></i><span class="nm">' + esc(sectorNl(g.s)) +
     ' <span class="muted small">' + esc(g.cs.map((c) => c.tk).join(', ')) + '</span></span><b style="min-width:52px;text-align:right">' + esc(pctOf(g.v)) + '</b></div>').join('') + '</div>';
   const pie = '<section class="tile pad"><h3>Verdeling per sector</h3>' + donut(slices, String(stocksOnly.length), stocksOnly.length === 1 ? 'sector' : 'sectoren', 'Verdeling van je beleggingen over sectoren') + legend + '</section>';
 

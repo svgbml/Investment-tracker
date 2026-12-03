@@ -132,7 +132,7 @@ const AN_MORE = {
   'rf-week': 'Verwachte bandbreedte', 'rf-corr': 'Samenhang door de tijd', 'rf-gevoel': 'Gevoelig voor rente, olie en dollar',
   'tc-fx': 'Valuta-effect per maand', 'tc-then': 'Tijdmachine', 'rf-stroom': 'Geldstroom', 'rf-thema': 'Eigen thema’s',
   'rf-omval': 'Als één bedrijf omvalt', 'rf-scen': 'Eigen scenario’s', 'rf-fiche': 'Je portefeuille als fonds', 'rf-nieuw': 'Nieuw in je fonds',
-  'rf-volg': 'Volgt je fonds de index?', 'rf-lek': 'Dividendlek', 'beursgangen': 'Beursgangen', 'tc-watch': 'Volglijst tegenover bezit',
+  'rf-volg': 'Volgt je fonds de index?', 'rf-lek': 'Dividendlek', 'st-rente': 'Obligaties uitgelegd', 'st-index': 'Hoe anders ben je dan de index?', 'beursgangen': 'Beursgangen', 'tc-watch': 'Volglijst tegenover bezit',
   'tc-sector': 'Elke positie tegen haar eigen sector', 'tc-rate': 'Rentedagen', 'lr-crash': 'Crash naspelen', 'no-feel': 'Gevoel bij je orders',
   'tb-reden': 'Resultaat per reden', 'tb-raak': 'Raakpercentage', 'tb-vijf': 'Vijf beslissingen die telden',
   'tb-instap': 'Instapmoment tegenover gespreid kopen', 'tc-sold': 'Wat er met de opbrengst gebeurde', 'tc-mirror': 'Gedragsspiegel',

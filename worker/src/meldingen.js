@@ -1,4 +1,5 @@
 // Investeringstracker – meldingen op telefoon en computer, en de weekmail.
+import { soortGroep } from './fondsen.js';
 import { ymdUTC } from './bronnen.js';
 import { getSettings } from './instellingen.js';
 import { discordAdres, soortVan, stilCode, stilTot, stuurDiscord, wil, kanaalConf } from './kanalen.js';
@@ -296,7 +297,7 @@ async function alertDrift(env, day) {
     await ensureMarketTables(env);
     const { results: pr } = await env.DB.prepare('SELECT symbol, data FROM ext_profile').all();
     const sec = new Map(pr.map((r) => { try { return [r.symbol, JSON.parse(r.data).sector]; } catch (e) { return [r.symbol, null]; } }));
-    pos.forEach((p) => { const k = ETF_RE.test(p.name || '') ? '@funds' : sec.get(SYMBOL_MAP[p.ticker] || p.ticker) || '@unknown'; g.set(k, (g.get(k) || 0) + p.value); });
+    pos.forEach((p) => { const k = soortGroep(p.name, ((s.prefs || {}).soorten || {})[p.ticker]) || sec.get(SYMBOL_MAP[p.ticker] || p.ticker) || '@unknown'; g.set(k, (g.get(k) || 0) + p.value); });
   } else pos.forEach((p) => g.set(p.ticker, (g.get(p.ticker) || 0) + p.value));
   const diffs = Object.entries(t).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, (g.get(k) || 0) / total * 100 - Number(v)]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   const big = diffs.filter((d) => Math.abs(d[1]) >= lim);

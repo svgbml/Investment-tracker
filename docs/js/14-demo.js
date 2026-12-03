@@ -794,3 +794,14 @@ DEMO_ADD.push((d) => {
   Object.assign(d.events.lastEarnings.find((x) => x.ticker === 'NVDA') || {}, { rev: 57.1e9, revEst: 54.9e9 });
   d.demoNotes['BRKB|000000000'] = 'Veel verschillende bedrijven in één aandeel, voor de lange termijn.';
 });
+
+// Soorten beleggingen (js/52-soorten.js): de voorbeeldportefeuille heeft zelf geen fondsen
+DEMO_ADD.push((d) => {
+  d.demoSoorten = [['VUAG', 'Vanguard S&P 500 (Acc)', 900], ['DGRA', 'WisdomTree US Quality Dividend Growth (Acc)', 540], ['SPY4', 'SPDR S&P 400 U.S. Mid Cap (Acc)', 210], ['IDTL', 'iShares USD Treasury Bond 20+yr (Acc)', 420],
+    ['IBTA', 'iShares USD Treasury Bond 1-3yr (Acc)', 310], ['JPEA', 'iShares JP Morgan USD EM Bond (Acc)', 160], ['PHAU', 'WisdomTree Physical Gold', 260], ['WCOA', 'WisdomTree Enhanced Commodity (Acc)', 120],
+  ].map(([tk, name, value]) => ({ tk, name, value }));
+  d.demoPrefs.obl = { IDTL: [15.9, 4.9] };
+  d.etf.EIG_DGRA = { label: 'DGRA', fund: 'WisdomTree US Quality Dividend Growth (Acc)', eigen: true, asOf: new Date(Date.now() - 12 * DAY).toISOString().slice(0, 10), count: 298, rows: [
+    ['MSFT', 'MICROSOFT CORP', 'Information Technology', 7.1, 'US'], ['AAPL', 'APPLE INC', 'Information Technology', 5.2, 'US'], ['NVDA', 'NVIDIA CORP', 'Information Technology', 4.8, 'US'],
+    ['KO', 'COCA-COLA', 'Consumer Staples', 3.4, 'US'], ['JNJ', 'JOHNSON & JOHNSON', 'Health Care', 3.1, 'US'], ['PG', 'PROCTER & GAMBLE', 'Consumer Staples', 2.6, 'US']] };
+});
