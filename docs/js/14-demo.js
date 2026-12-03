@@ -775,3 +775,22 @@ DEMO_ADD.push((d) => {
   d.demoJaren = [String(new Date().getFullYear() - 1)];
   d.demoPriv.friend.samen = d.positions.slice(0, 3).map((p) => ({ ticker: p.ticker, name: p.name }));
 });
+
+// Politici en insiders achteraf, vragen voor de cijfers en een zin per positie (js/53-volgen.js)
+DEMO_ADD.push((d) => {
+  const dag = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const tx = (tk, naam, n, type) => ({ owner: null, asset: 'Voorbeeld: ' + naam, tk, kind: 'ST', type: type || 'P', what: type === 'S' ? 'verkoop' : 'koop', date: dag(n), amount: '$1,001 - $15,000' });
+  // Meldingen die pas weken na de transactie kwamen; van het laatste aandeel is geen koers bekend
+  [[18, [['AMZN', 'Amazon.com Inc', 52], ['MSFT', 'Microsoft Corp', 49], ['ZZZV', 'Verzonnen Bedrijf Inc', 47]]], [60, [['GOOGL', 'Alphabet Inc', 99], ['AAPL', 'Apple Inc', 96, 'S']]]].forEach(([meld, L], i) =>
+    d.ext2.congress.demoAll.push({ name: 'Anna Voorbeeld', state: 'CA11', date: dag(Number(meld)), docId: String(20039900 + i), url: 'https://disclosures-clerk.house.gov/FinancialDisclosure', tx: /** @type {any[]} */ (L).map((x) => tx(x[0], x[1], x[2], x[3])), why: null }));
+  ['AMZN', 'GOOGL', 'JNJ'].forEach((tk, i) => { const r = d.research[tk]; if (r) r.insider = (r.insider || []).concat([{ name: 'Voorbeeld, F.', date: dag(105 + i * 9), code: 'P', change: 900, price: 100, shares: 5000 }]); });
+  // Hetzelfde artikel bij twee aandelen
+  ['NVDA', 'AVGO'].forEach((tk) => { const r = d.research[tk]; if (r) r.news = r.news.concat([{ t: Date.now() - 5 * HOUR, headline: 'Voorbeeld: chipbedrijven investeren samen in nieuwe fabriek (geen echt nieuws)', source: 'Voorbeeldbron', url: 'https://example.com/voorbeeld-chips', summary: '' }]); });
+  d.demoPrefs.cijferVragen = {
+    NVDA: [{ d: dag(115), v: dag(98), r: dag(98), u: 'winst per aandeel 1,21 (4,3% boven verwachting); koers na de cijfers +2,1%', q: [['Komt er een nieuwe inkoop van eigen aandelen?', 'Ja, groter dan vorig jaar.']] },
+      { d: dag(10), v: dag(6), q: [['Groeit de verkoop aan datacenters nog?', ''], ['Wat zegt het bedrijf over leveringen aan China?', '']] }],
+    MSFT: [{ d: dag(3), v: null, q: [['Blijft de cloud harder groeien dan 25%?', '']] }],
+  };
+  Object.assign(d.events.lastEarnings.find((x) => x.ticker === 'NVDA') || {}, { rev: 57.1e9, revEst: 54.9e9 });
+  d.demoNotes['BRKB|000000000'] = 'Veel verschillende bedrijven in één aandeel, voor de lange termijn.';
+});

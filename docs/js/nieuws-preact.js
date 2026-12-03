@@ -42,13 +42,13 @@ function NewsExtra({ n }) {
     ${st ? html`<span class="muted" role="status">${st}</span>` : null}</div>`;
 }
 
-function NewsItem({ n }) {
+function NewsItem({ n, tks }) {
   const t = newsTone(n);
   return html`<div class="no-w"><a class="news-i" href=${safeUrl(n.url)} target="_blank" rel="noopener">
     <span class="news-m">
       ${n.tk ? html`<span class=${'tag' + (n.kind === 'watch' ? '' : ' gain')}>${n.tk}</span>` : html`<span class="tag">Markt</span>`}${' '}
       <span class=${'ntone ' + t} title=${toneTitle(n)}>${TONE_LABEL[t]}</span>
-      ${fDT.format(n.t) + (n.source ? ', ' + n.source : '')}
+      ${fDT.format(n.t) + (n.source ? ', ' + n.source : '') + vgNieuwsMeta(n, tks)}
     </span>
     <span class="news-t">${n.headline}</span>
     ${n.summary ? html`<span class="news-s">${n.summary}</span>` : null}
@@ -90,7 +90,7 @@ function FindNews({ items }) {
       <button type="submit" class="btn primary">Zoeken</button></div>
       <${Seg} value=${dagen} options=${FIND_DAYS} onPick=${setDagen} label="Periode" /></form>
     <p class="small muted" role="status" style="margin:8px 0">${msg}</p>
-    ${res && res.length ? html`<div class="news">${res.map((n) => html`<${NewsItem} key=${n.url + '|' + n.tk} n=${n} />`)}</div>` : null}
+    ${res && res.length ? html`<div class="news">${newsClusters(res).map((c) => html`<${NewsCluster} key=${c.lead.url + '|' + c.lead.tk} c=${c} />`)}</div>` : null}
   </section>`;
 }
 
@@ -110,10 +110,10 @@ function demoOlderNews(before, tk) {
 
 // Berichten over hetzelfde onderwerp: de nieuwste kop, met de andere bronnen eronder (uitklapbaar)
 function NewsCluster({ c }) {
-  if (c.items.length < 2) return html`<${NewsItem} n=${c.lead} />`;
+  if (c.items.length < 2) return html`<${NewsItem} n=${c.lead} tks=${c.tks} />`;
   return html`<div class="news-g">
-    <${NewsItem} n=${c.lead} />
-    <details class="news-src"><summary>${clusterLabel(c)} over hetzelfde bericht</summary>
+    <${NewsItem} n=${c.lead} tks=${c.tks} />
+    <details class="news-src"><summary>${clusterLabel(c)}</summary>
       <div class="news-sub">
         ${c.items.slice(1).map((n) => html`<a key=${n.url + '|' + n.headline} href=${safeUrl(n.url)} target="_blank" rel="noopener"><span class="s">${n.source || 'bron'}</span><span class="t">${n.headline}</span></a>`)}
       </div>
@@ -133,13 +133,14 @@ function NewsList({ items, tk, onClear }) {
   const [limit, setLimit] = useState(NEWS_STEP);
   const tail = useRef(null);
   const [past, setPast] = useState(false);
+  const [orde, setOrde] = useState(vgNieuws.orde);
   const keep = (n) => (filter === 'all' || n.kind === filter) && (!tk || n.tk === tk);
   const shown = useMemo(() => {
     const seen = new Set();
     return items.filter(keep).concat(older.filter(keep)).filter((n) => { const k = n.url + '|' + n.tk; if (seen.has(k)) return false; seen.add(k); return true; });
   }, [items, older, filter, tk]);
   // Eerst bundelen (berichten van meer bronnen over hetzelfde), dan hoogstens 40 bundels tonen
-  const every = useMemo(() => newsClusters(shown).slice(0, 40), [shown]);
+  const every = useMemo(() => vgNieuwsOrde(newsClusters(shown)).slice(0, 40), [shown, orde]);
   // Uitgelezen: alleen het nieuws sinds je vorige bezoek (minstens het laatste etmaal); eerdere berichten pas als je erom vraagt
   const since = Math.min(missedFrom || Date.now() - 7 * DAY, Date.now() - DAY);
   const all = past || !!tk;
@@ -179,6 +180,7 @@ function NewsList({ items, tk, onClear }) {
     ${tk ? html`<p class="small news-only">Alleen ${tk} <button type="button" class="linklike" onClick=${onClear}>Toon alles</button></p>` : null}
     ${shown.length
       ? html`<p class="small muted" style="margin:2px 0 6px">${count.pos} positief, ${count.neg} negatief, ${count.neu} neutraal${listed.length > groups.length ? ', ' + (listed.length - groups.length) + ' gebundeld' : ''}</p>
+        <div class="vg-orde"><${Seg} value=${orde} options=${VG_ORDE} onPick=${(k) => { vgNieuwsKies(k); setOrde(k); }} label="Volgorde van het nieuws" /></div>
         <${OtherSide} items=${listed} />
         <div class="news">${vis.map((c) => html`<${NewsCluster} key=${c.lead.url + '|' + c.lead.tk + '|' + c.lead.headline} c=${c} />`)}</div>
         ${rest ? html`<div class="news-tail" ref=${tail} aria-hidden="true"></div><p class="small muted" role="status" style="margin-top:6px">Nog ${rest} ${rest === 1 ? 'kop' : 'koppen'}: scrol verder.</p>` : null}
@@ -187,7 +189,7 @@ function NewsList({ items, tk, onClear }) {
         ${all && canOlder && !end && !rest ? html`<div class="news-more"><button type="button" class="btn ghost" disabled=${busy} onClick=${loadOlder}>${busy ? 'Bezig met laden…' : 'Ouder nieuws laden'}</button></div>` : null}
         ${note ? html`<p class="small muted" role="status" style="margin-top:6px">${note}</p>` : null}`
       : html`<p class="muted">${filter === 'market' && !data.marketNews ? 'Marktnieuws komt van Finnhub en wordt buiten de handelsuren opgehaald.' : 'Geen nieuws in deze selectie.'}</p>`}
-    <p class="sub" style="margin-top:8px">Koppen en links van Finnhub (of als reserve Polygon, Marketaux, GDELT of Alpha Vantage): per aandeel de laatste tien dagen, en algemeen marktnieuws. Het artikel opent bij de bron. Berichten met bijna dezelfde kop staan samen onder "x bronnen". Positief of negatief is een schatting uit woorden in de kop en samenvatting, geen oordeel van de bron; lees bij twijfel het artikel.</p>
+    <p class="sub" style="margin-top:8px">Koppen en links van Finnhub (of als reserve Polygon, Marketaux, GDELT of Alpha Vantage): per aandeel de laatste tien dagen, en algemeen marktnieuws. Het artikel opent bij de bron. Koppen over hetzelfde bericht staan samen, met alle bronnen eronder. Positief of negatief is een schatting uit woorden in de kop en samenvatting, geen oordeel van de bron; lees bij twijfel het artikel.</p>
   </section>`;
 }
 

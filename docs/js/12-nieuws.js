@@ -178,20 +178,21 @@ function newsItems() {
 // Het label vertelt in de tooltip welke woorden de toon bepaalden.
 const toneTag = (n) => { const t = newsTone(n); return '<span class="ntone ' + t + '" title="' + esc(toneTitle(n)) + '">' + (t === 'pos' ? '\u25b2 Positief' : t === 'neg' ? '\u25bc Negatief' : '\u25cf Neutraal') + '</span>'; };
 const newsTkTag = (n) => (n.tk ? '<span class="tag' + (n.kind === 'watch' ? '' : ' gain') + '">' + esc(n.tk) + '</span> ' : '<span class="tag">Markt</span> ');
-const newsItemHtml = (n) => '<a class="news-i" href="' + esc(safeUrl(n.url)) + '" target="_blank" rel="noopener"><span class="news-m">' + newsTkTag(n) + toneTag(n) + esc(fDT.format(n.t) + (n.source ? ', ' + n.source : '')) + '</span>' +
+// tks: alle aandelen waarbij hetzelfde artikel staat (newsClusters)
+const newsItemHtml = (n, tks) => '<a class="news-i" href="' + esc(safeUrl(n.url)) + '" target="_blank" rel="noopener"><span class="news-m">' + newsTkTag(n) + toneTag(n) + esc(fDT.format(n.t) + (n.source ? ', ' + n.source : '') + vgNieuwsMeta(n, tks)) + '</span>' +
   '<span class="news-t">' + esc(n.headline) + '</span>' + (n.summary ? '<span class="news-s">' + esc(n.summary) + '</span>' : '') + '</a>';
 function newsListTile() {
   const f = xs.newsF;
   const all = newsItems().filter((n) => f === 'all' || n.kind === f);
   // Eerst berichten over hetzelfde onderwerp samenvoegen (js/21-nieuwsplus.js), dan hoogstens 40 bundels tonen
-  const cls = (typeof newsClusters === 'function' ? newsClusters(all) : all.map((n) => ({ lead: n, items: [n], sources: [n.source] }))).slice(0, 40);
+  const cls = vgNieuwsOrde(newsClusters(all)).slice(0, 40);
   const items = cls.flatMap((c) => c.items);
   const bundled = items.length - cls.length;
   return '<section class="tile pad span-2 news-tile"><div class="plan-head"><h3>Nieuws</h3>' + segX('newsF', [['all', 'Alles'], ['mine', 'Mijn aandelen'], ['watch', 'Volglijst'], ['market', 'Markt']], f, 'Nieuws filteren') + '</div>' +
     (items.length ? '<p class="small muted" style="margin:2px 0 6px">' + (() => { const c = { pos: 0, neg: 0, neu: 0 }; items.forEach((n) => { c[newsTone(n)]++; }); return esc(c.pos + ' positief, ' + c.neg + ' negatief, ' + c.neu + ' neutraal' + (bundled > 0 ? ', ' + bundled + ' gebundeld' : '')); })() + '</p>' +
-      '<div class="news">' + cls.map((c) => newsClusterHtml(c, newsItemHtml)).join('') + '</div>'
+      vgNieuwsKnop() + '<div class="news">' + cls.map((c) => newsClusterHtml(c, newsItemHtml)).join('') + '</div>'
       : '<p class="muted">' + (f === 'market' && !data.marketNews ? 'Marktnieuws komt van Finnhub en wordt buiten de handelsuren opgehaald.' : 'Geen nieuws in deze selectie.') + '</p>') +
-    '<p class="sub" style="margin-top:8px">Koppen en links van Finnhub (of als reserve Polygon, Marketaux, GDELT of Alpha Vantage): per aandeel de laatste tien dagen, en algemeen marktnieuws. Het artikel opent bij de bron. Berichten met bijna dezelfde kop staan samen onder "x bronnen". Positief of negatief is een schatting uit woorden in de kop en samenvatting (zoals "stijgt", "beats", "daalt", "downgrade"), geen oordeel van de bron; lees bij twijfel het artikel.</p></section>';
+    '<p class="sub" style="margin-top:8px">Koppen en links van Finnhub (of als reserve Polygon, Marketaux, GDELT of Alpha Vantage): per aandeel de laatste tien dagen, en algemeen marktnieuws. Het artikel opent bij de bron. Koppen over hetzelfde bericht staan samen, met alle bronnen eronder. Positief of negatief is een schatting uit woorden in de kop en samenvatting (zoals "stijgt", "beats", "daalt", "downgrade"), geen oordeel van de bron; lees bij twijfel het artikel.</p></section>';
 }
 function analystTableTile() {
   const rows = analystRows().sort((a, b) => (b.rc ? b.rc.buy : 0) - (a.rc ? a.rc.buy : 0));
@@ -232,7 +233,7 @@ function insiderTile() {
     (x.net ? '<span class="' + (x.net < 0 ? 'neg' : 'pos') + '" style="width:' + (Math.abs(x.net) / mx * 50).toFixed(1) + '%"></span>' : '') + '</span><span class="' + tone(x.net) + '" style="text-align:right;font-weight:600">' + esc(x.net ? bigNum(x.net, 'USD') : '–') + '</span></button>').join('') + '</div>' +
     '<div class="tx-list">' + all.slice(0, 10).map((x) => '<div class="tx"><span class="tag' + (x.code === 'P' ? ' gain' : x.code === 'S' ? ' loss' : '') + '">' + esc(INSIDER_CODES[x.code] || x.code || '?') + '</span><span class="tx-m"><b>' + esc(x.tk + ' · ' + (x.name || '')) + '</b><span class="sub">' + esc(x.date || '') + '</span></span>' +
       '<span class="tx-v">' + esc(isNum(x.change) ? sgn(x.change, NI) + ' st.' : '') + '</span></div>').join('') + '</div></div>' +
-    '<p class="sub" style="margin-top:8px">Balk: waarde van aankopen min verkopen door bestuurders (in dollars). Verkopen gebeuren vaak volgens vaste plannen of voor belasting; kopen met eigen geld zegt meestal meer.</p></section>';
+    '<p class="sub" style="margin-top:8px">Balk: waarde van aankopen min verkopen door bestuurders (in dollars). Verkopen gebeuren vaak volgens vaste plannen of voor belasting; kopen met eigen geld zegt meestal meer.</p></section>' + vgInsiderTile();
 }
 function renderNews() {
   const host = mode === 'm' ? $('m-news-body') : $('news-body');
@@ -391,7 +392,7 @@ function cgTrades(it) {
     const mine = own.has(r.tk);
     return tpl`<li class="${mine ? 'mine' : ''}"><span class="tag ${/^P/.test(r.type) ? 'gain' : /^S/.test(r.type) ? 'loss' : ''}">${r.what}</span>
       <b>${r.tk}</b> <span class="muted">${r.asset}${r.kind === 'OP' ? ' (optie)' : ''}</span>
-      <span class="cg-tx-v">${r.amount}<span class="small muted"> · ${cgDate(r.date)}${r.owner === 'SP' ? ' · partner' : r.owner === 'JT' ? ' · samen' : r.owner === 'DC' ? ' · kind' : ''}</span>${mine ? tpl` <span class="small cg-mine">${M.byTk.has(r.tk) ? 'in je portefeuille' : 'op je volglijst'}</span>` : ''}</span></li>`;
+      <span class="cg-tx-v">${r.amount}<span class="small muted"> · ${cgDate(r.date)}${r.owner === 'SP' ? ' · partner' : r.owner === 'JT' ? ' · samen' : r.owner === 'DC' ? ' · kind' : ''}</span>${mine ? tpl` <span class="small cg-mine">${M.byTk.has(r.tk) ? 'in je portefeuille' : 'op je volglijst'}</span>` : ''}${vgLagTekst(r, it)}</span></li>`;
   })}${it.more ? tpl`<li class="muted small">en ${it.more} meer in de PDF</li>` : ''}</ul>`;
 }
 // Senaat (eFD): alleen met jouw verklaring; de Worker volgt robots.txt van de Senaat
@@ -413,7 +414,7 @@ function congressTile() {
   const row = (it, follow) => tpl`<div class="tx"><span class="tag">${it.state || ''}</span><span class="tx-m"><b>${it.name}</b><span class="sub">melding van ${cgDate(it.date)}</span></span>
     <span class="tx-v">${it.url ? tpl`<a href="${it.url}" target="_blank" rel="noopener">${it.chamber === 'S' || it.state === 'Senaat' ? 'Melding' : 'PDF'}</a>` : ''}${follow && !following.has(it.name.toLowerCase()) ? tpl` <button type="button" class="btn ghost" data-cg="add" data-k="${it.name}">Volgen</button>` : ''}</span></div>`;
   const person = (P) => tpl`<div class="cg-p"><div class="plan-head"><h4>${P.name || P.q}</h4><button type="button" class="btn ghost" data-cg="rm" data-k="${P.q}" aria-label="${'Niet meer volgen: ' + (P.name || P.q)}">Niet meer volgen</button></div>
-    ${P.items && P.items.length ? tpl`<p class="small muted">${P.count} ${P.count === 1 ? 'melding' : 'meldingen'} in de afgelopen 12 maanden</p><div class="tx-list">${P.items.slice(0, 5).map((it) => tpl`${row(it, false)}${cgTrades(it)}`)}</div>`
+    ${P.items && P.items.length ? tpl`<p class="small muted">${P.count} ${P.count === 1 ? 'melding' : 'meldingen'} in de afgelopen 12 maanden</p>${vgLagZin(P)}<div class="tx-list">${P.items.slice(0, 5).map((it) => tpl`${row(it, false)}${cgTrades(it)}`)}</div>`
       : tpl`<p class="small muted">${P.name ? 'Geen transactiemeldingen in de afgelopen 12 maanden.' : 'Niemand gevonden met de naam "' + P.q + '". Controleer de spelling' + (userPrefs().senaatAkkoord === true ? '.' : '; voor senatoren zet je hieronder de Senaat aan.')}</p>`}</div>`;
   return String(tpl`<section class="tile pad full cg-tile"><h3>Politici volgen</h3>
     <p class="small muted">Leden van het Amerikaanse Huis van Afgevaardigden en de Senaat moeten hun aandelentransacties binnen 45 dagen melden. Hier zie je wanneer iemand die je volgt zo'n melding indient en welke aandelen erin staan, met het bedrag in de ruime klassen van het formulier. De tracker leest die uit de melding zelf; bij een melding op papier (scan) staat alleen de link.</p>
