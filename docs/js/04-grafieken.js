@@ -76,7 +76,7 @@ function lineChart(host, sets, o) {
     if (z && sets[0] && sets[0].pts.length) {
       const full = sets[0].pts;
       const cut = sets.map((s) => Object.assign({}, s, { pts: s.pts.filter((p) => p.t >= z[0] && p.t <= z[1]) }));
-      const zMarkers = () => (o.markers || []).map((mk) => (mk.i != null ? { t: full[mk.i] && full[mk.i].t, label: mk.label, kind: mk.kind } : mk)).filter((mk) => mk.t >= z[0] && mk.t <= z[1]);
+      const zMarkers = () => (o.markers || []).map((mk) => (mk.i != null ? Object.assign({}, mk, { t: full[mk.i] && full[mk.i].t, i: null }) : mk)).filter((mk) => mk.t >= z[0] && mk.t <= z[1]);
       // Fijnere punten voor een kort venster (o.fine, bijvoorbeeld uurpunten uit R2; idee 49): dan alleen de hoofdlijn
       const fine = o.fine && z[1] - z[0] <= 45 * DAY ? o.fine(z[0], z[1]) : null;
       if (fine && fine.length >= 3) {
@@ -134,7 +134,8 @@ function lineChart(host, sets, o) {
     const i = mk.i != null ? mk.i : nearestIdx(main, mk.t);
     const v = i == null ? null : ser[0].get(i);
     if (!isNum(v)) return;
-    const el = document.createElement('div');
+    // Een storting kun je aanklikken: wat deed dat geld sindsdien (moDepShow in js/55-momenten.js)
+    const el = document.createElement(mk.deps ? 'button' : 'div');
     const xp = X(i) / 10;
     // dn: speldje in het bovenste deel; op de grote grafiek komt het label dan onder het steeltje,
     // zodat het niet over de tekst boven de grafiek valt
@@ -144,6 +145,11 @@ function lineChart(host, sets, o) {
     el.innerHTML = '<span></span><i></i>';
     el.firstChild.textContent = mk.label;
     if (mk.kind) el.title = mk.label;
+    if (mk.deps) {
+      el.setAttribute('type', 'button');
+      el.dataset.heroDep = mk.deps.map((x) => x.t + ':' + x.v).join();
+      el.setAttribute('aria-label', mk.label + '. ' + T('Wat deed dit geld sindsdien?'));
+    }
     host.appendChild(el);
   });
 
@@ -564,10 +570,10 @@ function bars(items, single) {
   const fu = Math.max(0.08, mxP / mx), fd = Math.max(0.08, mxN / mx);
   const hu = (v) => (mxP ? (v / mxP * 100).toFixed(1) : 0), hd = (v) => (mxN ? (-v / mxN * 100).toFixed(1) : 0);
   return '<div class="bars">' + items.map((it) => {
-    const v = it.v;
+    const v = it.v, vg = it.vaag ? ' vaag' : '';   // open staaf: kan toeval zijn (meanCi)
     return '<div class="col" data-tip="' + esc(it.tip) + '">' +
-      '<div class="half up" style="flex:' + fu.toFixed(3) + '"><div class="b' + (isNum(v) && v > 0 ? '' : ' none') + '" style="height:' + (v > 0 ? hu(v) : 0) + '%"></div></div>' +
-      '<div class="half down" style="flex:' + fd.toFixed(3) + '"><div class="b' + (isNum(v) && v < 0 ? '' : ' none') + '" style="height:' + (v < 0 ? hd(v) : 0) + '%"></div></div></div>';
+      '<div class="half up" style="flex:' + fu.toFixed(3) + '"><div class="b' + (isNum(v) && v > 0 ? vg : ' none') + '" style="height:' + (v > 0 ? hu(v) : 0) + '%"></div></div>' +
+      '<div class="half down" style="flex:' + fd.toFixed(3) + '"><div class="b' + (isNum(v) && v < 0 ? vg : ' none') + '" style="height:' + (v < 0 ? hd(v) : 0) + '%"></div></div></div>';
   }).join('') + '</div>';
 }
 
@@ -661,18 +667,24 @@ function patternTiles(tk, s) {
     const c = s.returns.filter((d) => d.pct >= edges[i] && d.pct < edges[i + 1]).length;
     return { v: c, color: i < 5 ? C.loss : C.gain, tip: nm + ': ' + days(c) };
   });
-  const hoursN = sum(hp.map((h) => h.n));
+  const maxN = (L) => Math.max(0, ...L.map((x) => x.n));
+  // Wat er echt uitspringt, in woorden; bij zoveel staven is er af en toe één die dat door toeval doet
+  const out = (L, nm) => {
+    const z = L.filter((x) => !x.vaag);
+    return (z.length ? 'Alleen ' + z.map(nm).join(', ') + (z.length === 1 ? ' wijkt' : ' wijken') + ' duidelijk af van nul (dichte staaf); ook dat kan bij zoveel staven nog toeval zijn. Een open staaf kan toeval zijn.' : 'Niets wijkt duidelijk af van nul: dit kan allemaal toeval zijn (open staven).');
+  };
   const note = (t) => '<p class="sub" style="margin-top:8px">' + esc(t) + '</p>';
   const few = (min) => '<p class="muted">' + esc(tooFew(s.n, min)) + '.</p>';
   return [
     '<section class="tile pad"><h3>Resultaat per dag</h3>' + (s.n ? calendar(s.returns) : '<p class="muted">Nog geen dagen gemeten.</p>') + '</section>',
     '<section class="tile pad"><h3>Wanneer beweegt het?</h3>' +
-      (hoursN >= 3 ? bars(hp.map((h) => ({ v: h.v, tip: h.hr + ':00–' + (h.hr + 1) + ':00: ' + (h.n ? spct(h.v) + ' gemiddeld (' + h.n + ' uur)' : 'geen metingen') }))) +
-        barLabels(hp.map((h) => (h.hr % 2 === 0 ? String(h.hr) : ''))) + note('Gemiddelde verandering per uur van de dag, op basis van ' + hoursN + ' afgeronde uren.')
-        : '<p class="muted">Nog te weinig afgeronde uren gemeten.</p>') + '</section>',
+      (maxN(hp) >= OBS_MIN ? bars(hp.map((h) => ({ v: h.v, vaag: h.vaag, tip: h.hr + ':00–' + (h.hr + 1) + ':00: ' + (isNum(h.v) ? spct(h.v) + ' gemiddeld over ' + days(h.n) + '; ' + ciText(h) : 'te weinig metingen (' + h.n + ')') }))) +
+        barLabels(hp.map((h) => (h.hr % 2 === 0 ? String(h.hr) : ''))) + note('Gemiddelde verandering per uur van de dag. ' + out(hp, (h) => h.hr + ' tot ' + (h.hr + 1) + ' uur'))
+        : '<p class="muted">Een gemiddelde per uur zegt pas iets na ' + OBS_MIN + ' dagen met metingen; je hebt er nu ' + maxN(hp) + '.</p>') + '</section>',
     '<section class="tile pad"><h3>Per weekdag</h3>' +
-      (s.n >= MIN_DAYS_SD ? bars(wp.map((d) => ({ v: d.v, tip: d.nm + ': ' + (d.n ? spct(d.v) + ' gemiddeld over ' + days(d.n) : 'nog geen metingen') }))) +
-        barLabels(wp.map((d) => d.short)) + note('Gemiddeld dagresultaat per weekdag.') : few(MIN_DAYS_SD)) + '</section>',
+      (maxN(wp) >= OBS_MIN ? bars(wp.map((d) => ({ v: d.v, vaag: d.vaag, tip: d.nm + ': ' + (isNum(d.v) ? spct(d.v) + ' gemiddeld over ' + days(d.n) + '; ' + ciText(d) : 'te weinig metingen (' + d.n + ')') }))) +
+        barLabels(wp.map((d) => d.short)) + note('Gemiddeld dagresultaat per weekdag. ' + out(wp, (d) => d.nm))
+        : '<p class="muted">Een gemiddelde per weekdag zegt pas iets na ' + OBS_MIN + ' weken; je hebt er nu ' + maxN(wp) + '.</p>') + '</section>',
     '<section class="tile pad"><h3>Hoe groot zijn de dagbewegingen?</h3>' +
       (s.n >= MIN_DAYS_SD ? bars(hist, true) + barLabels(['−3%', '', '', '', '', '0', '', '', '', '+3%']) + note('Aantal dagen per grootte van de beweging.') : few(MIN_DAYS_SD)) + '</section>',
   ];
@@ -777,8 +789,8 @@ function moreStatCards(S, wr) {
     best ? 'tot ' + fDM.format(best.t) + '. Slechtste ' + seur(worst.weekResult) + ' tot ' + fDM.format(worst.t) : 'Na de tweede weekmeting', best ? tone(best.weekResult) : ''));
 
   // Gemiddelde dag
-  const avg = S.n >= MIN_DAYS_BEST ? mean(S.returns.map((d) => d.pct)) : null;
-  out.push(stat('Gemiddelde dag', isNum(avg) ? spct(avg) : '–', isNum(avg) ? '≈ ' + seur(avg * M.totalValue) + ' bij je huidige waarde, over ' + days(S.n) : tooFew(S.n, MIN_DAYS_BEST), tone(avg)));
+  const day1 = meanCi(S.returns.map((d) => d.pct)), avg = day1.v;
+  out.push(stat('Gemiddelde dag', isNum(avg) ? spct(avg) : '–', isNum(avg) ? '≈ ' + seur(avg * M.totalValue) + ' bij je huidige waarde, over ' + days(S.n) + (day1.vaag ? '; kan toeval zijn' : '') : tooFew(S.n, OBS_MIN), day1.vaag ? '' : tone(avg)));
 
   // Dividend
   const E = M.ev;
@@ -841,7 +853,14 @@ function drawWeekChart(root) {
 // Speldjes op de grote grafiek (alleen op de computer; de telefoon toont de kale lijn): het hoogste punt,
 // stortingen en je eigen aan- en verkopen in de gekozen periode. kind bepaalt de kleur (zie ontwerp.css).
 const HERO_PIN_KINDS = [['high', 'Hoogste punt'], ['dep', 'Storting of opname'], ['buy', 'Jij kocht'], ['sell', 'Jij verkocht'], ['note', 'Aantekening']];
+// Een dagpunt staat op middernacht en toont de stand aan het eind van die dag: dan telt alleen de dag
+function pinAt(pts) {
+  const daily = ptSpan(pts) === DAY;
+  return (t) => nearestIdx(pts, daily ? dayStart(t) : t);
+}
 function heroMarkers(pts, range) {
+  const at = pinAt(pts);
+  /** @type {any[]} */
   const markers = [];
   if (pts.length > 2) {
     // Het hoogste gemeten punt (een teruggerekend deel telt niet mee)
@@ -849,19 +868,22 @@ function heroMarkers(pts, range) {
     pts.forEach((p, i) => { if (!p.est && p.v > pts[mi].v) mi = i; });
     markers.push({ i: mi, label: 'hoogste ' + eur(pts[mi].v), kind: 'high' });
     // Stortingen en opnames: met hun echte tijdstip als de Worker ze kent, anders bij de weekmeting
-    const D = (M.deposits || []).filter((x) => x.t >= pts[0].t && x.t <= pts[pts.length - 1].t + HOUR);
+    const D = (M.deposits || []).filter((x) => x.t >= pts[0].t && x.t <= pts[pts.length - 1].t + (ptSpan(pts) || HOUR));
     if (D.length && range !== 'detail') {
       D.slice(-4).forEach((x) => {
-        const i = nearestIdx(pts, x.t);
+        const i = at(x.t);
         const label = (x.v > 0 ? 'storting ' : 'opname ') + eur(Math.abs(x.v));
-        const same = markers.find((m) => m.i === i && m.kind === 'dep');
-        if (same) same.label += ' · ' + label; else if (i !== mi) markers.push({ i, label, kind: 'dep' });
+        const same = markers.find((m) => m.i === i);
+        if (same) { same.label += ' · ' + label; same.deps = (same.deps || []).concat(x); } else markers.push({ i, label, kind: 'dep', deps: [x] });
       });
     } else if (!(M.deposits || []).length && (range === 'all' || range === '1m')) {
       M.weeks.filter((w) => isNum(w.newDeposits) && w.newDeposits > 0 && w.t >= pts[0].t && w.t <= pts[pts.length - 1].t + DAY)
-        .slice(-3).forEach((w) => { const i = nearestIdx(pts, w.t); if (i !== mi) markers.push({ i, label: 'storting ' + eur(w.newDeposits), kind: 'dep' }); });
+        .slice(-3).forEach((w) => { const i = at(w.t); if (i !== mi) markers.push({ i, label: 'storting ' + eur(w.newDeposits), kind: 'dep', deps: [{ t: w.t, v: w.newDeposits }] }); });
     }
-    if (range !== 'detail' && M.tx && M.tx.trades) markers.push(...heroTradePins(pts));
+    if (range !== 'detail' && M.tx && M.tx.trades) {
+      // Kocht je op de dag van een storting, dan staat dat bij de storting: anders ligt het ene speldje over het andere
+      heroTradePins(pts).forEach((x) => { const d = markers.find((m) => m.i === x.i && m.deps); if (d) d.label += ' · ' + x.label; else markers.push(x); });
+    }
   }
   // Eigen aantekeningen (idee 21)
   if (pts.length > 1 && typeof chartNoteMarkers === 'function') {
@@ -871,6 +893,13 @@ function heroMarkers(pts, range) {
       if (same) same.label += ' · ' + n.label; else markers.push({ i, label: n.label, kind: 'note' });
     });
   }
+  // Rentebesluiten komen achteraan en schuiven aan bij een speldje dat er al staat (js/55-momenten.js)
+  if (range !== 'detail' && pts.length > 1) {
+    moRatePins(pts).forEach((r) => {
+      const i = at(r.t), same = markers.find((m) => m.i === i);
+      if (same) same.label += ' · ' + r.label; else markers.push({ i, label: r.label, kind: 'rate' });
+    });
+  }
   return markers;
 }
 
@@ -878,10 +907,10 @@ function heroMarkers(pts, range) {
 // dus één speldje voor alle aankopen van die dag en één voor de verkopen). Bij heel veel punten de nieuwste HERO_TRADE_MAX.
 const HERO_TRADE_MAX = 40;
 function heroTradePins(pts) {
-  const t0 = pts[0].t, t1 = pts[pts.length - 1].t + HOUR;
-  const groups = new Map();
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t + (ptSpan(pts) || HOUR);
+  const groups = new Map(), at = pinAt(pts);
   M.tx.trades.filter((x) => isNum(x.t) && x.t >= t0 && x.t <= t1).forEach((x) => {
-    const i = nearestIdx(pts, x.t);
+    const i = at(x.t);
     if (i == null) return;
     const kind = x.side === 'SELL' ? 'sell' : 'buy';
     const k = i + kind;
@@ -903,7 +932,7 @@ function heroLegend(p, markers) {
   const host = $(p + 'hero-legend');
   if (!host) return;
   const has = new Set(mode === 'm' ? [] : markers.map((m) => m.kind));
-  host.innerHTML = HERO_PIN_KINDS.filter(([k]) => has.has(k)).map(([k, l]) => '<span class="mk-' + k + '"><i aria-hidden="true"></i>' + esc(l) + '</span>').join('');
+  host.innerHTML = HERO_PIN_KINDS.filter(([k]) => has.has(k)).map(([k, l]) => '<span class="mk-' + k + '"><i aria-hidden="true"></i>' + esc(l) + '</span>').join('') + (mode === 'm' ? '' : moRateBtn());
 }
 
 function segButtons(host, opts, current, onPick) {
@@ -938,14 +967,16 @@ function drawHero(p, animate) {
   });
   // Zei de lijn iets anders dan de waarde zelf, dan staat erbij dat aan- en verkopen eruit zijn gehaald
   heroLegend(p, pins);
+  moDepShow();
   const raw = seriesFor(TOTAL, r);
   const tradesOut = !alt && !cash && !nEst && pts !== raw && pts.some((x, i) => raw[i] && Math.abs(x.v - raw[i].v) > 0.5);
   const cashNote = cash && !alt ? 'De lijn is je beleggingen plus je vrije saldo: een aan- of verkoop geeft geen sprong, een storting of opname wel.' : '';
   const H = nEst && typeof heroHistory === 'function' ? heroHistory() : null;
   const estNote = nEst ? 'Streeplijn tot ' + fD.format(pts[nEst].t) + ': teruggerekend uit je orders en de slotkoersen van die dagen' +
     (H && H.fallback ? '; waar geen koers bekend is, telt de aankoopprijs' : '') + '. Een schatting, geen meting.' : '';
+  const depTip = mode !== 'm' && pins.some((x) => x.deps) ? 'Klik op een storting om te zien wat dat geld sindsdien deed.' : '';
   const measureTip = mode === 'm' ? 'Tik op Meten en sleep over de grafiek om twee momenten te vergelijken.' : 'Sleep met Shift ingedrukt (of na Meten) over de grafiek om twee momenten te vergelijken.';
-  $(p + 'hero-note').textContent = [cmp.note, estNote || coverageNote(r, pts), tradesOut ? 'Aan- en verkopen tellen niet mee: de lijn toont de koersbeweging van je huidige posities.' : cashNote, measureTip].filter(Boolean).join(' ');
+  $(p + 'hero-note').textContent = [cmp.note, estNote || coverageNote(r, pts), tradesOut ? 'Aan- en verkopen tellen niet mee: de lijn toont de koersbeweging van je huidige posities.' : cashNote, depTip, measureTip].filter(Boolean).join(' ');
   setMini();
 }
 

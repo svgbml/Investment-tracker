@@ -137,6 +137,7 @@ const AN_MORE = {
   'tb-reden': 'Resultaat per reden', 'tb-raak': 'Raakpercentage', 'tb-vijf': 'Vijf beslissingen die telden',
   'tb-instap': 'Instapmoment tegenover gespreid kopen', 'tc-sold': 'Wat er met de opbrengst gebeurde', 'tc-mirror': 'Gedragsspiegel',
   'lr-denkfouten': 'Denkfouten herkennen', 'lr-brief': 'Jaarbrief', 'lr-lessen': 'Les uit je eigen cijfers', 'lr-naasten': 'Voor je naasten',
+  'mo-weer': 'Rustig en onrustig weer', 'mo-hoofd': 'Eigen hoofdstukken', 'mo-eerder': 'Een jaar eerder begonnen', 'mo-omzet': 'Wat leverde het omzetten op?',
 };
 const LS_AN_MORE = 'tracker.anMore';
 let anMore = (() => { try { return (localStorage.getItem(LS_AN_MORE) || '').split(',').filter(Boolean); } catch (e) { return []; } })();
