@@ -22,9 +22,29 @@ function Seg({ value, options, onPick, label }) {
   </div>`;
 }
 
+// Onder een bericht: wat de koers erna deed, en de knop om het in het dagboek van dat aandeel te zetten
+function NewsExtra({ n }) {
+  const [note, setNote] = useState(null);   // null: dicht, anders wat je typt
+  const [st, setSt] = useState('');
+  const own = M.byTk.has(n.tk) && !sharedView;
+  const [d1, d7] = n.tk ? noAfter(noPts(n.tk), n.t, Date.now()) : [null, null];
+  if (!own && !isNum(d1)) return null;
+  const save = async (e) => {
+    e.preventDefault(); setSt('Bezig met opslaan…');
+    try { await noDiary(n, note); setNote(null); setSt('Staat in het dagboek van ' + n.tk + '.'); }
+    catch (err) { setSt('Opslaan is mislukt: ' + err.message + '.'); }
+  };
+  return html`<div class="no-x small">
+    ${isNum(d1) ? html`<span class="muted" title="Van het slot vóór het bericht tot een dag en een week erna">Koers na 1 dag <b class=${tone(d1)}>${spct1(d1)}</b>${isNum(d7) ? html`, na 1 week <b class=${tone(d7)}>${spct1(d7)}</b>` : null}</span>` : null}
+    ${own && note === null ? html`<button type="button" class="linklike small" aria-label=${'In dagboek van ' + n.tk + ': ' + n.headline} onClick=${() => { setSt(''); setNote(''); }}>In dagboek</button>` : null}
+    ${note !== null ? html`<form onSubmit=${save}><input type="text" class="search" maxlength="100" aria-label="Notitie bij dit bericht" placeholder="Notitie (mag leeg blijven)" value=${note} onInput=${(e) => setNote(e.target.value)} />
+      <button type="submit" class="btn primary">Bewaren</button><button type="button" class="btn ghost" onClick=${() => setNote(null)}>Annuleren</button></form>` : null}
+    ${st ? html`<span class="muted" role="status">${st}</span>` : null}</div>`;
+}
+
 function NewsItem({ n }) {
   const t = newsTone(n);
-  return html`<a class="news-i" href=${safeUrl(n.url)} target="_blank" rel="noopener">
+  return html`<div class="no-w"><a class="news-i" href=${safeUrl(n.url)} target="_blank" rel="noopener">
     <span class="news-m">
       ${n.tk ? html`<span class=${'tag' + (n.kind === 'watch' ? '' : ' gain')}>${n.tk}</span>` : html`<span class="tag">Markt</span>`}${' '}
       <span class=${'ntone ' + t} title=${toneTitle(n)}>${TONE_LABEL[t]}</span>
@@ -32,7 +52,46 @@ function NewsItem({ n }) {
     </span>
     <span class="news-t">${n.headline}</span>
     ${n.summary ? html`<span class="news-s">${n.summary}</span>` : null}
-  </a>`;
+  </a><${NewsExtra} n=${n} /></div>`;
+}
+
+// Bij overwegend positief nieuws ook het belangrijkste negatieve bericht, en andersom
+function OtherSide({ items }) {
+  const o = useMemo(() => noOther(items), [items]);
+  return o ? html`<div class="no-other"><p class="small"><b>De andere kant</b> <span class="muted">Het nieuws is ${o.word}. Dit bericht niet:</span></p><${NewsItem} key=${o.n.url + o.n.headline} n=${o.n} /></div>` : null;
+}
+
+// Zoeken in alles wat geladen is en in het archief van de Worker (ruim een jaar)
+const FIND_DAYS = [['31', 'Maand'], ['91', '3 maanden'], ['366', 'Jaar']];
+function FindNews({ items }) {
+  const [q, setQ] = useState('');
+  const [tk, setTk] = useState('');
+  const [dagen, setDagen] = useState('91');
+  const [res, setRes] = useState(null);
+  const [msg, setMsg] = useState('');
+  const run = async (e) => {
+    e.preventDefault();
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length && !tk) { setMsg('Typ een woord of kies een aandeel.'); return; }
+    setMsg('Bezig met zoeken…');
+    const hit = (n) => n.t >= Date.now() - dagen * 864e5 && (!tk || n.tk === tk) && words.every((w) => (n.headline + ' ' + (n.summary || '') + ' ' + (n.source || '')).toLowerCase().includes(w));
+    let old = { items: [], more: false }, err = '';
+    try { old = demo ? { items: demoOlderNews(Date.now() - 10 * 864e5, tk).items.filter(hit), more: false } : await workerCall('/api/news/zoek?dagen=' + dagen + '&tk=' + encodeURIComponent(tk) + '&q=' + encodeURIComponent(q), { method: 'GET' }); }
+    catch (x) { err = ' Het archief kon niet worden doorzocht: ' + x.message; }
+    const seen = new Set();
+    const all = items.filter(hit).concat(old.items).filter((n) => { const k = n.url + '|' + n.tk; if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => b.t - a.t);
+    setRes(all);
+    setMsg((all.length ? all.length + (all.length === 1 ? ' bericht' : ' berichten') + ' gevonden.' : 'Niets gevonden.') + (old.more ? ' Er zijn er meer; maak je zoekwoord preciezer of de periode korter.' : '') + err);
+  };
+  const tks = M.companies.filter((c) => !isFundC(c)).map((c) => c.tk).concat(watchSyms());
+  return html`<section class="tile pad span-2 news-tile"><form class="no-find" onSubmit=${run}><div class="plan-inputs">
+      <label>Woord<input class="search" type="search" maxlength="100" value=${q} onInput=${(e) => setQ(e.target.value)} placeholder="bijv. dividend" /></label>
+      <label>Aandeel<select class="search" value=${tk} onChange=${(e) => setTk(e.target.value)}><option value="">Alle aandelen</option>${tks.map((k) => html`<option key=${k} value=${k}>${k}</option>`)}</select></label>
+      <button type="submit" class="btn primary">Zoeken</button></div>
+      <${Seg} value=${dagen} options=${FIND_DAYS} onPick=${setDagen} label="Periode" /></form>
+    <p class="small muted" role="status" style="margin:8px 0">${msg}</p>
+    ${res && res.length ? html`<div class="news">${res.map((n) => html`<${NewsItem} key=${n.url + '|' + n.tk} n=${n} />`)}</div>` : null}
+  </section>`;
 }
 
 // Voorbeeldweergave: verzonnen ouder nieuws, tot een jaar terug
@@ -73,13 +132,18 @@ function NewsList({ items, tk, onClear }) {
   const [note, setNote] = useState('');
   const [limit, setLimit] = useState(NEWS_STEP);
   const tail = useRef(null);
+  const [past, setPast] = useState(false);
   const keep = (n) => (filter === 'all' || n.kind === filter) && (!tk || n.tk === tk);
   const shown = useMemo(() => {
     const seen = new Set();
     return items.filter(keep).concat(older.filter(keep)).filter((n) => { const k = n.url + '|' + n.tk; if (seen.has(k)) return false; seen.add(k); return true; });
   }, [items, older, filter, tk]);
   // Eerst bundelen (berichten van meer bronnen over hetzelfde), dan hoogstens 40 bundels tonen
-  const groups = useMemo(() => newsClusters(shown).slice(0, 40), [shown]);
+  const every = useMemo(() => newsClusters(shown).slice(0, 40), [shown]);
+  // Uitgelezen: alleen het nieuws sinds je vorige bezoek (minstens het laatste etmaal); eerdere berichten pas als je erom vraagt
+  const since = Math.min(missedFrom || Date.now() - 7 * DAY, Date.now() - DAY);
+  const all = past || !!tk;
+  const groups = useMemo(() => (all ? every : every.filter((c) => c.lead.t > since)), [every, all]);
   const listed = useMemo(() => groups.flatMap((c) => c.items), [groups]);
   const canOlder = filter !== 'market' && (demo || (typeof isWorker === 'function' && isWorker()));
   const loadOlder = async () => {
@@ -115,9 +179,12 @@ function NewsList({ items, tk, onClear }) {
     ${tk ? html`<p class="small news-only">Alleen ${tk} <button type="button" class="linklike" onClick=${onClear}>Toon alles</button></p>` : null}
     ${shown.length
       ? html`<p class="small muted" style="margin:2px 0 6px">${count.pos} positief, ${count.neg} negatief, ${count.neu} neutraal${listed.length > groups.length ? ', ' + (listed.length - groups.length) + ' gebundeld' : ''}</p>
+        <${OtherSide} items=${listed} />
         <div class="news">${vis.map((c) => html`<${NewsCluster} key=${c.lead.url + '|' + c.lead.tk + '|' + c.lead.headline} c=${c} />`)}</div>
         ${rest ? html`<div class="news-tail" ref=${tail} aria-hidden="true"></div><p class="small muted" role="status" style="margin-top:6px">Nog ${rest} ${rest === 1 ? 'kop' : 'koppen'}: scrol verder.</p>` : null}
-        ${canOlder && !end && !rest ? html`<div class="news-more"><button type="button" class="btn ghost" disabled=${busy} onClick=${loadOlder}>${busy ? 'Bezig met laden…' : 'Ouder nieuws laden'}</button></div>` : null}
+        ${rest ? null : html`<div class="no-end" role="status"><b>${all ? 'Dit was alles' : 'Je bent bij'}</b><span class="small muted">${all ? 'Ouder nieuws staat in het archief.' : (groups.length ? 'Dit was al het nieuws sinds ' : 'Geen nieuws sinds ') + fDT.format(since) + '.'}</span>
+          ${all ? null : html`<button type="button" class="btn ghost" onClick=${() => setPast(true)}>Eerdere berichten tonen</button>`}</div>`}
+        ${all && canOlder && !end && !rest ? html`<div class="news-more"><button type="button" class="btn ghost" disabled=${busy} onClick=${loadOlder}>${busy ? 'Bezig met laden…' : 'Ouder nieuws laden'}</button></div>` : null}
         ${note ? html`<p class="small muted" role="status" style="margin-top:6px">${note}</p>` : null}`
       : html`<p class="muted">${filter === 'market' && !data.marketNews ? 'Marktnieuws komt van Finnhub en wordt buiten de handelsuren opgehaald.' : 'Geen nieuws in deze selectie.'}</p>`}
     <p class="sub" style="margin-top:8px">Koppen en links van Finnhub (of als reserve Polygon, Marketaux, GDELT of Alpha Vantage): per aandeel de laatste tien dagen, en algemeen marktnieuws. Het artikel opent bij de bron. Berichten met bijna dezelfde kop staan samen onder "x bronnen". Positief of negatief is een schatting uit woorden in de kop en samenvatting, geen oordeel van de bron; lees bij twijfel het artikel.</p>
@@ -272,7 +339,7 @@ function Front({ stamp }) {
 }
 function NewsPage({ stamp }) {
   // stamp verandert bij nieuwe gegevens, zodat de lijsten opnieuw worden opgebouwd
-  const items = useMemo(() => newsItems(), [stamp, muteKey()]);
+  const items = useMemo(() => newsItems(), [stamp, muteKey(), noFeedKey()]);
   const rows = useMemo(() => analystRows(), [stamp]);
   const pts = useMemo(() => moodPoints(items, rows), [items, rows]);
   const [sel, setSel] = useState(null);
@@ -286,19 +353,21 @@ function NewsPage({ stamp }) {
     return html`<div class="m-ptabs news-tabs" role="group" aria-label="Onderdeel">${NEWS_SEGS.map(([k, l]) => html`<button type="button" key=${k} aria-pressed=${String(seg === k)} onClick=${() => pickSeg(k)}>${l}</button>`)}</div>
       ${seg === 'news' ? html`<${Front} stamp=${stamp} />
         <${Sec} id="all" title="Alle berichten" sub="Per aandeel, volglijst of de markt, nieuwste eerst"><div class="grid wide">${list}</div><//>
+    <${Sec} id="find" title="Zoeken in het nieuws" sub="In het archief, tot een jaar terug"><div class="grid wide"><${FindNews} items=${items} /></div><//>
         <${Sec} id="map" title="Stemmingskaart" sub="Analisten tegenover het nieuws, tik op een stip"><div class="grid wide">${map}</div><//>
         <${Sec} id="flash" title="Officieel en geruchten" sub="Persberichten, deponeringen en niet bevestigde berichten"><div class="grid wide"><${Legacy} markup=${officialTile()} /></div><//>
-        <${Sec} id="set" title="Nieuws instellen" sub="Bronnen, aandelen en woorden dempen"><div class="grid wide"><${Legacy} markup=${newsToolsTile()} /></div><//>` : null}
+        <${Sec} id="set" title="Nieuws instellen" sub="Bronnen, aandelen en woorden dempen"><div class="grid wide"><${Legacy} markup=${newsToolsTile() + noFeedsTile()} /></div><//>` : null}
       ${seg === 'an' ? html`<div class="grid wide"><${Legacy} markup=${suggestTile()} /><${AnalystTable} rows=${rows} /><${OpinionTile} stamp=${stamp} /><${Legacy} markup=${earnSeasonTile()} /><${Legacy} markup=${analystScoreTile()} /><${Legacy} markup=${reliabilityTile()} /></div>` : null}
       ${seg === 'ins' ? html`<div class="grid wide"><${Legacy} markup=${insiderTile()} /><${Legacy} markup=${congressTile()} /></div>` : null}`;
   }
   return html`<${Front} stamp=${stamp} />
     <${Sec} id="all" title="Alle berichten" sub="Per aandeel, volglijst of de markt, nieuwste eerst"><div class="grid wide">${list}</div><//>
+    <${Sec} id="find" title="Zoeken in het nieuws" sub="In het archief, tot een jaar terug"><div class="grid wide"><${FindNews} items=${items} /></div><//>
     <${Sec} id="map" title="Stemmingskaart" sub="Analisten tegenover het nieuws, klik op een stip om de berichten van dat aandeel te zien"><div class="grid wide">${map}</div><//>
     <${Sec} id="flash" title="Officieel en geruchten" sub="Persberichten, deponeringen en niet bevestigde berichten"><div class="grid wide"><${Legacy} markup=${officialTile()} /></div><//>
     <${Sec} id="an" title="Analisten" sub="Aanbevelingen, koersdoelen en hoe betrouwbaar ze zijn"><div class="grid wide"><${Legacy} markup=${suggestTile()} /><${AnalystTable} rows=${rows} /><${Legacy} markup=${reliabilityTile()} /><${OpinionTile} stamp=${stamp} /><${Legacy} markup=${earnSeasonTile()} /><${Legacy} markup=${analystScoreTile()} /></div><//>
     <${Sec} id="ins" title="Insiders en politici" sub="Kopen en verkopen bestuurders en Amerikaanse politici zelf?"><div class="grid wide"><${Legacy} markup=${insiderTile()} /><${Legacy} markup=${congressTile()} /></div><//>
-    <${Sec} id="set" title="Nieuws instellen" sub="Bronnen, aandelen en woorden dempen, en de ochtendmelding"><div class="grid wide"><${Legacy} markup=${newsToolsTile()} /></div><//>`;
+    <${Sec} id="set" title="Nieuws instellen" sub="Bronnen, aandelen en woorden dempen, en de ochtendmelding"><div class="grid wide"><${Legacy} markup=${newsToolsTile() + noFeedsTile()} /></div><//>`;
 }
 
 let stampN = 0, lastData = null;

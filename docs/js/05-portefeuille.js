@@ -120,6 +120,32 @@ function whenText(t) {
   return n < 14 ? 'over ' + n + ' dagen' : 'over ' + Math.round(n / 7) + ' weken';
 }
 
+// Eenmalig extra dividend herkennen (d.extra), zodat de verwachting er niet op doorrekent. Een uitkering is extra als ze
+// vlak naast een gewone uitkering valt en afwijkt van de rest, of minstens twee keer zo groot is als gewoonlijk zonder
+// dat de uitkering ervoor of erna (of bij een slotdividend: een jaar eerder of later) ook zo groot is.
+function markExtraDivs(received) {
+  const by = new Map();
+  received.forEach((d) => {
+    const ps = isNum(d.perShare) && d.perShare > 0 ? d.perShare : isNum(d.qty) && d.qty > 0 ? d.amount / d.qty : null;
+    if (ps == null) return;
+    if (!by.has(d.ticker)) by.set(d.ticker, []);
+    by.get(d.ticker).push({ d, t: d.t, ps });
+  });
+  by.forEach((list) => {
+    if (list.length < 3) return;
+    list.forEach((x, i) => {
+      const rest = list.filter((y) => y !== x);
+      const ps = rest.map((y) => y.ps).sort((a, b) => a - b), med = ps[Math.floor(ps.length / 2)];
+      const twin = rest.find((y) => Math.abs(y.t - x.t) < 20 * DAY);
+      const like = (y) => y && y.ps >= 0.6 * x.ps;
+      const few = rest.filter((y) => y.t < x.t && y.t > x.t - 350 * DAY).length <= 1;
+      const yearly = few && rest.some((y) => Math.abs(Math.abs(y.t - x.t) - 365 * DAY) <= 35 * DAY && like(y));
+      x.d.extra = twin ? Math.abs(x.ps / med - 1) > 0.2 && Math.abs(x.ps - med) > Math.abs(twin.ps - med)
+        : x.ps >= 2 * med && !like(list[i - 1]) && !like(list[i + 1]) && !yearly;
+    });
+  });
+}
+
 // Zet de ruwe gegevens van de Worker om: ontvangen, aangekondigd en (op basis van eerdere uitkeringen) verwacht
 function deriveEvents(ev, m) {
   const today = dayStart(Date.now());
@@ -127,6 +153,7 @@ function deriveEvents(ev, m) {
   const held = (tk) => m.byTk.get(tk);
   E.received = ((ev && ev.received) || []).map((d) => Object.assign({}, d, { t: ymd(d.date) }))
     .filter((d) => d.t != null && isNum(d.amount)).sort((a, b) => a.t - b.t);
+  markExtraDivs(E.received);
   E.total = sum(E.received.map((d) => d.amount));
   E.last12 = sum(E.received.filter((d) => d.t > today - 365 * DAY).map((d) => d.amount));
   const first = new Date(today); first.setDate(1);
@@ -145,11 +172,12 @@ function deriveEvents(ev, m) {
     const pay = ymd(d.payDate), ex = ymd(d.exDate);
     const t = pay != null ? pay : ex;
     if (t == null || t < today) return;
-    up.push({ tk: d.ticker, t, ex, pay, eur: d.estEur, perShare: d.perShare, kind: 'Aangekondigd', gross: true, chg: isNum(d.chgPct) ? d.chgPct / 100 : null, chgEur: d.chgEur, prevPs: d.prevPerShare });
+    up.push({ tk: d.ticker, t, ex, pay, eur: d.estEur, perShare: d.perShare, kind: 'Aangekondigd', gross: true, chg: isNum(d.chgPct) ? d.chgPct / 100 : null, chgEur: d.chgEur, prevPs: d.prevPerShare,
+      extra: isNum(d.chgPct) && d.chgPct >= 100 });   // minstens verdubbeld: waarschijnlijk eenmalig
   });
   // Verwacht uit je eigen uitkeringen: zelfde tussenpoos, bedrag geschaald naar je huidige aantal
   const hist = new Map();
-  E.received.forEach((d) => { if (!hist.has(d.ticker)) hist.set(d.ticker, []); hist.get(d.ticker).push(d); });
+  E.received.filter((d) => !d.extra).forEach((d) => { if (!hist.has(d.ticker)) hist.set(d.ticker, []); hist.get(d.ticker).push(d); });
   hist.forEach((list, tk) => {
     if (!held(tk) || up.some((u) => u.tk === tk) || list.length < 2) return;
     const gaps = list.slice(1).map((d, i) => d.t - list[i].t).filter((g) => g > 20 * DAY && g < 400 * DAY).sort((a, b) => a - b);

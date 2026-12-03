@@ -344,12 +344,12 @@ function renderWatchDetail(sym) {
   if (mode === 'm') {
     return '<div class="md"><div class="m-dtop"><button type="button" class="m-back" data-act="back">' + esc(crumbBack()) + '</button><span class="t">' + esc(sym) + '</span><span></span></div>' + crumbNav(sym + ' · volglijst') +
       '<div class="m-hero"><div class="m-swipe">' + head + '</div>' + chart + '</div>' +
-      '<div class="m-body"><div class="m-stack">' + fast + agenda + priceAlertTile(sym, p && p.price, (p && p.currency) || 'USD') + myTargetTile(sym) + watchMetaTile(sym, p) + watchTradeTile(sym, p) + research.join('') + market.tiles.join('') + market.table + '<div style="padding:8px 0">' + remove + '</div></div></div></div>';
+      '<div class="m-body"><div class="m-stack">' + fast + agenda + priceAlertTile(sym, p && p.price, (p && p.currency) || 'USD') + myTargetTile(sym) + watchMetaTile(sym, p) + watchTradeTile(sym, p) + research.join('') + slotTiles('volg', c).join('') + market.tiles.join('') + market.table + '<div style="padding:8px 0">' + remove + '</div></div></div></div>';
   }
   return '<div class="band">' + crumbNav(sym + ' · volglijst') + '<div class="d-top"><button type="button" class="btn dark" data-act="back">← Terug</button>' + remove + '</div>' +
     '<div class="hero-head"><div>' + head + '</div></div>' + chart + '</div>' +
     '<div class="wrap">' + (fast ? '<div class="grid wide" style="margin-bottom:16px">' + fast + '</div>' : '') + '<div class="grid wide">' + agenda + priceAlertTile(sym, p && p.price, (p && p.currency) || 'USD') + myTargetTile(sym) + watchMetaTile(sym, p) + watchTradeTile(sym, p) + market.tiles.join('') + '</div>' +
-    '<div class="section-head"><h2>Nieuws, analisten en cijfers</h2></div><div class="grid wide">' + research.join('') + '</div>' +
+    '<div class="section-head"><h2>Nieuws, analisten en cijfers</h2></div><div class="grid wide">' + research.join('') + slotTiles('volg', c).join('') + '</div>' +
     (market.table ? '<div style="margin-top:16px">' + market.table + '</div>' : '') + '</div>';
 }
 

@@ -19,6 +19,9 @@ node worker/test/contract.mjs    # bronnen: bewaarde voorbeeldantwoorden (worker
 node tools/check-demo.mjs        # ?demo in een echte browser: geen lege tegels, geen NaN
 node tools/smoke.mjs             # elke pagina openen op 1360×900 en 390×844, licht en donker
 node tools/test-reken.mjs        # XIRR, TWR, drawdown, risicoklasse, correlatie, Monte Carlo, box 3, opmaak
+node tools/test-geheel.mjs       # nagebootste Trading 212 → echte Worker → echte site
+node tools/test-mutaties.mjs     # zet fouten in het rekenwerk en kijkt of de tests ze vinden (minuten)
+node tools/check-geheim.mjs      # geen sleutels of persoonlijke gegevens; --haak: vanzelf vóór elke push
 node tools/check-i18n.mjs        # Nederlandse koppen en knoppen zonder Engelse vertaling (waarschuwing)
 node tools/check-stijl.mjs       # stylelint op de CSS-regels die jij veranderde
 node tools/check-dood.mjs        # namen waar niets naar verwijst
@@ -37,6 +40,9 @@ node tools/meetlat.mjs           # snelheid: langste taak, tekentijden en elemen
 | `check-demo.mjs` | Opent `?demo` en kijkt in elke tegel naar "nog geen …", `NaN`, `undefined` of `[object Object]`. Een nieuwe functie zonder voorbeeldgegevens valt hier om | ja |
 | `smoke.mjs` | Opent elke pagina en een bedrijfspagina op bureaublad- en telefoonformaat, licht en donker: fouten in de console en zijwaarts schuiven | ja |
 | `test-reken.mjs` | Rekentests met bekende antwoorden, in de pagina zelf (de site is één gedeeld bereik, dus los importeren kan niet) | ja |
+| `test-geheel.mjs` | Laat de echte site gegevens ophalen bij de echte Worker, met een database in het geheugen en zonder netwerk | ja |
+| `test-mutaties.mjs` | Bouwt kleine rekenfouten in en draait `test-reken.mjs`; een gemiste fout wijst op een ontbrekende test | nee |
+| `check-geheim.mjs` | Zoekt sleutels, webhooks en e-mailadressen in alles wat git bijhoudt, en eigen woorden uit `.git/info/geheim` | ja |
 | `check-i18n.mjs` | Koppen en knopteksten die nog niet in `EN` staan in `docs/js/13-app.js` | nee (waarschuwing) |
 | `check-stijl.mjs` | stylelint (`.stylelintrc.json`) op alleen de CSS-regels die in deze tak veranderden; bestaande CSS wordt niet opnieuw opgemaakt | ja, voor jouw regels |
 | `check-dood.mjs` | Namen op het hoogste niveau waar nergens naar verwezen wordt (lees na voor je iets weghaalt) | nee |

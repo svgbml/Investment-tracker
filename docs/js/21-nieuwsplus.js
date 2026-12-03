@@ -390,7 +390,7 @@ function renderMissedView() {
   const divTile = '<section class="tile pad"><h3>Dividend en alarmen</h3>' +
     (X.divs.length ? kvList(X.divs.slice(0, 6).map((d) => [d.ticker + ', ' + fD.format(d.t), eur(d.amount)])) : '<p class="muted">Geen dividend ontvangen sinds je vorige bezoek.</p>') +
     (X.alerts.length ? '<p class="small" style="margin-top:8px"><b>Koersalarmen afgegaan</b></p><div class="alt-list">' + X.alerts.slice(0, 6).map((a) =>
-      '<div class="alt"><b>' + esc(a.sym || '') + '</b><span class="small muted">' + esc((a.op === 'below' ? 'onder ' : 'boven ') + (a.price != null ? N2.format(a.price) : '')) + '</span></div>').join('') + '</div>' : '') + '</section>';
+      '<div class="alt"><b>' + esc(a.sym || '') + '</b><span class="small muted">' + esc(alarmLabel(a, (v) => N2.format(v))) + '</span></div>').join('') + '</div>' : '') + '</section>';
   const tiles = [[newsTile, movesTile], [analTile, divTile]];
   return pseudoPage(title, head, tiles, [movesTile, newsTile, analTile, divTile]);
 }

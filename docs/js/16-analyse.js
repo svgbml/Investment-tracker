@@ -123,9 +123,9 @@ function returnsTile() {
   const rows = M.companies.slice().sort((a, b) => b.value - a.value).map((c) => positionReturn(c.tk));
   const short = tw && tw.years < 1;
   return '<section class="tile pad full"><h3>Echt rendement</h3>' +
-    '<div class="scen-res"><div><span class="muted small">' + trm('Geldgewogen (XIRR)', 'xirr') + '</span><b class="v big ' + tone(xi) + '">' + esc(isNum(xi) ? spct1(xi) + ' per jaar' : '–') + '</b><span class="muted small">je eigen rendement, met de timing van je stortingen</span></div>' +
-    '<div><span class="muted small">' + trm('Tijdgewogen (TWR)', 'twr') + '</span><b class="v big ' + tone(tw && tw.total) + '">' + esc(tw ? spct1(tw.total) : '–') + '</b><span class="muted small">' + esc(tw ? (short ? 'sinds ' + fDM.format(tw.from) + ' ' + fYear(tw.from) : spct1(perYear(tw.total, tw.years)) + ' per jaar sinds ' + fYear(tw.from)) : 'na twee weekmetingen') + '</span></div>' +
-    '<div><span class="muted small">Alleen je beleggingen (TWR)</span><b class="v big ' + tone(twInv) + '">' + esc(isNum(twInv) ? spct1(twInv) : '–') + '</b><span class="muted small">' + esc(tTot.length ? 'sinds ' + fDM.format(tTot[0].t) + ' ' + fYear(tTot[0].t) + ', zonder vrij saldo' : '') + '</span></div></div>' +
+    '<div class="scen-res"><div><span class="muted small">' + trm('Geldgewogen (XIRR)', 'xirr') + '</span><b class="v big ' + tone(xi) + '">' + gxNum(isNum(xi) ? spct1(xi) + ' per jaar' : '–', 'xirr') + '</b><span class="muted small">je eigen rendement, met de timing van je stortingen</span></div>' +
+    '<div><span class="muted small">' + trm('Tijdgewogen (TWR)', 'twr') + '</span><b class="v big ' + tone(tw && tw.total) + '">' + gxNum(tw ? spct1(tw.total) : '–', 'twr') + '</b><span class="muted small">' + esc(tw ? (short ? 'sinds ' + fDM.format(tw.from) + ' ' + fYear(tw.from) : spct1(perYear(tw.total, tw.years)) + ' per jaar sinds ' + fYear(tw.from)) : 'na twee weekmetingen') + '</span></div>' +
+    '<div><span class="muted small">Alleen je beleggingen (TWR)</span><b class="v big ' + tone(twInv) + '">' + gxNum(isNum(twInv) ? spct1(twInv) : '–', 'twrInv') + '</b><span class="muted small">' + esc(tTot.length ? 'sinds ' + fDM.format(tTot[0].t) + ' ' + fYear(tTot[0].t) + ', zonder vrij saldo' : '') + '</span></div></div>' +
     (short && isNum(xi) ? '<p class="small muted" style="margin-top:6px">Je meet nog geen jaar: een rendement "per jaar" over een korte periode kan sterk overdreven zijn.</p>' : '') +
     '<div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>Positie</th><th class="num">XIRR per jaar</th><th class="num">TWR sinds meting</th><th class="num">Dividend</th><th class="num">Waarde</th></tr></thead><tbody>' +
     rows.map((r) => '<tr class="rowlink" data-ticker="' + esc(r.tk) + '"><td class="co"><b>' + esc(r.tk) + '</b><span class="nm">' + esc(r.c.name) + '</span></td>' +
@@ -1028,4 +1028,4 @@ function planExtraSections() {
     { title: 'Belasting, herbalanceren en rente', sub: 'Box 3 straks, terug naar je streefverdeling en rente over je saldo', tiles: [box3NewTile(), rebalanceTile(), interestTile()] },
   ];
 }
-function drawPlanExtra(root) { drawMc(root); drawDca(root); }
+function drawPlanExtra(root) { drawMc(root); drawDca(root); slotDraw(root); }

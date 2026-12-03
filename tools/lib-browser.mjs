@@ -68,7 +68,7 @@ export const PAGES = [
 ];
 
 // Een pagina openen met voorbeeldgegevens. Geeft de pagina terug plus de verzamelde fouten uit de console.
-export async function openSite(browser, base, { size = 'desktop', theme = 'light', query = '?demo', hash = '', motion = 'off', fixedTime = null } = {}) {
+export async function openSite(browser, base, { size = 'desktop', theme = 'light', query = '?demo', hash = '', motion = 'off', fixedTime = null, alles = false } = {}) {
   const dim = SIZES[size] || SIZES.desktop;
   const ctx = await browser.newContext({ viewport: { width: dim.width, height: dim.height }, deviceScaleFactor: 1, isMobile: dim.isMobile, hasTouch: dim.isMobile, locale: 'nl-NL', timezoneId: 'Europe/Amsterdam', colorScheme: theme === 'dark' ? 'dark' : 'light' });
   const errors = [];
@@ -91,6 +91,7 @@ export async function openSite(browser, base, { size = 'desktop', theme = 'light
   await page.addInitScript(([t, m]) => {
     try { localStorage.setItem('tracker.theme', t); localStorage.setItem('tracker.motion', m); } catch (e) { /* niets */ }
   }, [theme, motion]);
+  if (alles) await page.addInitScript(() => { try { localStorage.setItem('tracker.anMore', '*'); } catch (e) { /* niets */ } });
   await page.goto(base + '/index.html' + query + hash, { waitUntil: 'load' });
   // Wachten tot de site de voorbeeldgegevens heeft getekend
   await page.waitForFunction(() => {

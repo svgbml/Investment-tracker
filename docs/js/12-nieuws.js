@@ -171,6 +171,7 @@ function newsItems() {
   const held = new Set(M.companies.map((c) => c.tk)), watch = new Set(watchSyms()), out = [], seen = new Set();
   Object.entries(data.research || {}).forEach(([tk, r]) => (r.news || []).forEach((n) => { const kind = held.has(tk) ? 'mine' : watch.has(tk) ? 'watch' : null; if (kind) out.push(Object.assign({ tk, kind }, n)); }));
   ((data.marketNews && data.marketNews.items) || []).forEach((n) => out.push(Object.assign({ tk: null, kind: 'market' }, n)));
+  out.push(...noFeedNews(held, watch));   // eigen RSS-bronnen
   return out.filter((n) => { const k = (n.url && n.url !== '#' ? n.url : n.headline) + '|' + n.tk; if (seen.has(k) || newsMuted(n)) return false; seen.add(k); return true; }).sort((a, b) => b.t - a.t);
 }
 // Toon van een artikel: de schatting zelf staat in js/15-toon.js (woordenlijst met gewichten, Engels en Nederlands).
@@ -237,18 +238,18 @@ function renderNews() {
   const host = mode === 'm' ? $('m-news-body') : $('news-body');
   if (!host) return;
   const F = FEAT();
-  const off = !F.has.finnhub && !F.has.av && !demo;
+  const off = !F.has.finnhub && !F.has.av && !demo && !noFeeds().length;
   // Componentenversie (js/nieuws-preact.js) als die geladen is; anders deze HTML-versie
   if (window.NewsView && window.NewsView.ok && !off) { window.NewsView.draw(host); return; }
   if (window.NewsView && window.NewsView.ok) window.NewsView.clear(host);
-  if (off) { host.innerHTML = '<div class="grid wide">' + offTile('Nieuws en analisten', 'Zet Finnhub aan (gratis sleutel) bij Koppelingen voor nieuws per aandeel, marktnieuws, analisten en insiderhandel.', 'FINNHUB_KEY') + '</div>'; return; }
+  if (off) { host.innerHTML = '<div class="grid wide">' + offTile('Nieuws en analisten', 'Zet Finnhub aan (gratis sleutel) bij Koppelingen voor nieuws per aandeel, marktnieuws, analisten en insiderhandel.', 'FINNHUB_KEY') + noFeedsTile() + '</div>'; return; }
   const F2 = nkFrontParts();
   host.innerHTML = F2.bar + F2.kpis + '<div class="nk-front">' + F2.lead + F2.missed + '</div>' + F2.cols +
     nkSec('all', 'Alle berichten', 'Per aandeel, volglijst of de markt, nieuwste eerst', '<div class="grid wide">' + newsListTile() + '</div>') +
     nkSec('flash', 'Officieel en geruchten', 'Persberichten, deponeringen en niet bevestigde berichten', '<div class="grid wide">' + officialTile() + '</div>') +
     nkSec('an', 'Analisten', 'Aanbevelingen, koersdoelen en hoe betrouwbaar ze zijn', '<div class="grid wide">' + suggestTile() + analystTableTile() + reliabilityTile() + opinionTile() + earnSeasonTile() + analystScoreTile() + '</div>') +
     nkSec('ins', 'Insiders en politici', 'Kopen en verkopen bestuurders en Amerikaanse politici zelf?', '<div class="grid wide">' + insiderTile() + congressTile() + '</div>') +
-    nkSec('set', 'Nieuws instellen', 'Bronnen, aandelen en woorden dempen, en de ochtendmelding', '<div class="grid wide">' + newsToolsTile() + '</div>');
+    nkSec('set', 'Nieuws instellen', 'Bronnen, aandelen en woorden dempen, en de ochtendmelding', '<div class="grid wide">' + newsToolsTile() + noFeedsTile() + '</div>');
 }
 
 // ---------- Volglijst: suggesties om te volgen ----------
@@ -338,6 +339,15 @@ document.addEventListener('click', async (e) => {
   const st = f.querySelector('.acct-st');
   if (a === 'acct-addrow') { f.querySelector('.h-rows').insertAdjacentHTML('beforeend', hRow({})); f.querySelector('.h-rows .h-row:last-child input').focus(); }
   else if (a === 'acct-rmrow') b.closest('.h-row').remove();
+  else if (a === 'acct-csv-no') { f.querySelector('.dd-csv').remove(); st.textContent = 'Geannuleerd; er is niets veranderd.'; }
+  else if (a === 'acct-csv-ok') {
+    const P = acctCsvNu;
+    f.querySelector('.h-rows').innerHTML = P.holdings.map(hRow).join('');
+    if (P.cash) f.querySelector('[data-a="cash"]').value = Math.round(P.cash * 100) / 100;
+    f.querySelector('[data-a="updated"]').value = new Date().toISOString().slice(0, 10);
+    f.querySelector('.dd-csv').remove();
+    st.textContent = P.holdings.length + (P.holdings.length === 1 ? ' positie' : ' posities') + ' overgenomen. Kies Opslaan om ze te bewaren.'; st.className = 'small plan-status acct-st gain';
+  }
   else if (a === 'acct-save') { const o = readAcctForm(f); saveAccounts(accts().map((x) => (x.id === o.id ? o : x)), st); }
   else if (a === 'acct-del') { if (confirm('Deze rekening uit het overzicht verwijderen?')) saveAccounts(accts().filter((x) => x.id !== f.dataset.acct), st); }
 });
@@ -348,10 +358,10 @@ document.addEventListener('change', async (e) => {
     const f = el.closest('.acct-form'); const st = f.querySelector('.acct-st');
     try {
       const P = parseAccountCsv(await el.files[0].text());
-      f.querySelector('.h-rows').innerHTML = P.holdings.map(hRow).join('');
-      if (P.cash) f.querySelector('[data-a="cash"]').value = Math.round(P.cash * 100) / 100;
-      f.querySelector('[data-a="updated"]').value = new Date().toISOString().slice(0, 10);
-      st.textContent = P.holdings.length + ' posities ingelezen. Controleer ze en kies Opslaan.'; st.className = 'small plan-status acct-st gain';
+      acctCsvNu = P;
+      f.querySelectorAll('.dd-csv').forEach((x) => x.remove());
+      f.querySelector('.h-rows').insertAdjacentHTML('afterend', acctCsvPreview(P));
+      st.textContent = 'Nog niets overgenomen. Kijk na wat er herkend is.'; st.className = 'small plan-status acct-st';
     } catch (err) { st.textContent = foutTekst('Het CSV-bestand kon niet worden ingelezen', err, 'Exporteer de posities opnieuw bij je broker en kies het onbewerkte CSV-bestand.'); st.className = 'small plan-status acct-st loss'; }
     el.value = '';
   }

@@ -109,7 +109,13 @@ function lineChart(host, sets, o) {
   if (!(hi > lo)) { const pad = Math.abs(hi) * 0.01 || 1; hi += pad; lo -= pad; }
   const top = o.top == null ? 0.16 : o.top, bot = o.bottom == null ? 0.06 : o.bottom;
   const X = (i) => (i / (n - 1)) * 1000;
-  const Y = (v) => 100 * (top + (1 - top - bot) * (hi - v) / (hi - lo));
+  // Logaritmische schaal (idee 174): alleen voor een reeks van een jaar of langer met enkel positieve waarden
+  const canLog = !o.zero && lo > 0 && main[n - 1].t - main[0].t >= 364 * DAY;
+  const log = canLog && !!host._log;
+  const sc = log ? Math.log : (v) => v;
+  const Y = (v) => 100 * (top + (1 - top - bot) * (sc(hi) - sc(v)) / (sc(hi) - sc(lo)));
+  // De schaal van deze tekening, voor de afbeelding (chartSvgExport)
+  host._ax = { Y, vals: [hi, log ? Math.sqrt(hi * lo) : (hi + lo) / 2, lo] };
 
   let svg = '<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"' + (o.animate && !reduceMotion() ? ' class="reveal"' : '') + '>';
   if (o.zero) svg += '<line x1="0" x2="1000" y1="' + Y(0).toFixed(2) + '" y2="' + Y(0).toFixed(2) + '" stroke="' + C.grid + '" stroke-width="1" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>';
@@ -141,6 +147,9 @@ function lineChart(host, sets, o) {
     host.appendChild(el);
   });
 
+  // Alle knoppen van de grafiek op één rij: Tabel, Meten, Log, Opslaan, Zoom terug
+  const tools = document.createElement('div');
+  tools.className = 'chart-tools';
   if (o.hover !== false) {
     const lay = document.createElement('div');
     lay.className = 'chart-hover';
@@ -175,9 +184,11 @@ function lineChart(host, sets, o) {
     lay.addEventListener('pointerdown', move);
     lay.addEventListener('pointerleave', () => { cur.hidden = true; curH.hidden = true; dots.forEach((d) => { d.hidden = true; }); hideTip(); });
     host.appendChild(lay);
-    if (o.zoom !== false && host._lc) chartZoom(host, lay, main);
-    if (o.measure) chartMeasure(host, lay, main, ser, X, Y, o);
-    if (o.download) chartSaveBtn(host, sets, o, main, ser);
+    // Een grafiek met een eigen naam om op te slaan (groot genoeg) kan ook meten
+    if (o.measure || o.download) chartMeasure(host, tools, lay, main, ser, X, Y, Object.assign({}, o, { fmt: o.fmt || sets[0].fmt }));
+    if (canLog && o.table !== false) chartLogBtn(host, tools, sets, o, log);
+    if (o.table !== false) chartSaveBtn(host, tools, sets, o, main);
+    if (o.zoom !== false && host._lc) chartZoom(host, tools, lay, main);
   }
 
   if (o.xl && o.xfmt) {
@@ -193,7 +204,28 @@ function lineChart(host, sets, o) {
     o.xl.classList.toggle('xpos', !!o.xpos);
     o.xl.innerHTML = labs.join('');
   }
-  chartAlt(host, sets, o, main, ser);
+  chartAlt(host, tools, sets, o, main, ser);
+  if (tools.firstChild) host.appendChild(tools);
+}
+
+// De schakelaar voor de logaritmische schaal: even grote procentuele stappen zijn dan even hoog
+function chartLogBtn(host, tools, sets, o, on) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'chart-tool log-btn';
+  b.textContent = 'Log';
+  b.title = 'Logaritmische schaal: een stijging van 10% is overal even hoog, handig voor lange periodes';
+  b.setAttribute('aria-label', 'Logaritmische schaal');
+  b.setAttribute('aria-pressed', String(on));
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    host._log = !on;
+    const L = host._lc;
+    lineChart(host, (L && L.sets) || sets, Object.assign({}, (L && L.o) || o, { animate: false }));
+    const again = /** @type {HTMLElement|null} */ (host.querySelector('.log-btn'));
+    if (again) again.focus({ preventScroll: true });
+  });
+  tools.appendChild(b);
 }
 
 /* ---------- Grafiek in woorden en als tabel ----------
@@ -249,13 +281,13 @@ function chartAltTable(sets, o, main, ser) {
       cols.map((c) => '<td class="num">' + esc(isNum(ser[c.k].get(i)) ? c.f(ser[c.k].get(i)) : '–') + '</td>').join('') + '</tr>').join('') +
     '</tbody></table>' + (rows.length < main.length ? '<p class="sub">' + rows.length + ' van ' + main.length + ' metingen, gelijkmatig verdeeld.</p>' : '');
 }
-function chartAlt(host, sets, o, main, ser) {
+function chartAlt(host, tools, sets, o, main, ser) {
   chartAltText(host, chartAltSummary(sets, o, main, ser));
   if (o.table === false) return;
   const open = chartAltOpen.has(host);
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = 'chart-alt-btn';
+  b.className = 'chart-tool chart-alt-btn';
   b.textContent = open ? 'Grafiek' : 'Tabel';
   b.title = open ? 'Terug naar de grafiek' : 'Dezelfde cijfers als tabel';
   b.setAttribute('aria-expanded', String(open));
@@ -267,7 +299,7 @@ function chartAlt(host, sets, o, main, ser) {
     const again = host.querySelector('.chart-alt-btn');
     if (again) /** @type {HTMLElement} */ (again).focus({ preventScroll: true });
   });
-  host.appendChild(b);
+  tools.prepend(b);
   if (!open) return;
   const t = document.createElement('div');
   t.className = 'chart-alt-tbl';
@@ -276,7 +308,7 @@ function chartAlt(host, sets, o, main, ser) {
 }
 
 // Knijpen (twee vingers), Ctrl + scrollen of knijpen op het touchpad om in te zoomen; dubbelklik of de knop om terug te gaan
-function chartZoom(host, lay, main) {
+function chartZoom(host, tools, lay, main) {
   const redraw = () => { hideTip(); lineChart(host, host._lc.sets, host._lc.o); };
   const zoomTo = (cx, f) => {
     const full = host._lc.sets[0].pts;
@@ -301,9 +333,9 @@ function chartZoom(host, lay, main) {
   lay.addEventListener('pointercancel', up);
   if (host._zoom) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'zoom-reset'; b.textContent = 'Zoom terug';
+    b.type = 'button'; b.className = 'chart-tool zoom-reset'; b.textContent = 'Zoom terug';
     b.addEventListener('click', (e) => { e.stopPropagation(); host._zoom = null; redraw(); });
-    host.appendChild(b);
+    tools.appendChild(b);
   }
 }
 
@@ -311,7 +343,7 @@ function chartZoom(host, lay, main) {
 // Sleep met Shift ingedrukt (of na de knop Meten, ook op de telefoon) van punt A naar punt B: het verschil in euro en
 // procent komt onder de grafiek. o.measure is true (alleen het verschil) of een functie (a, b, klaar) die de tekst
 // maakt; klaar is false zolang je nog sleept, zodat zwaar rekenwerk pas na het loslaten gebeurt.
-function chartMeasure(host, lay, main, ser, X, Y, o) {
+function chartMeasure(host, tools, lay, main, ser, X, Y, o) {
   const n = main.length;
   // Een licht vlak alleen over het deel waar de lijn loopt (niet over de tekst boven de grote grafiek), met een stip op
   // beide punten van de lijn en een label met het verschil
@@ -327,8 +359,8 @@ function chartMeasure(host, lay, main, ser, X, Y, o) {
   const delta = (i, j) => {
     const va = ser[0].get(i), vb = ser[0].get(j);
     if (!isNum(va) || !isNum(vb)) return { txt: '', cls: '' };
-    const d = vb - va;
-    return { txt: (o.fmt ? o.fmt(d) : seur(d)) + (!o.fmt && !o.zero && va ? ' · ' + spct(vb / va - 1) : ''), cls: tone(d) };
+    const d = vb - va, n = Math.round((main[j].t - main[i].t) / DAY);
+    return { txt: (o.fmt ? o.fmt(d) : seur(d)) + (!o.fmt && !o.zero && va ? ' · ' + spct(vb / va - 1) : '') + (n ? ' · ' + days(n) : ''), cls: tone(d) };
   };
   const out = o.measureEl || null;
   const idxAt = (e) => { const r = lay.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / (r.width || 1)) * (n - 1)))); };
@@ -386,7 +418,7 @@ function chartMeasure(host, lay, main, ser, X, Y, o) {
   } else if (out) { out.innerHTML = ''; out.hidden = true; }
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'measure-btn';
+  btn.className = 'chart-tool measure-btn';
   btn.textContent = 'Meten';
   btn.title = 'Sleep over de grafiek om het verschil tussen twee punten te zien (op de computer kan het ook met Shift ingedrukt)';
   btn.setAttribute('aria-pressed', String(!!host._measureOn));
@@ -398,7 +430,7 @@ function chartMeasure(host, lay, main, ser, X, Y, o) {
     lay.style.touchAction = host._measureOn ? 'none' : '';
     if (!host._measureOn) clear();
   });
-  host.appendChild(btn);
+  tools.appendChild(btn);
 }
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -408,7 +440,7 @@ document.addEventListener('keydown', (e) => {
 // ---------- Grafiek als afbeelding opslaan (idee 21) ----------
 // Een losse SVG met titel, periode, waarden langs de as en de lijnen zoals ze nu staan (ingezoomd of niet), of een PNG
 // daarvan. Bedragen lopen door eur of de eigen fmt van de grafiek, dus "bedragen verbergen" geldt ook voor de afbeelding.
-function chartSvgExport(host, sets, o, main, ser) {
+function chartSvgExport(host, sets, o, main) {
   const css = getComputedStyle(document.documentElement);
   const v = (k, d) => (css.getPropertyValue(k) || '').trim() || d;
   const page = v('--page', '#ffffff'), ink = v('--ink', '#14181f'), ink2 = v('--ink-2', '#5b6472'), rule = v('--rule', '#e3e6eb');
@@ -416,26 +448,22 @@ function chartSvgExport(host, sets, o, main, ser) {
   const svg = host.querySelector('svg');
   const inner = svg ? svg.innerHTML.replace(/class="lc-fill"/g, 'fill-opacity="0.1"') : '';
   const f = sets[0].fmt || o.fmt || eur;
-  let lo = Infinity, hi = -Infinity;
-  ser.forEach((m) => m.forEach((x) => { lo = Math.min(lo, x); hi = Math.max(hi, x); }));
-  const top = o.top == null ? 0.16 : o.top, bot = o.bottom == null ? 0.06 : o.bottom;
+  const ax = host._ax, top = o.top == null ? 0.16 : o.top;
   const when = o.tfmt || tFmt(null, main);
   const ph = H - T - B;
   // De lijnen staan in een viewBox van 1000 × 100; waarden liggen tussen top en 1 − bot daarvan. De ruimte boven de lijn
   // (op het scherm voor de grote waarde) valt in de afbeelding weg
   const vy0 = Math.max(0, top * 100 - 4), vh = 100 - vy0;
-  const yOf = (val) => T + ph * ((100 * (top + (1 - top - bot) * (hi - val) / ((hi - lo) || 1)) - vy0) / vh);
+  const yOf = (val) => T + ph * ((ax.Y(val) - vy0) / vh);
   let out = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" font-family="system-ui, -apple-system, Segoe UI, sans-serif">' +
     '<rect width="100%" height="100%" fill="' + page + '"/>' +
     '<text x="' + L + '" y="48" font-size="26" font-weight="700" fill="' + ink + '">' + esc(o.download) + '</text>' +
     '<text x="' + L + '" y="78" font-size="16" fill="' + ink2 + '">' + esc(when(main[0].t) + ' – ' + when(main[main.length - 1].t) + (sets.length > 1 ? ' · ' + sets.map((x) => x.label).filter(Boolean).join(', ') : '')) + '</text>';
-  if (isFinite(lo) && isFinite(hi)) {
-    [hi, (hi + lo) / 2, lo].forEach((val) => {
-      const y = yOf(val);
-      out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + rule + '" stroke-width="1"/>' +
+  ax.vals.forEach((val) => {
+    const y = yOf(val);
+    out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + rule + '" stroke-width="1"/>' +
         '<text x="' + (L - 10) + '" y="' + (y + 5).toFixed(1) + '" font-size="14" text-anchor="end" fill="' + ink2 + '">' + esc(f(val)) + '</text>';
-    });
-  }
+  });
   out += '<svg x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + ph + '" viewBox="0 ' + vy0 + ' 1000 ' + vh + '" preserveAspectRatio="none">' + inner + '</svg>';
   const n = main.length;
   [0, 0.25, 0.5, 0.75, 1].forEach((q) => {
@@ -458,11 +486,23 @@ function saveBlob(blob, name) {
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-function chartSaveBtn(host, sets, o, main, ser) {
+// Iets uitrekenen of tekenen alsof "bedragen verbergen" aanstaat
+function withoutAmounts(fn) {
+  const was = hideAmounts;
+  hideAmounts = true;
+  try { return fn(); } finally { hideAmounts = was; }
+}
+function chartSaveBtn(host, tools, sets, o, main) {
+  // Zonder eigen naam heet de afbeelding naar de kop van de tegel
+  const h = o.download ? null : host.closest('.tile') && host.closest('.tile').querySelector('h3');
+  o = Object.assign({}, o, { download: o.download || (h && (h.textContent || '').trim()) || 'Grafiek' });
+  const f = sets[0].fmt || o.fmt || eur;
+  const euros = withoutAmounts(() => f(1)) !== f(1);   // alleen dan is er iets weg te laten
   const wrap = document.createElement('div');
   wrap.className = 'save-chart';
   wrap.innerHTML = '<button type="button" class="save-btn" aria-expanded="false" title="De grafiek als afbeelding opslaan">Opslaan</button>' +
-    '<div class="save-menu" hidden><button type="button" data-save="png">Als PNG</button><button type="button" data-save="svg">Als SVG</button></div>';
+    '<div class="save-menu" hidden><button type="button" data-save="png">Als PNG</button>' +
+    (euros ? '<button type="button" data-save="png-hide">PNG zonder bedragen</button>' : '') + '<button type="button" data-save="svg">Als SVG</button></div>';
   const btn = /** @type {HTMLElement} */ (wrap.firstElementChild), menu = /** @type {HTMLElement} */ (wrap.lastElementChild);
   btn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); });
   menu.addEventListener('click', (e) => {
@@ -470,7 +510,8 @@ function chartSaveBtn(host, sets, o, main, ser) {
     const b = /** @type {HTMLElement|null} */ (/** @type {Element} */ (e.target).closest('[data-save]'));
     if (!b) return;
     menu.hidden = true; btn.setAttribute('aria-expanded', 'false');
-    const svg = chartSvgExport(host, sets, o, main, ser);
+    const make = () => chartSvgExport(host, sets, o, main);
+    const svg = b.dataset.save === 'png-hide' ? withoutAmounts(make) : make();
     const blob = new Blob([svg], { type: 'image/svg+xml' });
     if (b.dataset.save === 'svg') { saveBlob(blob, chartFileName(o, 'svg')); return; }
     const img = new Image();
@@ -486,7 +527,7 @@ function chartSaveBtn(host, sets, o, main, ser) {
     };
     img.src = url;
   });
-  host.appendChild(wrap);
+  tools.appendChild(wrap);
 }
 
 function thin(a, max) {
@@ -824,7 +865,7 @@ function heroMarkers(pts, range) {
   }
   // Eigen aantekeningen (idee 21)
   if (pts.length > 1 && typeof chartNoteMarkers === 'function') {
-    chartNoteMarkers(pts).forEach((n) => {
+    chartNoteMarkers(pts).concat(ddMerk(pts)).forEach((n) => {
       const i = nearestIdx(pts, n.t);
       const same = markers.find((m) => m.i === i && m.kind === 'note');
       if (same) same.label += ' · ' + n.label; else markers.push({ i, label: n.label, kind: 'note' });

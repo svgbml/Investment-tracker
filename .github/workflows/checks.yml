@@ -27,6 +27,8 @@ jobs:
           node-version: 24
       - name: Website
         run: node tools/check-site.mjs
+      - name: Geen sleutels of persoonlijke gegevens
+        run: node tools/check-geheim.mjs
       - name: Toon van nieuwsberichten
         run: node tools/check-toon.mjs
       - name: Types (TypeScript checkJs, geen nieuwe meldingen)
@@ -65,6 +67,8 @@ jobs:
         run: node tools/smoke.mjs
       - name: Rekenwerk en opmaak
         run: node tools/test-reken.mjs
+      - name: Site en Worker samen
+        run: node tools/test-geheel.mjs
       - name: Gebouwde site (verkleind en samengevoegd, zoals hij gepubliceerd wordt)
         run: |
           npm i --no-save --no-audit --no-fund esbuild@0.28.2 playwright@1.65.1

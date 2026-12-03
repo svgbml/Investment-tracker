@@ -335,6 +335,8 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { pl
 defineView('home', () => { if (mode === 'm') renderMHome(); else renderHome(); renderDriftNote(); });
 // Start onder de vouw; op de telefoon zijn dat de statistieken (renderMStats), die ook op Start staan
 defineView('home-rest', () => { if (mode === 'm') renderMStats(); else renderHomeRest(); });
+// Tegels die aan het overzicht hangen (addTile('home', …)); hun scripts laden pas na de rest
+defineView('home-slot', () => { const id = mode === 'm' ? 'm-home-slot' : 'home-slot'; fill(id, slotTiles('home')); slotDraw($(id)); });
 defineView('list', () => { if (mode === 'm') renderMList(); else renderList(); });
 defineView('plan', () => renderPlan());
 defineView('watch', () => renderWatch());
@@ -342,12 +344,14 @@ defineView('news', () => renderNews());
 defineView('valuation', () => renderValuationList());
 
 // Alleen de zichtbare pagina tekenen; de andere worden bijgewerkt zodra je ze opent
-const PAGE_VIEWS = { home: ['home', 'home-rest'], list: ['list', 'watch', 'valuation'], news: ['news'], stats: [], plan: ['plan'] };
+const PAGE_VIEWS = { home: ['home', 'home-rest', 'home-slot'], list: ['list', 'watch', 'valuation'], news: ['news'], stats: [], plan: ['plan'] };
 
 // Scripts die alleen één pagina nodig heeft, laden pas als je die pagina opent (niet bij het starten). Ze staan
 // niet in index.html, wel in de cachelijst van sw.js, zodat ze ook zonder verbinding werken.
 // Sleutel: de weergave die erop wacht; waarde: de scripts.
-const VIEW_SCRIPTS = { plan: ['js/29-plannen-extra.js'], analyse: ['js/33-geschiedenis.js'] };
+const VIEW_SCRIPTS = { plan: ['js/29-plannen-extra.js', 'js/43-inkomen.js'],
+  analyse: ['js/33-geschiedenis.js', 'js/40-terugblik.js', 'js/41-terugblik2.js', 'js/42-risico-fondsen.js', 'js/50-leren.js'],
+  detail: ['js/45-bedrijf-cijfers.js', 'js/46-bedrijf-bronnen.js'], 'home-slot': ['js/44-leuk.js'] };
 const viewScriptsOk = new Set();
 const viewScriptsBusy = new Map();
 function loadViewScripts(n) {
@@ -364,6 +368,7 @@ function loadViewScripts(n) {
     .then(() => yieldNow())                // inlezen en tekenen in twee taken, niet in één lange
     .then(() => {
       viewScriptsOk.add(n);
+      if (n === 'detail') { if (M && ui.detail && (M.byTk.has(ui.detail) || isWatchKey(ui.detail))) renderDetail(false); return; }
       if (M) refresh(n);                   // tekent alleen als de pagina nog open is; anders blijft hij verouderd
     })
     .catch((err) => {

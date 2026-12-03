@@ -8,6 +8,13 @@
 // (gemaakt met node tools/changelog.mjs); hieronder staat alleen wat de gebruiker merkt.
 // Bij een nieuwe versie: zet de regels van die versie bovenaan, met VERSION uit js/01-basis.js als sleutel.
 const WHATS_NEW = {
+  v119: [
+    'Analyse heeft ruim veertig nieuwe onderdelen, van een tijdmachine tot een wereldkaart. Onderaan elk hoofdstuk kies je bij Meer onderdelen wat je wilt zien.',
+    'Meldingen kunnen naar Discord: plak een webhook bij Koppelingen. Per apparaat kies je welke meldingen je krijgt.',
+    'Noodrem: één knop op Analyse zet kopen en verkopen op al je apparaten uit.',
+    'Koppel een nieuw apparaat door een QR-code te scannen, of maak een code die alleen kan meekijken, voor een dashboard of een widget op Android.',
+    'De bedrijfspagina, Nieuws en Plannen kregen nieuwe onderdelen, zoals koers en winst in één grafiek, zoeken in het nieuws en leven van je vermogen.',
+  ],
   v99: [
     'Verdeling door de tijd: in Analyse, bij Doorkijk, zie je per maand hoe je beleggingen verdeeld waren over sectoren, landen of munten, als balk van 100% met een tabel eronder.',
   ],

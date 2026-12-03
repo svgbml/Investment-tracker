@@ -284,7 +284,7 @@ document.addEventListener('click', async (e) => {
 });
 
 // ---------- Dagboek per aandeel: korte notities met een datum ----------
-// prefs.posDiary = { TICKER: [[jjjj-mm-dd, tekst], …] }, kort gehouden zodat de voorkeuren klein blijven
+// prefs.posDiary = { TICKER: [[jjjj-mm-dd, tekst, link van een bericht?], …] }, kort gehouden zodat de voorkeuren klein blijven
 const DIARY_MAX = 20;
 const posDiaryAll = () => (userPrefs().posDiary || {});
 const posDiaryOf = (tk) => (Array.isArray(posDiaryAll()[tk]) ? posDiaryAll()[tk].filter((x) => Array.isArray(x) && x[1]) : []);
@@ -297,9 +297,9 @@ async function savePrefsSafe(patch) {
 }
 function diaryTile(tk) {
   const list = posDiaryOf(tk);
-  const rows = list.slice().sort((a, b) => String(b[0]).localeCompare(String(a[0]))).map(([d, txt]) =>
+  const rows = list.slice().sort((a, b) => String(b[0]).localeCompare(String(a[0]))).map(([d, txt, url]) =>
     '<div class="dg-i"><span class="dg-d">' + esc(ymd(d) ? fD.format(ymd(d)) + ' ' + String(d).slice(0, 4) : d) + '</span>' +
-    '<span class="dg-t">' + esc(txt) + '</span>' +
+    '<span class="dg-t">' + esc(txt) + (url ? ' <a class="link" href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener">Bericht</a>' : '') + '</span>' +
     '<button type="button" class="linklike small danger" data-dg-del="1" data-dg-k="' + esc(String(d) + '|' + txt.slice(0, 20)) + '">Wissen</button></div>').join('');
   return '<section class="tile pad diary-tile" data-dg="' + esc(tk) + '"><h3>' + esc(T('Dagboek')) + '</h3>' +
     (list.length ? '<div class="dg-list">' + rows + '</div>' : '<p class="muted small">Schrijf op waarom je kocht, wat je denkt en wat je afwacht. Alleen jij ziet dit.</p>') +
@@ -357,12 +357,12 @@ function alarmBody() {
   const pf = (v) => (isNum(v) ? money(v, cur) : '–');
   return '<p class="muted small">' + esc((M && M.byTk.has(sym) ? 'Je positie ' : 'Volglijst ') + sym + (isNum(price) ? ', koers nu ' + pf(price) : ', nog geen koers')) + '.</p>' +
     (list.length ? '<div class="tx-list">' + list.map((a) => '<div class="tx"><span class="tag' + (a.on ? ' gain' : '') + '">' + (a.on ? 'Aan' : a.hit ? 'Afgegaan' : 'Uit') + '</span>' +
-      '<span class="tx-m"><b>' + esc((a.op === 'below' ? 'Onder ' : 'Boven ') + pf(a.price)) + '</b><span class="sub">' + esc(a.hit ? 'afgegaan ' + fDT.format(new Date(a.hit)) : '') + '</span></span>' +
+      '<span class="tx-m"><b>' + esc(alarmLabel(a, pf)) + '</b><span class="sub">' + esc(a.hit ? 'afgegaan ' + fDT.format(new Date(a.hit)) : '') + '</span></span>' +
       '<span class="tx-v"><button type="button" class="linklike small" data-ad="toggle" data-id="' + esc(a.id) + '">' + (a.on ? 'Uitzetten' : 'Aanzetten') + '</button> ' +
       '<button type="button" class="linklike small danger" data-ad="del" data-id="' + esc(a.id) + '">Wissen</button></span></div>').join('') + '</div>'
       : '<p class="muted small">Nog geen alarm voor dit aandeel.</p>') +
     '<div class="palert-add"><label class="sr-only" for="ad-op">Richting</label><select id="ad-op" data-ad-f="op">' +
-      '<option value="below"' + (op === 'below' ? ' selected' : '') + '>onder</option><option value="above"' + (op === 'above' ? ' selected' : '') + '>boven</option></select>' +
+      '<option value="below"' + (op === 'below' ? ' selected' : '') + '>onder</option><option value="above"' + (op === 'above' ? ' selected' : '') + '>boven</option><option value="top">onder de top</option></select>' +
     '<span class="eur-in">' + esc(CUR_SYM[cur] || (cur ? cur + ' ' : '$')) + '<input type="number" inputmode="decimal" min="0" step="any" data-ad-f="price" value="' + esc(pre) + '" aria-label="Koers voor het alarm"></span>' +
     '<button type="button" class="btn primary" data-ad="add">Alarm toevoegen</button></div>' +
     '<p class="sub" style="margin-top:8px">Tijdens de meettijden kijkt je Worker elke tien minuten; na een melding gaat het alarm uit. De koers is in de munt van het aandeel.' +
@@ -408,7 +408,7 @@ document.addEventListener('click', async (e) => {
     if (!(price > 0)) { say('Vul een koers in.', 'loss'); return; }
     if (all.length >= 30) { say('Maximaal 30 alarmen.', 'loss'); return; }
     next = all.concat([{ id: Math.random().toString(36).slice(2, 10), sym: alarmSym,
-      op: /** @type {HTMLSelectElement} */ (dlg.querySelector('[data-ad-f="op"]')).value === 'above' ? 'above' : 'below', price, on: true }]);
+      op: /** @type {HTMLSelectElement} */ (dlg.querySelector('[data-ad-f="op"]')).value, price, on: true, hi: apHoogste(alarmSym) || undefined }]);
   } else if (b.dataset.ad === 'toggle') next = all.map((a) => (a.id === b.dataset.id ? Object.assign(a, { on: !a.on, hit: a.on ? a.hit : null }) : a));
   else if (b.dataset.ad === 'del') next = all.filter((a) => a.id !== b.dataset.id);
   b.disabled = true;

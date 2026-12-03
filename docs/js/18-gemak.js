@@ -44,11 +44,15 @@ document.addEventListener('click', (e) => {
   e.preventDefault(); e.stopPropagation();
   const g = GLOSS[b.dataset.term];
   if (!g) return;
+  termShow(b, '<b>' + esc(g[0]) + '</b><p>' + esc(g[1]) + '</p>');
+}, true);
+// Een klein uitlegvenster bij een knop (begrippen, en de herkomst van een getal in js/49-grafieken.js)
+function termShow(b, html) {
   closeTerm();
   termPop = document.createElement('div');
   termPop.className = 'term-pop';
   termPop.setAttribute('role', 'dialog');
-  termPop.innerHTML = '<b>' + esc(g[0]) + '</b><p>' + esc(g[1]) + '</p><button type="button" class="btn ghost" data-term-close>Sluiten</button>';
+  termPop.innerHTML = html + '<button type="button" class="btn ghost" data-term-close>Sluiten</button>';
   document.body.appendChild(termPop);
   const r = b.getBoundingClientRect(), w = Math.min(320, innerWidth - 32);
   termPop.style.width = w + 'px';
@@ -56,7 +60,7 @@ document.addEventListener('click', (e) => {
   const below = r.bottom + 8 + termPop.offsetHeight < innerHeight;
   termPop.style.top = (below ? r.bottom + 8 : Math.max(8, r.top - termPop.offsetHeight - 8)) + 'px';
   termPop.querySelector('[data-term-close]').addEventListener('click', closeTerm);
-}, true);
+}
 window.addEventListener('scroll', closeTerm, { passive: true });
 
 // ---------- Alle transacties: één lijst met virtueel scrollen ----------
@@ -118,6 +122,49 @@ document.addEventListener('input', (e) => {
 });
 
 // ---------- De pagina Analyse ----------
+// ---------- Analyse: meer onderdelen ----------
+// Deze tegels staan niet standaard op Analyse, maar als knop onderaan hun hoofdstuk: anders wordt de pagina eindeloos en
+// traag. De keuze geldt per apparaat. Een tegel die hier niet in staat, is altijd te zien.
+const AN_MORE = {
+  'tb-kantel': 'Kantelpunt', 'tb-beste': 'De tien beste dagen', 'tb-geluk': 'Geluk of keuze', 'tb-nacht': 'Nacht tegenover dag',
+  'tb-inlegdag': 'Maakt je inlegdag uit?', 'tb-herstel': 'Hersteltabel', 'tc-water': 'Lang onder water', 'tc-small': 'Kleine posities opgeteld',
+  'tc-net': 'Rendement na box 3', 'tc-earn': 'Cijferdagen', 'tc-worst': 'Slechtste dagen met uitleg', 'rf-klas': 'Risicoklasse door de tijd',
+  'rf-week': 'Verwachte bandbreedte', 'rf-corr': 'Samenhang door de tijd', 'rf-gevoel': 'Gevoelig voor rente, olie en dollar',
+  'tc-fx': 'Valuta-effect per maand', 'tc-then': 'Tijdmachine', 'rf-stroom': 'Geldstroom', 'rf-thema': 'Eigen thema’s',
+  'rf-omval': 'Als één bedrijf omvalt', 'rf-scen': 'Eigen scenario’s', 'rf-fiche': 'Je portefeuille als fonds', 'rf-nieuw': 'Nieuw in je fonds',
+  'rf-volg': 'Volgt je fonds de index?', 'rf-lek': 'Dividendlek', 'beursgangen': 'Beursgangen', 'tc-watch': 'Volglijst tegenover bezit',
+  'tc-sector': 'Elke positie tegen haar eigen sector', 'tc-rate': 'Rentedagen', 'lr-crash': 'Crash naspelen', 'no-feel': 'Gevoel bij je orders',
+  'tb-reden': 'Resultaat per reden', 'tb-raak': 'Raakpercentage', 'tb-vijf': 'Vijf beslissingen die telden',
+  'tb-instap': 'Instapmoment tegenover gespreid kopen', 'tc-sold': 'Wat er met de opbrengst gebeurde', 'tc-mirror': 'Gedragsspiegel',
+  'lr-denkfouten': 'Denkfouten herkennen', 'lr-brief': 'Jaarbrief', 'lr-lessen': 'Les uit je eigen cijfers', 'lr-naasten': 'Voor je naasten',
+};
+const LS_AN_MORE = 'tracker.anMore';
+let anMore = (() => { try { return (localStorage.getItem(LS_AN_MORE) || '').split(',').filter(Boolean); } catch (e) { return []; } })();
+const anShown = (id) => !AN_MORE[id] || anMore.includes('*') || anMore.includes(id);
+function anMoreSet(list) {
+  anMore = list;
+  try { localStorage.setItem(LS_AN_MORE, list.join(',')); } catch (e) { /* niet erg */ }
+}
+function anMoreTile(slot) {
+  const L = TILES.filter((x) => x.slot === slot && AN_MORE[x.id]);
+  if (!L.length) return '';
+  return '<section class="tile pad full an-more"><h3>' + esc(T('Meer onderdelen')) + '</h3><p class="sub">' + esc(T('Kies wat je in dit hoofdstuk wilt zien. Dit apparaat onthoudt je keuze.')) + '</p><div class="an-more-b">' +
+    L.map((x) => '<button type="button" class="btn ghost" data-an-more="' + x.id + '" aria-pressed="' + anShown(x.id) + '">' + esc(T(AN_MORE[x.id])) + '</button>').join('') + '</div></section>';
+}
+document.addEventListener('click', (e) => {
+  const b = near(e, '[data-an-more]');
+  if (!b) return;
+  const id = b.dataset.anMore, on = !anShown(id);
+  // '*' (alles) eerst uitschrijven, zodat er één af kan
+  const now = anMore.includes('*') ? Object.keys(AN_MORE) : anMore;
+  anMoreSet(on ? now.concat(id) : now.filter((x) => x !== id));
+  refresh('analyse');
+  const el = document.querySelector(on ? '[data-tile="' + id + '"]' : '[data-an-more="' + id + '"]');
+  if (!el) return;
+  if (on) el.scrollIntoView({ block: 'center', behavior: reduceMotion() ? 'auto' : 'smooth' });
+  else /** @type {HTMLElement} */ (el).focus({ preventScroll: true });
+});
+
 // Op de telefoon staat Analyse in tabbladen (secTabs) en is maar één onderdeel tegelijk te zien. Alleen dat
 // onderdeel wordt dan echt gevuld; de andere krijgen alleen hun kop (voor de tabbladen en "Pagina aanpassen").
 // Voor het rapport (pdf) zet analyseAll alles tijdelijk aan.
@@ -143,6 +190,7 @@ function renderAnalyse() {
     ['an-trade', 'Kopen, verkopen en dagboek', 'Oefenen, beveiliging, vragen voor je verkoopt en wat je besloot', () => [paperTile(), orderSafetyTile(), sellCheckTile(), orderHistoryTile(), typeof soldBackAllTile === 'function' ? soldBackAllTile() : '', typeof holdTile === 'function' ? holdTile() : '', decJournalTile(), decYearTile()]],
     ['an-tx', 'Transacties en begrippen', 'Alles wat er op je rekening gebeurde, en uitleg van de termen', () => [openOrdersTile(), ledgerTile(), glossaryTile()]],
   ];
+  SECS.forEach((s) => { const own = s[3]; s[3] = () => own().concat(slotTiles(s[0], undefined, anShown), anMoreTile(s[0])); });
   const lazy = mode === 'm' && !analyseAll;
   if (typeof anHead === 'function') K = anHead(SECS);
   host.innerHTML = (typeof reportHead === 'function' ? reportHead() : '') +
@@ -161,6 +209,7 @@ function renderAnalyse() {
   if (typeof drawConcTime === 'function') drawConcTime(host);
   if (typeof drawAnLead === 'function') { drawAnLead(host); anNavTrack(); }
   if (typeof mountAnalyseExtra === 'function') mountAnalyseExtra(host);
+  slotDraw(host);
   secTabs('analyse');
 }
 

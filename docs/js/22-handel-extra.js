@@ -327,8 +327,14 @@ const SELL_Q = [
 const sellCheckState = { key: '' };
 const sellChecks = () => userPrefs().sellCheck || {};
 // Korte versie in het orderscherm: dezelfde vragen, zonder antwoorden op te slaan
+// Koopchecklist: eigen vragen als [nummer, tekst]; de tegel op de bedrijfspagina staat in js/45-bedrijf-cijfers.js
+const KOOP_Q = [[1, 'Kan ik in één zin zeggen waarmee dit bedrijf geld verdient?'], [2, 'Weet ik waarom ik het nu koop, en niet alleen omdat de koers steeg?'], [3, 'Weet ik wanneer ik zou vinden dat ik het mis had?'],
+  [4, 'Past het bij wat ik al heb, of heb ik hier al veel van?'], [5, 'Kan ik dit geld jaren missen?']];
+const koopVragen = () => (Array.isArray(userPrefs().koopVragen) && userPrefs().koopVragen.length ? userPrefs().koopVragen : KOOP_Q);
 function sellQuestions(I, side) {
-  if (side !== 'SELL') return '';
+  if (side !== 'SELL') {
+    return '<details class="sell-check"><summary>Je koopchecklist</summary><ul class="small">' + koopVragen().map((q) => '<li>' + esc(q[1]) + '</li>').join('') + '</ul></details>';
+  }
   const c = I.tk ? M.byTk.get(I.tk) : null;
   const w = c && isNum(c.weight) ? ' (' + P1.format(c.weight) + ' van je beleggingen)' : '';
   return '<details class="sell-check"><summary>Vragen om eerst na te lopen</summary><ul class="small">' +

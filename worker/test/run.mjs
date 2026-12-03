@@ -137,7 +137,7 @@ await test('inloggen met de Trading 212-sleutel, met limiet per verbinding', asy
 await test('instellingen: meldingsregels, notities en rekeningen', async () => {
   const r = await jsonOf(await req('/api/settings', { method: 'POST', body: { alerts: { move: 4, earnings: true, insider: false, drift: 6 }, mailAmounts: false, notes: { 'AAPL|1767348000000': 'Waarom' }, accounts: [{ name: 'Broker', cash: 10, holdings: [{ name: 'X', value: 5 }] }] } }));
   assert.deepEqual(r.settings.alerts, { move: 4, earnings: true, insider: false, drift: 6, quietFrom: 0, quietTo: 0, digest: false, digestHour: 18, ratings: true, news: 'all', ma: 200, maWatch: true, breakeven: true,
-    dip: 15, top: true, rsi: false, trail: 0, gain: 0, conc: 0, cashIdle: 0, pieDrift: 5, pieBuy: true, pieSrc: true, pfDip: 10, divChange: true, corp: true });
+    dip: 15, top: true, rsi: false, trail: 0, gain: 0, conc: 0, cashIdle: 0, pieDrift: 5, pieBuy: true, pieSrc: true, pfDip: 10, divChange: true, corp: true, ath: true, week: false });
   assert.equal(r.settings.mailAmounts, false);
   assert.equal(r.settings.accounts[0].holdings[0].value, 5);
 });
@@ -2454,7 +2454,8 @@ const SCAN_OK = {
   'DELETE FROM news_hist WHERE t < (SELECT t FROM news_hist ORDER BY t DESC LIMIT 1 OFFSET ?)': 'dbWatch: eens per dag, alleen boven het maximum',
 };
 await test('geen volle tabelscans op groeiende tabellen (behalve de bekende, zeldzame)', async () => {
-  const src = (await import('node:fs')).readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+  const fs = await import('node:fs'), dir = new URL('../src/', import.meta.url);
+  const src = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(new URL(f, dir), 'utf8')).join(' ');
   const sqls = new Set();
   // Elke tekst in de broncode die met SELECT, DELETE of UPDATE begint (ook als hij via een hulpfunctie naar prepare gaat)
   for (const m of src.matchAll(/(['"`])((?:SELECT|DELETE|UPDATE) (?:\\.|(?!\1)[^\n])*?)\1/g)) {
@@ -3116,6 +3117,11 @@ await test('uurregels bewaren in R2: per maand samengevoegd vóór het opruimen,
   assert.equal(off.on, false);
   WM._test.kvMemoClear();
 });
+
+// Tests van losse onderdelen: elk bestand in test/extra/ exporteert async (hulp) => …
+const extraDir = new URL('./extra/', import.meta.url);
+const hulp = { test, assert, req, jsonOf, kv, setKv, DB, D1, env, WM, W, reply, cronRun, calls: () => calls, nep: (r) => { routes = r; calls = []; } };
+for (const f of (await import('node:fs')).readdirSync(extraDir).sort()) if (f.endsWith('.mjs')) await (await import(new URL(f, extraDir))).default(hulp);
 
 console.log((failed ? failed + ' fout, ' : '') + passed + ' geslaagd');
 process.exit(failed ? 1 : 0);

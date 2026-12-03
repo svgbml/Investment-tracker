@@ -37,7 +37,7 @@ const fail = (msg) => { failed++; console.log('  FOUT ' + msg); };
 // Bij storing mag een tegel zeggen dat er iets mist, maar nooit NaN tonen of helemaal niets uitleggen.
 const RONDES = [{ query: '?demo', storing: false }, { query: '?demo&storing=alle', storing: true }];
 for (const ronde of RONDES) for (const size of ['desktop', 'telefoon']) {
-  const { page, ctx, errors } = await openSite(browser, base, { size, theme: 'light', query: ronde.query });
+  const { page, ctx, errors } = await openSite(browser, base, { size, theme: 'light', query: ronde.query, alles: true });
   const naam = ronde.storing ? size + ' storing' : size;
   for (const p of PAGES) {
     const sel = await gotoPage(page, size, p);

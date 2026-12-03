@@ -203,16 +203,16 @@ function bdSec(title, sub, html, id) {
     '<div class="bd-sb">' + html + '</div></section>';
 }
 function bdSections(c, I) {
-  return bdSec('Jouw positie', 'aankopen, resultaat en je eigen koersdoel', I.posTile + I.tradeTile + lotsTile(c) + myTargetTile(c.tk) + (typeof soldBackTile === 'function' ? soldBackTile(c) : '')) +
+  return bdSec('Jouw positie', 'aankopen, resultaat en je eigen koersdoel', I.posTile + I.tradeTile + lotsTile(c) + myTargetTile(c.tk) + (typeof soldBackTile === 'function' ? soldBackTile(c) : '') + slotTiles('bd-positie', c).join('')) +
     bdSec('Tijdlijn', 'alles rond dit aandeel, nieuwste bovenaan', (typeof timelineTile === 'function' ? timelineTile(c) : '')) +
     bdSec('Live koers', 'snelle modus: kaarsen, tick voor tick', fastTile(c)) +
-    bdSec('Koers en markt', 'dagbereik, historie en risico', I.rangeTile + I.histTile + I.riskTile) +
-    bdSec('Berichten en cijfers', 'nieuws, analisten, kwartaalcijfers en insiders', (typeof weekNewsTile === 'function' ? weekNewsTile(c) : '') + I.research.join('')) +
+    bdSec('Koers en markt', 'dagbereik, historie en risico', I.rangeTile + I.histTile + I.riskTile + slotTiles('bd-koers', c).join('')) +
+    bdSec('Berichten en cijfers', 'nieuws, analisten, kwartaalcijfers en insiders', (typeof weekNewsTile === 'function' ? weekNewsTile(c) : '') + I.research.join('') + slotTiles('bd-nieuws', c).join('')) +
     bdSec('Agenda', 'kwartaalcijfers en dividend', I.agendaTile) +
-    bdSec('Waardering', 'duur of goedkoop tegenover zichzelf en de sector', valuationTile(c)) +
-    bdSec('Profiel', 'sector en vergelijkbare bedrijven', I.market.tiles.join('') + (I.market.table ? '<div class="bd-wide">' + I.market.table + '</div>' : '')) +
-    bdSec('Ook in je fondsen', 'hoeveel je er via fondsen nog meer van hebt', overlapTileC(c)) +
-    bdSec('Notities en alarmen', 'alleen voor jou', '<div id="d-diary">' + diaryTile(c.tk) + '</div>' + priceAlertTile(c.tk, c.priceNative, c.cur), 'd-alarm') +
+    bdSec('Waardering', 'duur of goedkoop tegenover zichzelf en de sector', valuationTile(c) + slotTiles('bd-waardering', c).join('')) +
+    bdSec('Profiel', 'sector en vergelijkbare bedrijven', I.market.tiles.join('') + (I.market.table ? '<div class="bd-wide">' + I.market.table + '</div>' : '') + slotTiles('bd-profiel', c).join('')) +
+    bdSec('Ook in je fondsen', 'hoeveel je er via fondsen nog meer van hebt', overlapTileC(c) + slotTiles('bd-fonds', c).join('')) +
+    bdSec('Notities en alarmen', 'alleen voor jou', '<div id="d-diary">' + diaryTile(c.tk) + '</div>' + priceAlertTile(c.tk, c.priceNative, c.cur) + slotTiles('bd-notitie', c).join(''), 'd-alarm') +
     bdSec('Patronen', 'dagen, weken en reeksen', I.patterns.join(''));
 }
 
@@ -433,16 +433,16 @@ function renderDetailMobile(c, swapDir) {
     '</div>' +
     '<div class="m-body' + sw + '">' +
       '<div class="m-grid2 bd-mkpis">' + I.kpis.join('') + '</div>' +
-      block('Jouw positie', 'aankopen, resultaat en je eigen koersdoel', I.posTile + I.tradeTile + lotsTile(c) + myTargetTile(c.tk) + (typeof soldBackTile === 'function' ? soldBackTile(c) : '')) +
+      block('Jouw positie', 'aankopen, resultaat en je eigen koersdoel', I.posTile + I.tradeTile + lotsTile(c) + myTargetTile(c.tk) + (typeof soldBackTile === 'function' ? soldBackTile(c) : '') + slotTiles('bd-positie', c).join('')) +
       block('Tijdlijn', 'alles rond dit aandeel, nieuwste bovenaan', (typeof timelineTile === 'function' ? timelineTile(c) : '')) +
       block('Live koers', 'snelle modus: kaarsen, tick voor tick', fastTile(c)) +
-      block('Koers en markt', 'dagbereik, historie en risico', I.rangeTile + I.histTile + I.riskTile) +
-      block('Berichten en cijfers', 'nieuws, analisten, kwartaalcijfers en insiders', (typeof weekNewsTile === 'function' ? weekNewsTile(c) : '') + I.research.join('')) +
+      block('Koers en markt', 'dagbereik, historie en risico', I.rangeTile + I.histTile + I.riskTile + slotTiles('bd-koers', c).join('')) +
+      block('Berichten en cijfers', 'nieuws, analisten, kwartaalcijfers en insiders', (typeof weekNewsTile === 'function' ? weekNewsTile(c) : '') + I.research.join('') + slotTiles('bd-nieuws', c).join('')) +
       block('Agenda', 'kwartaalcijfers en dividend', I.agendaTile) +
-      block('Waardering', 'duur of goedkoop tegenover zichzelf en de sector', valuationTile(c)) +
-      block('Profiel', 'sector en vergelijkbare bedrijven', I.market.tiles.join('') + (I.market.table || '')) +
-      block('Ook in je fondsen', '', overlapTileC(c)) +
-      block('Notities en alarmen', 'alleen voor jou', '<div id="d-diary">' + diaryTile(c.tk) + '</div>' + priceAlertTile(c.tk, c.priceNative, c.cur), 'd-alarm') +
+      block('Waardering', 'duur of goedkoop tegenover zichzelf en de sector', valuationTile(c) + slotTiles('bd-waardering', c).join('')) +
+      block('Profiel', 'sector en vergelijkbare bedrijven', I.market.tiles.join('') + (I.market.table || '') + slotTiles('bd-profiel', c).join('')) +
+      block('Ook in je fondsen', '', overlapTileC(c) + slotTiles('bd-fonds', c).join('')) +
+      block('Notities en alarmen', 'alleen voor jou', '<div id="d-diary">' + diaryTile(c.tk) + '</div>' + priceAlertTile(c.tk, c.priceNative, c.cur) + slotTiles('bd-notitie', c).join(''), 'd-alarm') +
       block('Patronen', '', I.patterns.join('')) +
       '<p class="foot">' + esc(FOOT) + '</p>' +
     '</div></div>';
@@ -534,7 +534,7 @@ function renderAccount() {
     '<section class="tile pad"><h3>Winst en verlies per positie</h3>' + plBars + '<p class="sub" style="margin-top:10px">Ongerealiseerd resultaat ten opzichte van wat je erin hebt gestoken. Klik op een positie voor de details.</p></section>',
     '<section class="tile pad"><h3>In cijfers</h3>' + facts + liveCheckBlock('') + '</section>',
   ];
-  const head = '<p class="hero-label">Accountwaarde nu</p><h2 id="d-title" class="' + (mode === 'm' ? 'm-value' : 'hero-value') + '">' + esc(eur(total)) + '</h2>' +
+  const head = '<p class="hero-label">Accountwaarde nu</p><h2 id="d-title" class="' + (mode === 'm' ? 'm-value' : 'hero-value') + '">' + gxNum(eur(total), ACC) + '</h2>' +
     '<p class="' + (mode === 'm' ? 'base' : 'hero-change muted') + '" style="' + (mode === 'm' ? 'padding:6px 0 0' : '') + '">' +
     esc(M.cash != null ? 'Beleggingen ' + eur(M.totalValue) + ' nu, plus ' + eur(cash) + ' vrij saldo (stand ' + fDT.format(M.cashAt || lw.t) + ').' : 'Alleen beleggingen; het vrije saldo komt uit de weekmeting.') + '</p>';
   if (mode === 'm') {
@@ -586,7 +586,7 @@ function pseudoPage(title, head, desk, mob) {
     '<div class="wrap">' + desk.map((row) => '<div class="grid wide" style="margin-top:16px">' + row.join('') + '</div>').join('') + '</div>';
 }
 function pseudoHead(label, value, sub, cls) {
-  return '<p class="hero-label">' + esc(label) + '</p><h2 id="d-title" class="' + (mode === 'm' ? 'm-value' : 'hero-value') + (cls ? ' ' + cls : '') + '">' + esc(value) + '</h2>' +
+  return '<p class="hero-label">' + esc(label) + '</p><h2 id="d-title" class="' + (mode === 'm' ? 'm-value' : 'hero-value') + (cls ? ' ' + cls : '') + '">' + gxNum(value, ui.detail) + '</h2>' +
     '<p class="' + (mode === 'm' ? 'base' : 'hero-change muted') + '" style="' + (mode === 'm' ? 'padding:6px 0 0' : '') + '">' + esc(sub) + '</p>';
 }
 
@@ -1089,7 +1089,7 @@ function renderDetail(animate, swapDir) {
   // Pseudo-pagina's uit latere bestanden (bijvoorbeeld Vandaag, zie js/21-pwa.js)
   if (isPseudo(ui.detail) && PSEUDO_VIEWS[ui.detail]) { $('detail-inner').innerHTML = PSEUDO_VIEWS[ui.detail](); return; }
   if (ui.detail === CMP) { const inner = $('detail-inner'); inner.innerHTML = renderCompareView(); drawCompare(inner); return; }
-  if (isWatchKey(ui.detail)) { const inner = $('detail-inner'); inner.innerHTML = renderWatchDetail(ui.detail.slice(1)); drawWatchChart(inner); drawSectorChart(inner); return; }
+  if (isWatchKey(ui.detail)) { const inner = $('detail-inner'); inner.innerHTML = renderWatchDetail(ui.detail.slice(1)); drawWatchChart(inner); drawSectorChart(inner); slotDraw(inner, watchPseudo(ui.detail.slice(1))); viewNeedsScripts('detail'); return; }
   const c = M.byTk.get(ui.detail);
   if (!c) return;
   const inner = $('detail-inner');
@@ -1099,6 +1099,8 @@ function renderDetail(animate, swapDir) {
   $('d-compare').addEventListener('change', (e) => { ui.compare = e.target.checked; renderDetailChart(true); });
   renderDetailChart(animate || !!swapDir);
   drawSectorChart(inner);
+  slotDraw(inner, c);
+  viewNeedsScripts('detail');   // eerste keer: de extra onderdelen laden en daarna opnieuw tekenen
 }
 
 function renderDetailChart(animate) {

@@ -142,8 +142,10 @@ function priceEurNow(tk, cur) {
   const c = M.byTk.get(tk);
   if (c && c.qty > 0) return c.value / c.qty;
   const pts = M.mk && M.mk.ok ? M.mk.prices(tk) : [];
-  if (!pts.length) return null;
-  const last = pts[pts.length - 1].v;
+  // Verkocht en niet op de volglijst: de koers die de Worker er wekelijks voor ophaalt (ext2.terug.px)
+  const px = ((ext2().terug || {}).px || {})[tk];
+  const last = pts.length ? pts[pts.length - 1].v : px && px.v;
+  if (!isNum(last)) return null;
   if (cur === 'EUR') return last;
   if (cur === 'USD') { const fx = fxMap(); const days = [...fx.keys()].sort(); const r = days.length ? fx.get(days[days.length - 1]) : null; return r ? last / r : null; }
   return null;
@@ -166,7 +168,7 @@ function soldBackHtml(rows, withTk) {
     '</tbody></table></div>' +
     (known.length ? '<p class="small" style="margin-top:8px">' + esc('Samen: de verkochte stukken zouden nu ' + eur(Math.abs(tot)) + (tot >= 0 ? ' meer' : ' minder') + ' waard zijn dan je ervoor kreeg' + (known.length < rows.length ? ' (' + known.length + ' van ' + rows.length + ' verkopen met een actuele koers)' : '') + '.') + '</p>' : '');
 }
-const SOLD_NOTE = 'Een terugblik, geen oordeel: wat je met het geld van de verkoop deed, telt hier niet mee, en dividend sindsdien ook niet. Een koers is er alleen voor aandelen die je nog hebt of die op je volglijst staan.';
+const SOLD_NOTE = 'Een terugblik, geen oordeel: wat je met het geld van de verkoop deed, telt hier niet mee, en dividend sindsdien ook niet. Een koers is er voor aandelen die je nog hebt of volgt, en met een sleutel voor koersen ook voor andere aandelen in dollars. Een aandeel dat van de beurs is, heeft geen koers meer.';
 function soldBackTile(c) {
   const rows = soldBackRows(c.tk);
   if (!rows.length) return '';

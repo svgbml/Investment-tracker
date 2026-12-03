@@ -242,17 +242,14 @@ button.ds-c:hover b { color: var(--accent); }
    * buiten beeld en maakt de pagina breder. Alleen opzij afsnijden; labels boven en onder blijven zichtbaar. */
   #page-home #hero-chart { grid-area: 1 / 1 / 2 / 5; height: 440px; margin: 0; overflow-x: clip; overflow-clip-margin: 0; }
   #page-home #hero-chart .chart-hover { z-index: 1; }
-  #page-home #hero-chart > .chart-alt-btn { top: 24px; left: auto; right: max(40px, calc((100% - 1240px) / 2)); }
+  #page-home #hero-chart > .chart-tools { top: 24px; left: auto; right: max(40px, calc((100% - 1240px) / 2)); }
   /* De labels over de volle breedte van de grafiek, elk onder zijn eigen punt; de knoppen eronder */
   #page-home #hero-x { grid-area: 2 / 1 / 3 / 5; align-self: start; padding: 0; min-height: 34px; font-size: 13px; color: var(--ink-2); }
   #page-home #hero-x > .xp { top: 10px; }
   #page-home .hero-ctrl { grid-area: 3 / 3 / 4 / 4; align-self: start; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 12px; padding: 8px 0 0; }
   #page-home .hero-ctrl .seg button { min-height: 40px; padding: 0 14px; }
   #page-home #hero-measure { grid-area: 4 / 2 / 5 / 4; }
-  #page-home #hero-chart > .measure-btn { top: 24px; left: auto; right: calc(max(40px, calc((100% - 1240px) / 2)) + 74px); }
-  #page-home #hero-chart > .save-chart { top: 24px; left: auto; right: calc(max(40px, calc((100% - 1240px) / 2)) + 150px); }
   #page-home #hero-chart .save-menu { left: auto; right: 0; }
-  #page-home #hero-chart > .zoom-reset { top: 24px; right: calc(max(40px, calc((100% - 1240px) / 2)) + 232px); }
   #page-home #hero-note { grid-area: 5 / 2 / 6 / 4; padding: 4px 0 18px; }
   #page-home #hero-note:empty { padding: 0 0 18px; }
 
@@ -1021,3 +1018,218 @@ body.fast-open #detail { overflow: hidden; }
   .pie-row .pie-bar { grid-column: 1 / -1; grid-row: 2; }
   .pie-bt { grid-template-columns: 1fr; }
 }
+
+/* ---------- Terugblikken (js/40-terugblik.js): maandwaterval en geluk of keuze ---------- */
+.tb-wf .r { display: grid; grid-template-columns: 150px minmax(0, 1fr) 100px; align-items: center; gap: 12px; min-height: 36px; border-top: 1px solid var(--rule); }
+.tb-wf .r:first-child { border-top: 0; }
+.tb-wf b { text-align: right; white-space: nowrap; }
+.tb-tr { position: relative; height: 14px; }
+.tb-tr i { position: absolute; top: 0; height: 100%; min-width: 2px; border-radius: 3px; }
+.tb-tr i.gain { background: var(--gain); }
+.tb-tr i.loss { background: var(--loss); }
+.tb-tr i.pt { top: -4px; width: 3px; height: 22px; margin-left: -1px; background: var(--accent); }
+.tb-tbl tbody th { color: var(--ink); text-align: left; }
+.tb-tbl tbody tr:last-child > th { border-bottom: 0; }
+.tb-sub { display: block; color: var(--ink-2); font-size: 13px; font-weight: 400; }
+.tb-luck { position: relative; margin-top: 12px; }
+.tb-luck + .bar-labels span:first-child { text-align: left; }
+.tb-luck + .bar-labels span:last-child { text-align: right; }
+.tb-luck > i { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--ink); }
+@media (max-width: 640px) {
+  .tb-wf .r { grid-template-columns: 112px minmax(0, 1fr) 88px; gap: 8px; }
+}
+
+/* ---------- Cijfers op de bedrijfspagina (js/45-bedrijf-cijfers.js) ---------- */
+.bd-sb > .bz-vol { grid-column: 1 / -1; }
+.bz-ev, .bz-ev + .bz-x { padding-right: 8px; }
+.bz-ev { display: grid; grid-template-columns: 68px minmax(0, 1fr); align-items: center; row-gap: 2px; }
+.bz-c { position: relative; min-width: 0; }
+.bz-chart { position: relative; height: 180px; }
+.bz-ev .bz-chart { height: 160px; }
+.bz-v { position: absolute; inset: 0; pointer-events: none; }
+.bz-v i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink-2); opacity: .22; }
+.bz-k { font-size: 12px; color: var(--ink-2); }
+.bz-lane { position: relative; height: 20px; border-top: 1px solid var(--rule); }
+.bz-lane i { position: absolute; top: 3px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--ink-2); background-clip: content-box; padding: 2px; box-sizing: border-box; }
+.bz-lane i.gain { background-color: var(--gain); }
+.bz-lane i.loss { background-color: var(--loss); }
+.bz-lane i.accent { background-color: var(--accent); }
+.bz-lane i.ink { background-color: var(--ink); }
+.bz-ev + .bz-x { margin-left: 68px; }
+.bz-tl .tl-i { grid-template-columns: 110px minmax(0, 1fr); }
+.bz-sl { display: grid; gap: 10px; margin-bottom: 10px; }
+.bz-sl label { display: grid; gap: 4px; font-size: 14px; }
+.bz-sl input[type="range"] { flex: 1; width: auto; min-height: 32px; }
+.bz-sl output { min-width: 56px; font-weight: 600; }
+.bz-q { margin-top: 12px; }
+.bz-q summary { cursor: pointer; min-height: 32px; }
+.bz-q textarea { display: block; width: 100%; margin: 6px 0 10px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; box-sizing: border-box; }
+@media print {
+  .bz-a4 { font-size: 12px; line-height: 1.35; }
+  .bz-a4 h2 { margin: 12px 0 4px; font-size: 15px; }
+  .bz-a4 ul { margin: 0; padding-left: 16px; }
+  .bz-a4 .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+}
+
+/* ---------- Terugblikken per positie en per dag (js/41-terugblik2.js) ---------- */
+.tile[class*=" tc-"] { scroll-margin-top: 120px; }
+.tile[class*=" tc-"] :is(thead th, .sub) { white-space: normal; }
+.tile[class*=" tc-"] th[scope="row"] { font-weight: 400; }
+.tile[class*=" tc-"] td .sub, .tile[class*=" tc-"] th .sub { display: block; }
+.tc-days { display: grid; gap: 14px; margin: 0; padding-left: 24px; }
+.tc-days summary { cursor: pointer; color: var(--accent); padding: 4px 0; }
+.tc-days ul, .tc-dips { margin: 4px 0; padding-left: 18px; }
+.tc-date { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.tc-date input { width: auto; }
+.tc-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* ---------- Extra bronnen op de bedrijfspagina (js/46-bedrijf-bronnen.js) ---------- */
+.bb-vgl { font-size: 14px; line-height: 1.5; margin-top: 8px; }
+.bb-r { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; padding: 12px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.bb-h { font-weight: 600; border-top: 0; }
+.bb-vgl ins { color: var(--gain); text-decoration: underline; text-underline-offset: 2px; }
+.bb-vgl del { color: var(--loss); }
+.bb-vgl summary { padding: 12px 0; cursor: pointer; border-top: 1px solid var(--rule); }
+@media (max-width: 640px) { .bb-r { grid-template-columns: 1fr; gap: 8px; } }
+/* =====================================================================================================
+ * Waar komt dit getal vandaan (idee 171, js/49-grafieken.js) en leren van je eigen cijfers (js/50-leren.js)
+ * ===================================================================================================== */
+.gx-num { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: inherit; cursor: pointer; }
+[data-uit] { cursor: pointer; }
+.gx-num:hover, .gx-num:focus-visible, .hero-value[data-uit]:hover, .m-value[data-uit]:hover, .hero-change[data-uit]:hover { text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: .15em; }
+#page-home .hero-value[data-uit], #page-home .hero-change[data-uit] { justify-self: start; align-self: flex-start; pointer-events: auto; }
+.gx-more { margin: 10px 0 14px; }
+@media (max-width: 760px) {
+  /* Boven de grafiek is naast de tekst plek voor drie knoppen; de andere twee staan in de hoek van de grafiek */
+  #m-hero-chart .log-btn, .md #d-chart .log-btn, #m-hero-chart .zoom-reset, .md #d-chart .zoom-reset { position: absolute; top: 42px; left: 0; }
+  #m-hero-chart .zoom-reset, .md #d-chart .zoom-reset { left: 60px; white-space: nowrap; }
+}
+.term-pop { max-height: min(70vh, 560px); overflow: auto; overscroll-behavior: contain; }
+.gx-src + .gx-src { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.gx-v { display: block; margin: 2px 0 8px; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lr-acts { margin-top: 12px; }
+.lr-les { padding: 12px 0; border-top: 1px solid var(--rule); }
+.lr-les summary { font-weight: 600; cursor: pointer; }
+.lr-les p { max-width: 68ch; margin: 8px 0 0; line-height: 1.5; }
+.lr-mom { margin: 8px 0 0; padding-left: 18px; color: var(--ink); }
+.lr-none { display: block; margin-top: 6px; }
+.lr-form label { display: grid; gap: 6px; font-weight: 600; }
+.lr-form textarea { font-weight: 400; }
+[data-tile^="lr-"] > .seg { justify-self: start; }
+
+/* ---------- Luchtige tegels op het overzicht (js/44-leuk.js) ---------- */
+.lk-row { padding: 12px 0; border-top: 1px solid var(--rule-soft, var(--rule)); }
+.lk-row p { margin: 4px 0 0; color: var(--ink-2); font-size: 14px; }
+.lk-k { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 2px; }
+.lk-sky { float: right; width: 44px; height: 44px; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.lk-form { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
+.lk-form label { display: grid; gap: 4px; flex: 1 1 120px; font-size: 13px; color: var(--ink-2); }
+.lk-form input { min-height: 40px; width: 100%; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+.lk-pick { margin-top: 8px; border-top: 1px solid var(--rule); }
+.lk-pick summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-size: 14px; }
+.lk-pick .check { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.lk-body { margin-top: 14px; max-width: 460px; }
+.lk-svg { display: block; width: 100%; height: auto; }
+.lk-ground { fill: none; stroke: var(--rule); stroke-width: 2; }
+.lk-wood { fill: none; stroke: var(--ink-2); stroke-linecap: round; }
+.lk-leaf { fill: var(--accent); opacity: .5; }
+.lk-fruit { fill: var(--ink); }
+.lk-badges { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 12px; }
+.lk-badges li { display: flex; align-items: center; gap: 12px; }
+.lk-badges svg { flex: none; width: 40px; height: 40px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: none; }
+.lk-badges .ok svg { stroke: var(--on-accent, #fff); }
+.lk-badges .ok circle { fill: var(--accent); stroke: var(--accent); }
+.lk-badges .sub { display: block; }
+.lk-pix { max-width: 250px; margin: 12px 0; }
+.lk-pix canvas { display: block; width: 100%; height: auto; }
+.lk-card { display: grid; gap: 2px; margin-bottom: 8px; }
+.lk-card .lk-svg { border-radius: 12px; margin-bottom: 6px; }
+.lk-air { fill: var(--accent-tint); }
+.lk-sun { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
+.lk-star { fill: var(--accent); }
+.lk-bird { fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; }
+.lk-hill1 { fill: var(--accent); opacity: .35; }
+.lk-hill2 { fill: var(--accent); opacity: .75; }
+.lk-nav { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.lk-bingo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
+.lk-bingo button { aspect-ratio: 1; padding: 4px; border: 1px solid var(--rule); border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; cursor: pointer; }
+.lk-bingo button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); opacity: 1; }
+.lk-krant { border: 1px solid var(--rule); padding: 16px; font-family: Georgia, 'Times New Roman', serif; }
+.lk-krant header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-bottom: 3px double var(--ink); padding-bottom: 6px; }
+.lk-krant header b { font-size: 20px; }
+.lk-krant header span { font-size: 13px; color: var(--ink-2); }
+.lk-krant h4 { margin: 14px 0 6px; font-size: 28px; line-height: 1.15; font-family: inherit; }
+.lk-krant .lk-lead { font-size: 16px; }
+.lk-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 18px; border-top: 1px solid var(--rule); padding-top: 10px; font-size: 14px; }
+.lk-cols p { margin: 0; }
+.lk-cols b { display: block; }
+
+/* ===== Nieuws en orderscherm, vervolg (js/47-nieuws-orders.js) ===== */
+.no-w { border-top: 1px solid var(--rule); }
+.no-w:first-child, .news-g .no-w, .no-other .no-w { border-top: 0; }
+.no-w .news-i { border-top: 0; }
+.no-x { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding-bottom: 9px; }
+.no-x form { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; }
+.no-x form input { flex: 1 1 200px; min-width: 0; }
+.no-other { margin: 6px 0 10px; padding-left: 12px; border-left: 3px solid var(--accent); }
+.no-end { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 0 10px; margin-top: 8px; border-top: 1px solid var(--rule); text-align: center; }
+.no-end b { font-size: 18px; }
+.no-find .seg { width: fit-content; max-width: 100%; margin-top: 10px; }
+.no-hint { margin: 8px 0; padding-left: 10px; border-left: 3px solid var(--accent); }
+.no-feel, .no-stop { margin-top: 12px; }
+.no-feel .seg { margin-top: 6px; }
+
+/* =====================================================================================================
+ * Risico en indexfondsen (js/42-risico-fondsen.js): keuzelijstjes, geldstroom en wereldkaart
+ * ===================================================================================================== */
+.rf-h4 { margin: 16px 0 4px; font-size: 15px; }
+.rf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.rf-chips li { padding: 4px 12px; border: 1px solid var(--rule); border-radius: 999px; font-size: 13px; }
+.rf-chips .linklike { min-width: 24px; min-height: 24px; text-decoration: none; }
+.rf-form { margin-top: 14px; }
+.rf-form summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.rf-pick { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 14px; padding: 0; border: 0; }
+.rf-pick label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 14px; }
+.tbl td.rf-wrap { white-space: normal; font-weight: 400; }
+.hbars .pos.rf-bar { background: var(--accent); }
+.rf-flow, .rf-map { display: block; width: 100%; height: auto; }
+.rf-flow { max-width: 900px; overflow: visible; }
+.rf-flow text { fill: var(--ink); font-size: 12px; }
+.rf-map { margin-bottom: 14px; }
+.rf-map path { fill: var(--rule); }
+.rf-map circle { fill: var(--accent); fill-opacity: .55; stroke: var(--page); stroke-width: .5; }
+[data-tile^="rf-"] .plan-inputs :is(select, input) { min-height: 40px; max-width: 100%; padding: 0 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+
+/* ---------- Apparaten en telefoon (js/48-apparaten.js) ---------- */
+.ap-qr { display: block; width: min(240px, 100%); margin: 12px 0 4px; border-radius: 8px; }
+.ap-stap { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 4px; }
+.ap-vak .log-list li > .linklike { align-self: flex-start; }
+.ap-zweef { margin-left: 4px; }
+.ap-wand, .ap-lig { position: fixed; inset: 0; z-index: 190; background: var(--page); color: var(--ink); display: flex; flex-direction: column; }
+.ap-wand { align-items: center; justify-content: center; gap: 24px; padding: 24px; overflow: auto; text-align: center; }
+.ap-wand-in { width: min(900px, 100%); margin: auto; }
+.ap-wand-k { display: flex; gap: 8px; opacity: .5; }
+.ap-wand-k:hover, .ap-wand-k:focus-within { opacity: 1; }
+.ap-klok { font-size: clamp(18px, 3vw, 28px); color: var(--ink-2); }
+.ap-groot { font-size: clamp(44px, 12vw, 120px); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ap-dag { font-size: clamp(16px, 2.6vw, 26px); color: var(--ink-2); }
+.ap-lijn { width: 100%; height: 110px; margin: 24px 0; }
+.ap-bew { list-style: none; margin: 0 0 20px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; font-size: clamp(15px, 2.2vw, 22px); }
+.ap-lig { padding: 8px 12px; }
+.ap-lig .chart { flex: 1; height: auto; min-height: 0; }
+.ap-lig > .btn { position: absolute; top: 8px; right: 12px; z-index: 2; }
+
+/* ---------- Delen en gegevens (js/51-delen-data.js) ---------- */
+.dd-deel { max-width: 640px; margin: 0 auto; padding: 40px 16px; }
+.dd-deel h1 { margin-bottom: 4px; }
+.dd-deel > .small:last-child { margin-top: 32px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.dd-link { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--rule); }
+.dd-csv { margin: 12px 0; padding: 12px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.dd-gat { cursor: pointer; }
+.dd-dag label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 140px; min-width: 0; max-width: 340px; }
+.dd-dag input, .dd-dag select { min-height: 40px; max-width: 100%; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; }
+.dd-pre { max-height: 320px; overflow: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Analyse: meer onderdelen per hoofdstuk (js/18-gemak.js) */
+.an-more-b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.an-more-b .btn[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent); color: var(--accent); }
