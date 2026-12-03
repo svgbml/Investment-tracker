@@ -761,6 +761,20 @@ DEMO_ADD.push((d) => {
   });
 });
 
+// Aankopen uit twee pies en een reeks losse in dezelfde minuut, met één notitie voor een hele pie (js/56-orders.js)
+DEMO_ADD.push((d) => {
+  const R = d.orders.rows, t = new Date(Date.now() - 4 * 864e5), p2 = (n) => String(n).padStart(2, '0');
+  while (t.getDay() % 6 === 0) t.setDate(t.getDate() - 1);
+  const dag = t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate()) + 'T15:31:';
+  d.positions.forEach((p, i) => {
+    const X = d.posExtra[p.ticker], per = p.value / p.quantity, net = 2 + (i % 5) / 4;
+    if (X && per > 0) R.push([dag + p2(i), p.ticker, p.name, 'BUY', +(net / per).toFixed(6), X.price, X.cur, X.cur === 'USD' ? 1.16 : 1, net, 0, 0, 0, 'TRADE']);
+  });
+  R.sort((a, b) => a[0].localeCompare(b[0]));
+  const pg = R.find((o) => o[1] === 'PG' && o[0].startsWith(dag));
+  if (pg) d.demoNotes['@PG|' + new Date(pg[0]).getTime()] = 'Maandelijkse inleg in mijn dividendpie.';
+});
+
 // Delen en gegevens (js/51-delen-data.js)
 DEMO_ADD.push((d) => {
   const dag = (n) => { const t = new Date(Date.now() - n * 864e5); while (t.getDay() % 6 === 0) t.setDate(t.getDate() - 1); return t.toISOString().slice(0, 10); };
