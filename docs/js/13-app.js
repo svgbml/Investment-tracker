@@ -552,6 +552,7 @@ async function renderPush(msg) {
       '<label class="check small"><input type="checkbox" data-rule="corp"' + (R.corp !== false ? ' checked' : '') + '> Aandelensplitsing of overnamebod</label>' +
       '<label class="check small"><input type="checkbox" data-rule="ath"' + (R.ath !== false ? ' checked' : '') + '> Nieuwe hoogste stand (hoogstens één keer per maand)</label>' +
       '<label class="check small"><input type="checkbox" data-rule="week"' + (R.week === true ? ' checked' : '') + '> Weekoverzicht op zaterdag</label>' +
+      '<label class="small">Rekening sluit niet, verschil vanaf<span class="eur-in"><input type="number" min="0" max="100000" step="5" data-rule="rek" value="' + esc(R.rek != null ? R.rek : 25) + '">€</span></label>' +
       '<label class="small">Geld staat stil langer dan<span class="eur-in"><input type="number" min="0" max="365" step="1" data-rule="cashIdle" value="' + esc(R.cashIdle || 0) + '">dagen</span></label>' +
       '<label class="small">Pie wijkt af vanaf<span class="eur-in"><input type="number" min="0" max="50" step="0.5" data-rule="pieDrift" value="' + esc(R.pieDrift != null ? R.pieDrift : 5) + '">pp</span></label>' +
       '<label class="check small"><input type="checkbox" data-rule="pieBuy"' + (R.pieBuy !== false ? ' checked' : '') + '> Op je inlegdag: inleggen in je pies</label>' +
@@ -591,7 +592,7 @@ document.addEventListener('click', async (e) => {
       await saveSettings({ alerts: Object.assign({}, (pushInfo && pushInfo.rules) || {}, { move: Number(v('move').value) || 0, drift: Number(v('drift').value) || 0, earnings: v('earnings').checked, insider: v('insider').checked, ratings: v('ratings').checked, news: v('news').value,
         ma: Number(v('ma').value) || 0, maWatch: v('maWatch').checked, breakeven: v('breakeven').checked,
         dip: Number(v('dip').value) || 0, top: v('top').checked, rsi: v('rsi').checked, trail: Number(v('trail').value) || 0, gain: Number(v('gain').value) || 0,
-        conc: Number(v('conc').value) || 0, cashIdle: Number(v('cashIdle').value) || 0, pieDrift: Number(v('pieDrift').value) || 0, pieBuy: v('pieBuy').checked, pieSrc: v('pieSrc').checked, pfDip: Number(v('pfDip').value) || 0, divChange: v('divChange').checked, corp: v('corp').checked, ath: v('ath').checked, week: v('week').checked }) });
+        conc: Number(v('conc').value) || 0, cashIdle: Number(v('cashIdle').value) || 0, pieDrift: Number(v('pieDrift').value) || 0, pieBuy: v('pieBuy').checked, pieSrc: v('pieSrc').checked, pfDip: Number(v('pfDip').value) || 0, divChange: v('divChange').checked, corp: v('corp').checked, ath: v('ath').checked, week: v('week').checked, rek: Number(v('rek').value) || 0 }) });
       await renderPush('Regels opgeslagen.');
     }
   } catch (err) { await renderPush(foutTekst('Meldingen aanzetten is niet gelukt', err, 'Sta meldingen toe in de site-instellingen van je browser en probeer het opnieuw.')); }

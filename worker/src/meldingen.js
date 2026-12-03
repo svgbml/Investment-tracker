@@ -107,7 +107,7 @@ async function sendPush(env, msgs) {
 
 // Stille uren staan uit (quietFrom gelijk aan quietTo) en meldingen gaan los, niet gebundeld
 const ALERT_DEFAULTS = { move: 5, earnings: true, insider: true, drift: 5, quietFrom: 0, quietTo: 0, digest: false, digestHour: 18, ratings: true, news: 'all', ma: 200, maWatch: true, breakeven: true,
-  dip: 15, top: true, rsi: false, trail: 0, gain: 0, conc: 0, cashIdle: 0, pieDrift: 5, pieBuy: true, pieSrc: true, pfDip: 10, divChange: true, corp: true, ath: true, week: false };
+  dip: 15, top: true, rsi: false, trail: 0, gain: 0, conc: 0, cashIdle: 0, pieDrift: 5, pieBuy: true, pieSrc: true, pfDip: 10, divChange: true, corp: true, ath: true, week: false, rek: 25 };
 async function alertRules(env) { const s = await getSettings(env); return Object.assign({}, ALERT_DEFAULTS, (s && s.alerts) || {}); }
 
 // Eén keer per sleutel (bijvoorbeeld "move|2026-11-17|AAPL"); de laatste 400 sleutels worden onthouden.

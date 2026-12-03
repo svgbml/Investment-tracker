@@ -64,7 +64,7 @@ async function saveSettings(env, body) {
       conc: a.conc === undefined ? ALERT_DEFAULTS.conc : num2(a.conc, 0, 100) || 0, cashIdle: a.cashIdle === undefined ? ALERT_DEFAULTS.cashIdle : num2(a.cashIdle, 0, 365) || 0,
       pieDrift: a.pieDrift === undefined ? ALERT_DEFAULTS.pieDrift : num2(a.pieDrift, 0, 50) || 0, pieBuy: a.pieBuy !== false, pieSrc: a.pieSrc !== false,
       pfDip: a.pfDip === undefined ? ALERT_DEFAULTS.pfDip : num2(a.pfDip, 0, 90) || 0, divChange: a.divChange !== false, corp: a.corp !== false,
-      ath: a.ath !== false, week: a.week === true };
+      ath: a.ath !== false, week: a.week === true, rek: a.rek === undefined ? ALERT_DEFAULTS.rek : num2(a.rek, 0, 1e5) || 0 };
   }
   if (body && typeof body.mailAmounts === 'boolean') clean.mailAmounts = body.mailAmounts;
   if (body && typeof body.depositReminder === 'boolean') clean.depositReminder = body.depositReminder;

@@ -2,6 +2,7 @@
 import {
   AV_BASE, AV_DAY_BUDGET, FINNHUB_BASE, MARKETAUX_BASE, MX_DAY_BUDGET, NEWS_KEEP_DAYS, POLYGON_BASE, TIINGO_BASE,
   TIINGO_DAY_BUDGET, figiMap, getJson } from './bronnen.js';
+import { controleStatus, rekOpnieuw } from './controle.js';
 import { buildData, invalidateOrders, invalidateSeries } from './gegevens.js';
 import {
   D1_SAVE_AT, FMP_BASE, HOUR_MS, KEY_NAMES, SRC_BACKOFF_MIN, cfShare, cfTrend, fetch, getBig, getKv, isLive, isoLocal,
@@ -63,6 +64,7 @@ async function importCsv(env, body) {
   let ev = null;
   try { ev = JSON.parse((await getKv(env, 'events')) || 'null'); } catch (e) { ev = null; }
   if (ev) { ev.received = mergeCsvDividends(ev.received || [], divCsv); await setKv(env, 'events', JSON.stringify(ev)); }
+  if (fresh.length || newDiv || newInt) await rekOpnieuw(env);
   await saveDataCache(env, await buildData(env));
   return { orders: fresh.length, skipped: orders.length - fresh.length, dividends: newDiv, interest: newInt };
 }
@@ -123,7 +125,7 @@ async function statusInfo(env, raw) {
     usage: JSON.parse((await getKv(env, 'api_calls')) || '{}'), siteErrors: JSON.parse((await getKv(env, 'site_errors')) || '[]'),
     tickHist: JSON.parse((await getKv(env, 'tick_hist')) || '{}'), r2: !!env.BACKUP, r2Last: await getKv(env, 'r2_last'),
     r2Proef: JSON.parse((await getKv(env, 'r2_proef')) || 'null'),
-    hist: await srcHistState(env), budgets: await budgetInfo(env), db: await dbWatch(env, false),
+    hist: await srcHistState(env), budgets: await budgetInfo(env), db: await dbWatch(env, false), controle: await controleStatus(env),
     keys: Object.fromEntries(KEY_NAMES.map((k) => [k, !!(raw[k] || env[k])])),
   };
 }

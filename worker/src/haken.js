@@ -10,6 +10,7 @@ import { topStand } from './alarmen.js';
 import { apparatenInfo, koppelMaak, kort, leesInfo, nieuweLeesCode, sleutelRuim, trekIn } from './apparaten.js';
 import { discordTest, kanalenInfo, kanalenZet } from './kanalen.js';
 import { deelActie, deelLijst } from './delen.js';
+import { controleRonde, controleVeld } from './controle.js';
 import { csvStand, csvVraag, dagActie, dagenInfo, gegevensVelden, herstelProef, jaarArchief, jaarLees } from './gegevens-extra.js';
 
 // 'GET /api/pad': async ({ env, url, request, auth }) => object (wordt JSON met ok: true; een fout wordt status 400)
@@ -46,6 +47,7 @@ export const extraRoutes = () => ({
 // Na elke meting (elke 10 minuten): async (env, at) => …  Lees hier geen groeiende tabellen.
 export const naMeting = () => [
   orderWatch, rssStep,
+  controleRonde,   // één keer per dag, vanaf 8 uur
 ];
 // Eén keer per dag, ver buiten de handelsuren: async (env, at) => …  Samen hooguit 50 externe verzoeken per ronde.
 export const perDag = () => [
@@ -63,4 +65,5 @@ export const extraVelden = () => [
   rssExtra,
   fondsVeld,
   gegevensVelden,
+  controleVeld,
 ];
