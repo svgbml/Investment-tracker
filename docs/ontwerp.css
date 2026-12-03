@@ -1271,4 +1271,12 @@ body.fast-open #detail { overflow: hidden; }
 /* einde 56-orders */
 
 /* ---------- 57-android ---------- */
+/* Knoppen voor één hand: een eigen strook boven de tabbalk. De pagina krijgt er evenveel ruimte bij, dus er valt niets achter weg. */
+#ab-duim { position: fixed; left: 0; right: 0; bottom: calc(67px + env(safe-area-inset-bottom)); z-index: 30; display: flex; gap: 8px; padding: 4px 12px; background: color-mix(in srgb, var(--page) 97%, transparent); border-top: 1px solid var(--rule); }
+#ab-duim.rechts { justify-content: flex-end; }
+#ab-duim .m-icon { width: 44px; height: 44px; }
+body.ab-duim-aan #mshell { padding-bottom: calc(125px + env(safe-area-inset-bottom)); }
+/* Toetsenbord open: de strook zou tussen het veld en het toetsenbord komen te staan */
+body:has(#mshell input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]):focus, #mshell textarea:focus) #ab-duim { display: none; }
+.ap-regel { margin: 10px 0 4px; }
 /* einde 57-android */

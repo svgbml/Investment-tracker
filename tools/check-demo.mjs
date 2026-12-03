@@ -8,7 +8,7 @@
 //
 // Draaien: node tools/check-demo.mjs
 //          node tools/check-demo.mjs --lijst    toont alle gevonden tegels per pagina
-import { serveDocs, playwright, PAGES, openSite, gotoPage, realErrors } from './lib-browser.mjs';
+import { serveDocs, playwright, PAGES, STUK, openSite, gotoPage, realErrors, tegels } from './lib-browser.mjs';
 
 const show = process.argv.includes('--lijst');
 
@@ -16,8 +16,6 @@ const show = process.argv.includes('--lijst');
 const EMPTY = [
   /\bnog geen [a-z]/i, /\bnog te weinig [a-z]/i, /hiervoor zijn minstens/i, /\bgeen (gegevens|metingen|koershistorie|koersgeschiedenis)\b/i,
 ];
-// Rekenfouten die nooit in de pagina horen te staan
-const BROKEN = [/\bNaN\b/, /\bundefined\b/, /\bnull\b/, /\bInfinity\b/, /€\s*NaN/, /\[object Object\]/];
 
 // Zinnen die wel "nog geen" bevatten maar niets over ontbrekende gegevens zeggen (uitleg, geen lege tegel)
 const GEEN_PROBLEEM = [/je meet nog geen jaar/i, /nog geen jaar:/i];
@@ -41,26 +39,7 @@ for (const ronde of RONDES) for (const size of ['desktop', 'telefoon']) {
   const naam = ronde.storing ? size + ' storing' : size;
   for (const p of PAGES) {
     const sel = await gotoPage(page, size, p);
-    const collect = async () => {
-      return page.evaluate((s) => {
-        const root = document.querySelector(s);
-        if (!root) return [];
-        const list = [...root.querySelectorAll('.tile, .m-card, section.tile')].filter((t) => !t.querySelector('.tile'));
-        return list.map((t) => {
-          const h = t.querySelector('h2, h3, h4, .m-head h2');
-          return { kop: (h ? h.textContent : (t.id || t.className)).trim().slice(0, 70), tekst: t.textContent.replace(/\s+/g, ' ').trim().slice(0, 600) };
-        });
-      }, sel);
-    };
-    let found = await collect();
-    // Op de telefoon tekenen Analyse en Plannen alleen het open tabblad: elk tabblad een keer openen
-    const tabs = await page.evaluate((s) => [...document.querySelectorAll(s + ' .sec-tabs:not([hidden]) [data-sectab]')].map((b) => /** @type {HTMLElement} */ (b).dataset.sectab), sel);
-    for (const tab of tabs) {
-      await page.evaluate(([s, t]) => { const b = [...document.querySelectorAll(s + ' [data-sectab]')].find((x) => /** @type {HTMLElement} */ (x).dataset.sectab === t); if (b) /** @type {HTMLElement} */ (b).click(); }, [sel, tab]);
-      await page.waitForTimeout(250);
-      const seen = new Set(found.map((f) => f.kop + '|' + f.tekst));
-      (await collect()).forEach((f) => { if (!seen.has(f.kop + '|' + f.tekst)) found.push(f); });
-    }
+    const found = await tegels(page, sel);
     tiles += found.length;
     if (show) console.log('  ' + naam + ' ' + p.key + ': ' + found.length + ' tegels — ' + found.map((f) => f.kop).join(' | '));
     found.forEach((f) => {
@@ -69,7 +48,7 @@ for (const ronde of RONDES) for (const size of ['desktop', 'telefoon']) {
       const leeg = !ronde.storing && EMPTY.find((re) => re.test(tekst));
       if (ronde.storing && !ok && tekst.replace(f.kop, '').trim().length < 8) fail(naam + '/' + p.key + ' tegel "' + f.kop + '" legt niets uit als bronnen ontbreken');
       if (leeg && !ok) fail(naam + '/' + p.key + ' tegel "' + f.kop + '": "' + (tekst.match(leeg) || [''])[0] + '…" (voorbeeldgegevens toevoegen in docs/js/14-demo.js)');
-      const stuk = BROKEN.find((re) => re.test(f.tekst));
+      const stuk = STUK.find((re) => re.test(f.tekst));
       if (stuk) fail(naam + '/' + p.key + ' tegel "' + f.kop + '": ' + f.tekst.match(stuk)[0] + ' in de tekst');
     });
   }
