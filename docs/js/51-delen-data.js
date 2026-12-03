@@ -122,7 +122,7 @@ function ddGhostfolio(trades, pe) {
 function ddMarkdown() {
   const per = new Map(), P = userPrefs();
   const zet = (tk, dag, kop, txt) => { if (!txt) return; if (!per.has(tk)) per.set(tk, []); per.get(tk).push([String(dag || '').slice(0, 10), kop, String(txt)]); };
-  Object.entries(notesMap()).forEach(([k, txt]) => { const [tk, t] = k.split('|'); if (!Number(t)) { zet(tk, '', 'Waarom heb ik dit?', txt); return; } const o = M.tx.trades.find((x) => noteKey(x) === k); zet(tk, noteIso(Number(t)), o && o.side === 'SELL' ? 'Verkoop' : 'Aankoop', txt); });
+  Object.entries(notesMap()).filter(([k]) => k[0] !== '@').forEach(([k, txt]) => { const [tk, t] = k.split('|'); if (!Number(t)) { zet(tk, '', 'Waarom heb ik dit?', txt); return; } const o = M.tx.trades.find((x) => noteKey(x) === k); zet(tk, noteIso(Number(t)), o && o.side === 'SELL' ? 'Verkoop' : 'Aankoop', txt); });
   Object.keys(posDiaryAll()).forEach((tk) => posDiaryOf(tk).forEach(([d, txt]) => zet(tk, d, 'Dagboek', txt)));
   decList().forEach((x) => zet(String(x.key || '').replace(/^~/, ''), x.d, 'Beslissing', x.text));
   Object.entries(P.watchMeta || {}).forEach(([tk, w]) => zet(tk, w.d, 'Volglijst', w.note));

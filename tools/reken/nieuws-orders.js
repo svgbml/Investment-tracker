@@ -1,4 +1,4 @@
-// Koers na een bericht, de andere kant, openingstijden en gevoel bij orders
+// Koers na een bericht, de andere kant en gevoel bij orders
 const noD = (s) => ymd(s), noRow = (L) => L.map(([d, v]) => ({ t: noD(d), v }));
 const noP = noRow([['2026-11-19', 100], ['2026-11-20', 110], ['2026-11-23', 121], ['2026-11-24', 99], ['2026-11-27', 130], ['2026-11-30', 150]]);
 const noNow = noD('2026-12-02') + 12 * HOUR;
@@ -12,9 +12,6 @@ const noGood = ['Koers stijgt na recordwinst', 'Omzet groeit sterk boven verwach
 const noBad = noN('Winstwaarschuwing: aandeel daalt hard door verlies', 'B', 9);
 T('andere kant: de negatieve kop bij overwegend positief nieuws', (noOther(noGood.concat(noBad)) || { n: {} }).n.headline, noBad.headline);
 T('andere kant: gemengd nieuws heeft er geen', noOther([noGood[0], noBad]), null);
-T('beurs: New York open om 15:00 UTC, dicht om 22:00 UTC en in het weekend', ['2026-12-02T15:00Z', '2026-12-02T22:00Z', '2026-12-05T15:00Z'].map((d) => noMarketOpen('AAPL_US_EQ', Date.parse(d))), [true, false, false]);
-T('beurs: Europa 09:00 tot 17:30 Nederlandse tijd, zomer en winter', ['2026-12-02T08:00Z', '2026-12-02T07:59Z', '2026-07-01T07:00Z', '2026-07-01T15:30Z'].map((d) => noMarketOpen('ASMLa_EQ', Date.parse(d))), [true, false, true, false]);
-T('beurs: onbekende beurs blijft onbekend', noMarketOpen('X_CA_EQ', noNow), null);
 // Na meer dan een jaar telt de stand van een jaar na de order, niet die van nu
 const noYr = noRow([['2025-01-02', 100], ['2026-01-02', 120], ['2026-11-02', 300]]);
 const noF = noFeelRows([[noD('2025-01-02'), 'X', 'B', 'r'], [noD('2026-01-02'), 'X', 'S', 'b']], () => noYr, noNow);

@@ -307,7 +307,7 @@ document.addEventListener('click', async (e) => {
   if (a === 'note-cancel') { const box = b.closest('.note'); box.querySelector('.note-ed').hidden = true; box.querySelector('[data-xa="note-edit"]').hidden = false; return; }
   if (a === 'note-save') {
     const box = b.closest('.note'); const st = box.querySelector('.note-st'); const txt = box.querySelector('textarea').value.trim().slice(0, 500);
-    const next = Object.assign({}, notesMap()); if (txt) next[b.dataset.k] = txt; else delete next[b.dataset.k];
+    const next = Object.assign({}, notesRaw()); if (txt) next[b.dataset.k] = txt; else delete next[b.dataset.k];
     st.textContent = 'Bezig met opslaan…';
     try { await saveSettings({ notes: next }); toastOk(txt ? 'Notitie opgeslagen.' : 'Notitie verwijderd.'); rerenderAll(); }
     catch (err) { const t = foutTekst('De notitie kon niet worden opgeslagen', err, 'Je notities staan in je Worker; controleer bij Instellingen je toegangscode en probeer het opnieuw.'); st.textContent = t; st.className = 'small note-st loss'; toastErr(t); }

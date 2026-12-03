@@ -307,12 +307,14 @@ function costModel() {
   const n12 = yr.length, vol12 = sum(yr.map((x) => x.net)), fees12 = sum(yr.map(fee));
   const alt = (k) => (n12 ? Math.min(fees12, Math.min(k, n12) * a + b * vol12) : null);
   return { tr, fee, years: [...years.values()].sort((p, q) => q.y - p.y), a, b, n12, vol12, fees12, monthly: alt(12), quarterly: alt(4),
-    fx12: sum(tr.filter((x) => x.t > Date.now() - 365 * DAY).map((x) => x.feeFx || 0)), recent: tr.slice(-8).reverse() };
+    fx12: sum(tr.filter((x) => x.t > Date.now() - 365 * DAY).map((x) => x.feeFx || 0)), recent: ordItems(tr.slice().reverse()).slice(0, 8) };
 }
 function costTile() {
   const K = costModel();
   if (!K.tr.length) return fullT('Kostenoverzicht', '<p class="muted">Nog geen orders opgehaald. De Worker haalt je orders één keer per dag op bij Trading 212.</p>');
   const flat = K.a < 0.01;
+  const row = (x) => '<div class="tx"><span class="tag' + (x.side === 'SELL' ? ' loss' : ' gain') + '">' + (x.side === 'SELL' ? 'Verkoop' : 'Koop') + '</span><span class="tx-m"><b>' + esc(x.tk) + ' ' + esc(eur(x.net)) + '</b><span class="sub">' + esc(fD.format(x.t)) + ' · ' + esc(x.cur || '') + '</span></span>' +
+    '<span class="tx-v">' + esc(eur(K.fee(x))) + '<span class="sub">' + esc(P2.format(K.fee(x) / x.net)) + '</span></span></div>';
   return '<section class="tile pad full costs"><h3>Kostenoverzicht</h3>' +
     '<div class="scen-res"><div><span class="muted small">Laatste 12 maanden</span><b class="v big">' + esc(eur(K.fees12)) + '</b><span class="muted small">' + K.n12 + ' orders met kosten, ' + esc(eur(K.vol12)) + ' omgezet</span></div>' +
     '<div><span class="muted small">Per order gemiddeld</span><b class="v big">' + esc(eur(K.n12 ? K.fees12 / K.n12 : 0)) + '</b><span class="muted small">' + esc(K.vol12 ? P2.format(K.fees12 / K.vol12) : '–') + ' van het bedrag</span></div>' +
@@ -327,14 +329,15 @@ function costTile() {
     '<div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>Jaar</th><th class="num">Orders</th><th class="num">Omgezet</th><th class="num">Kosten</th><th class="num">Per order</th></tr></thead><tbody>' +
     K.years.map((o) => '<tr><td>' + o.y + '</td><td class="num">' + o.n + '</td><td class="num">' + esc(eur(o.vol)) + '</td><td class="num">' + esc(eur(o.fees)) + '</td><td class="num">' + esc(eur(o.n ? o.fees / o.n : 0)) + '</td></tr>').join('') +
     '</tbody></table></div>' +
-    '<h3 style="margin-top:16px">Laatste orders</h3><div class="tx-list">' + K.recent.map((x) =>
-      '<div class="tx"><span class="tag' + (x.side === 'SELL' ? ' loss' : ' gain') + '">' + (x.side === 'SELL' ? 'Verkoop' : 'Koop') + '</span><span class="tx-m"><b>' + esc(x.tk) + ' ' + esc(eur(x.net)) + '</b><span class="sub">' + esc(fD.format(x.t)) + ' · ' + esc(x.cur || '') + '</span></span>' +
-      '<span class="tx-v">' + esc(eur(K.fee(x))) + '<span class="sub">' + esc(P2.format(K.fee(x) / x.net)) + '</span></span></div>').join('') + '</div>' +
+    '<h3 style="margin-top:16px">Laatste orders</h3><div class="tx-list">' + K.recent.map((it) => {
+      const f = sum(it.list.map(K.fee));
+      return it.g ? ordFold(it, 'plan', esc(eur(f)) + '<span class="sub">' + esc(P2.format(f / sum(it.list.map((x) => x.net)))) + '</span>', row) : row(it.list[0]);
+    }).join('') + '</div>' +
     '<p class="sub" style="margin-top:8px">Kosten per order volgens Trading 212. Vast deel en percentage zijn geschat uit je eigen orders.</p></section>';
 }
 
 // ---------- 6. Aankoopdagboek ----------
-const notesMap = () => (M.settings && M.settings.notes) || {};
+const notesMap = () => ordNotes(notesRaw());   // met de notities van een hele groep erbij (js/56-orders.js)
 const noteKey = (x) => x.tk + '|' + x.t;
 let noteSeq = 0;
 function noteBlock(x) {
@@ -355,11 +358,20 @@ function journalTile() {
   if (!buys.length) return fullT('Aankoopdagboek', '<p class="muted">Na je eerste aankoop kun je hier per aankoop kort noteren waarom je kocht, en later zien hoe het uitpakte.</p>');
   const N = notesMap();
   const withN = buys.filter((x) => N[noteKey(x)]);
-  const show = withN.concat(buys.filter((x) => !N[noteKey(x)]).slice(0, 5)).sort((a, b) => b.t - a.t);
+  // Aankopen uit één pie samen; een aankoop met een eigen notitie staat los
+  const items = ordItems(buys, ordOwnNote), hasN = (it) => !!N[noteKey(it.list[0])];
+  const show = items.filter(hasN).concat(items.filter((it) => !hasN(it)).slice(0, 5)).sort((a, b) => b.t - a.t);
   const res = withN.map(sinceBuy).filter(isNum);
-  const L = moreRows('journal', show.map((x) => { const r = sinceBuy(x);
+  const since = (r, held) => esc(isNum(r) ? spct1(r) : held ? '–' : 'verkocht') + '<span class="sub">sinds aankoop</span>';
+  const row = (x) => { const r = sinceBuy(x);
     return '<div class="tx"><span class="tag gain">Koop</span><span class="tx-m"><b>' + esc(x.tk) + ' · ' + esc(eur(x.net)) + '</b><span class="sub">' + esc(fD.format(x.t) + ' ' + new Date(x.t).getFullYear()) + ' · ' + esc(N4.format(x.qty)) + ' × ' + esc(money(x.price, x.cur)) + '</span></span>' +
-      '<span class="tx-v ' + tone(r) + '">' + esc(isNum(r) ? spct1(r) : M.byTk.has(x.tk) ? '–' : 'verkocht') + '<span class="sub">sinds aankoop</span></span></div>' + noteBlock(x); }), 8, 'plan');
+      '<span class="tx-v ' + tone(r) + '">' + since(r, M.byTk.has(x.tk)) + '</span></div>'; };
+  const L = moreRows('journal', show.map((it) => {
+    if (!it.g) return row(it.list[0]) + noteBlock(it.list[0]);
+    // Gemiddeld naar het bedrag van elke aankoop
+    const k = it.list.filter((x) => isNum(sinceBuy(x))), r = k.length ? sum(k.map((x) => sinceBuy(x) * x.net)) / sum(k.map((x) => x.net)) : null;
+    return ordFold(it, 'plan', '<span class="' + tone(r) + '">' + since(r, true) + '</span>', (x) => row(x) + (hasN(it) ? '' : noteBlock(x))) + noteBlock(ordNoteX(it.g));
+  }), 8, 'plan');
   return '<section class="tile pad full journal"><h3>Aankoopdagboek</h3>' +
     '<p class="small">' + withN.length + ' van ' + buys.length + ' aankopen hebben een notitie' + (res.length ? '; die staan gemiddeld <b class="' + tone(mean(res)) + '">' + esc(spct1(mean(res))) + '</b> sinds aankoop' : '') + '.</p>' +
     '<div class="tx-list" style="margin-top:8px">' + L.rows + '</div>' + L.btn +

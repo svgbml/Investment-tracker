@@ -131,23 +131,38 @@ function tradeLimits(s) {
 async function t212Send(env, method, path, body) {
   const url = (env.T212_BASE || 'https://live.trading212.com') + path;
   const res = await fetch(url, { method, headers: { Authorization: 'Basic ' + btoa(env.T212_KEY + ':' + env.T212_SECRET), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-  const txt = await res.text().catch(() => '');
+  // Het antwoord komt in het logboek en in meldingen: je sleutels horen daar nooit in te staan
+  const txt = [btoa(env.T212_KEY + ':' + env.T212_SECRET), env.T212_KEY, env.T212_SECRET].reduce((t, k) => (k ? t.split(k).join('***') : t), await res.text().catch(() => ''));
   let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
-  return { ok: res.ok, status: res.status, body: j, text: txt.slice(0, 300) };
+  return { ok: res.ok, status: res.status, body: j, text: txt.slice(0, 600) };
 }
+// Redenen die Trading 212 bij een geweigerde order geeft, met wat je eraan kunt doen. De handleiding van de API noemt bij
+// 400 alleen "Failed validation"; deze namen komen uit een eerdere versie van die handleiding en uit antwoorden die
+// gebruikers en medewerkers op het forum van Trading 212 plaatsten (gecontroleerd op 3 december 2026).
+const T212_REDEN = [
+  [/precision/i, 'Dit instrument staat zoveel decimalen in het aantal niet toe; kies een rond aantal of een kleiner aantal decimalen.'],
+  [/insufficient.?free|insufficient.?funds|not enough/i, 'Er staat niet genoeg vrij saldo op je rekening. Geld in een pie telt niet mee. Kies een kleiner bedrag of stort eerst geld.'],
+  [/not-available-in-real-money/i, 'Trading 212 staat deze soort order via de API niet toe op een echte rekening. Kies een marktorder, of plaats hem in de app van Trading 212.'],
+  [/SellingEquityNotOwned|MaxEquitySellQuantity/i, 'Je verkoopt meer dan er vrij is. Stuks in een pie of in een openstaande verkooporder tellen niet mee.'],
+  [/must have opened position/i, 'Na deze verkoop blijft er te weinig over. Verkoop alles, of verkoop minder.'],
+  [/MinQuantity|MinValue/i, 'De order is te klein voor dit aandeel. Kies een groter aantal.'],
+  [/MaxQuantity/i, 'De order is te groot voor dit aandeel. Kies een kleiner aantal.'],
+  [/PriceTooFar/i, 'Je limietprijs ligt te ver van de koers van nu.'],
+  [/invalid-request/i, 'Trading 212 begreep de aanvraag van de tracker niet. Dat ligt niet aan jou; plaats de order in de app van Trading 212.'],
+  [/market.?closed|not.?open|trading.?hours/i, 'De beurs is nu dicht.'],
+];
 function t212Error(r) {
   if (r.status === 401) return 'Trading 212-sleutel ongeldig (401).';
-  if (r.status === 403) return 'Je Trading 212-sleutel mag geen orders plaatsen (403). Maak in de Trading 212-app een sleutel met het recht om orders te plaatsen en sla die op bij Koppelingen.';
+  const weet = T212_REDEN.find(([re]) => re.test(r.text || ''));
+  if (r.status === 403 && !weet) return 'Je Trading 212-sleutel mag geen orders plaatsen (403). Maak in de Trading 212-app een sleutel met het recht om orders te plaatsen en sla die op bij Koppelingen.';
   if (r.status === 429) return 'Trading 212 vraagt even te wachten (te veel verzoeken). Er is niets verstuurd; probeer het over een minuut opnieuw.';
   const B = r.body && typeof r.body === 'object' ? r.body : null;
   // Trading 212 zet de reden soms in message/code, soms in type/title/detail (bijvoorbeeld quantity-precision-mismatch)
-  const parts2 = B ? [B.message, B.code, B.error, B.title, B.detail, B.type ? String(B.type).split('/').pop() : null, B.errors ? JSON.stringify(B.errors) : null]
+  const parts2 = B ? [B.message, B.code, B.clarification, B.error, B.title, B.detail, B.type ? String(B.type).split('/').pop() : null, B.errors ? JSON.stringify(B.errors) : null]
     .filter((x) => x != null && x !== '').map(String) : [];
   const m = [...new Set(parts2)].join(' – ') || (r.text || '').trim();
-  const hint = precisionError(r) ? ' Dit instrument staat zoveel decimalen in het aantal niet toe; kies een rond aantal of een kleiner aantal decimalen.'
-    : /insufficient|not enough|funds/i.test(m) ? ' Er staat niet genoeg vrij saldo op je rekening.'
-    : /market.?closed|not.?open|trading.?hours/i.test(m) ? ' De beurs is nu dicht.' : '';
-  return 'Trading 212 gaf ' + r.status + (m ? ': ' + m.slice(0, 200) : '') + '.' + hint;
+  const kaal = (r.status ? 'Trading 212 gaf ' + r.status : 'Geen antwoord van Trading 212') + (m ? ': ' + m.slice(0, 200) : ' zonder reden');
+  return weet ? weet[1] + ' (' + kaal + ')' : kaal + '.';
 }
 // Weigering omdat het aantal te veel decimalen heeft voor dit instrument
 const precisionError = (r) => /precision/i.test(JSON.stringify(r.body || '') + ' ' + (r.text || ''));
@@ -339,9 +354,10 @@ async function placeOrder(env, b) {
   Object.keys(ids).forEach((k) => { if (ids[k] < Date.now() - 3 * 864e5) delete ids[k]; });
   await setKv(env, 'trade_ids', JSON.stringify(ids));
   // De noodrem telt tot op het laatste moment: vlak voor elke poging opnieuw kijken
+  // Valt de verbinding weg, dan komt ook dat in het logboek (status 0)
   const send = (q) => stopGuard(env).then(() => t212Send(env, 'POST', '/api/v0/equity/orders/' + type, type === 'limit'
     ? { ticker, quantity: side === 'SELL' ? -q : q, limitPrice, timeValidity: b.validity === 'GTC' ? 'GOOD_TILL_CANCEL' : 'DAY' }
-    : { ticker, quantity: side === 'SELL' ? -q : q }));
+    : { ticker, quantity: side === 'SELL' ? -q : q }).catch((e) => ({ ok: false, status: 0, body: null, text: String(e && e.message || e).slice(0, 200) })));
   let r = await send(qty);
   // Te veel decimalen voor dit instrument: Trading 212 weigert de order (400) en plaatst dan niets.
   // Dan opnieuw met telkens één decimaal minder (tot één decimaal), nooit naar boven afgerond.
@@ -353,10 +369,13 @@ async function placeOrder(env, b) {
     r = await send(qty);
   }
   if (qty !== asked) eur = eur * qty / asked;
+  // Geen antwoord, een time-out of een storing: dan is niet zeker of de order is aangekomen
+  const onzeker = r.status === 0 || r.status === 408 || r.status >= 500;
+  const fout = r.ok ? null : t212Error(r) + (onzeker ? ' Kijk in de app van Trading 212 of de order er toch staat, voordat je het opnieuw probeert.' : '');
   const entry = { t: isoLocal(Date.now()), clientId, ticker, side, type, qty, limitPrice: type === 'limit' ? limitPrice : null, estEur: Math.round(eur * 100) / 100,
-    ok: r.ok, id: r.body && r.body.id != null ? r.body.id : null, status: r.body && r.body.status ? r.body.status : null, error: r.ok ? null : t212Error(r) };
+    ok: r.ok, id: r.body && r.body.id != null ? r.body.id : null, status: r.body && r.body.status ? r.body.status : null, error: fout, raw: r.ok ? undefined : r.status + ' ' + r.text.slice(0, 590) };
   await tradeLog(env, entry);
-  if (!r.ok) throw new Error(entry.error);
+  if (!r.ok) throw new Error(fout);
   await setKv(env, 'trade_day', JSON.stringify({ day, eur: used + eur }));
   await ordersTrack(env, Object.assign({ ticker, quantity: side === 'SELL' ? -qty : qty }, r.body)).catch((e) => console.error('open orders', e));
   return { order: r.body, entry, qty, basis, rounded: qty !== asked };
