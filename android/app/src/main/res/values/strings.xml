@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_naam">Investeringstracker</string>
+    <string name="w_a">Tracker · Percentage (1x1)</string>
+    <string name="w_b">Tracker · Mini-lijn (1x1)</string>
+    <string name="w_c">Tracker · Dividend-aftellen (1x1)</string>
+    <string name="w_d">Tracker · Strook (2x1)</string>
+    <string name="w_e">Tracker · Topbeweger (2x1)</string>
+    <string name="w_f">Tracker · Dividend (2x1)</string>
+    <string name="w_g">Tracker · Grafiek (2x2)</string>
+    <string name="w_h">Tracker · Bewegers (2x2)</string>
+    <string name="w_i">Tracker · Vandaag en week (2x2)</string>
+    <string name="w_j">Tracker · Lijnbalk (4x1)</string>
+    <string name="w_k">Tracker · Tickerbalk (4x1)</string>
+    <string name="w_l">Tracker · Bewegerschips (4x1)</string>
+    <string name="w_m">Tracker · Dashboard (4x2)</string>
+    <string name="w_n">Tracker · Grote grafiek (4x2)</string>
+    <string name="w_o">Tracker · Overzicht (4x2)</string>
+    <string name="w_uitleg">Stand van je portefeuille</string>
+</resources>
