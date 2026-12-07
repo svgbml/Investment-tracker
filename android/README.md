@@ -24,6 +24,8 @@ De app vraagt alleen om internet en om na een herstart weer te mogen verversen. 
 | Grote grafiek | 4x2 | Waarde en vandaag boven een grote lijn |
 | Overzicht | 4x2 | Zes tegels: waarde, vandaag, week, dividend, beste en slechtste |
 
+Het ontwerp van elke widget, met maten, kleuren en plaatjes, staat in [DESIGN.md](DESIGN.md).
+
 De lijn van de week laat alleen de groei zien: een storting of een aankoop geeft geen sprong. Mag de code geen bedragen tonen, dan verdwijnt het bedrag en wordt het percentage van vandaag de grote waarde. Tik op een widget om de site te openen.
 
 De widgets verversen elke 30 minuten als er netwerk is, na een herstart en als je in de app op *Nu verversen* tikt. Lukt verversen niet, dan blijft de vorige stand staan en staat er een klein grijs bolletje voor de tijd.
