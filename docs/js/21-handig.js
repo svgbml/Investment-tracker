@@ -8,6 +8,9 @@
 // (gemaakt met node tools/changelog.mjs); hieronder staat alleen wat de gebruiker merkt.
 // Bij een nieuwe versie: zet de regels van die versie bovenaan, met VERSION uit js/01-basis.js als sleutel.
 const WHATS_NEW = {
+  v125: [
+    'Een eigen Android-app met 15 widgets voor je beginscherm, in plaats van KWGT. Koppelen doe je bij Instellingen, Als app installeren.',
+  ],
   v122: [
     'Een gouden rand om de dagen waarop je beter was dan de S&P 500 (Overzicht, Resultaat per dag).',
     'Goud en obligaties tellen niet meer mee als brede fondsen, en je kunt van elk aandelenfonds de lijst met bedrijven inlezen.',
