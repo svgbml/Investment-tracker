@@ -203,6 +203,28 @@ export default async ({ test, assert, req, jsonOf, kv, setKv, env, WM, W, reply,
     setKv('events', ev || 'null'); setKv('kort_cache', '');
   });
 
+  await test('widget: de lijn van de week als pad van rand tot rand, zonder bedragen, met de kleur van vandaag', async () => {
+    leeg(); setKv('kort_cache', '');
+    const code = (await post('/api/apparaten', { soort: 'kort', label: 'w' })).code;
+    const k = await jsonOf(await req('/api/kort?token=' + code, zonder));
+    assert.ok(!('week' in k), 'de bedragen per uur gaan niet mee');
+    assert.match(k.kleur, /^#FF[0-9A-F]{6}$/);
+    if (k.pad) {
+      assert.match(k.pad, /^M0 [\d.]+( L[\d.]+ [\d.]+)+$/); assert.match(k.pad, / L100 [\d.]+$/);
+      assert.ok(k.pad.split(/[ML ]+/).filter(Boolean).map(Number).every((n) => n >= 0 && n <= 100));
+      assert.equal(k.vlak, k.pad + ' L100 100 L0 100 Z');
+    } else assert.equal(k.vlak, '');
+    const { kort } = await import('../../src/apparaten.js');
+    const c = JSON.parse(kv('kort_cache'));
+    c.o.week = [100, 110, 105]; c.o.vandaagPct = -0.01; setKv('kort_cache', c);
+    const o = await kort(env, false);
+    assert.equal(o.pad, 'M0 80 L50 4 L100 42'); assert.equal(o.kleur, '#FFF0735F');
+    c.o.week = [7, 7]; c.o.vandaagPct = 0.02; setKv('kort_cache', c);
+    const p = await kort(env, true);
+    assert.equal(p.pad, 'M0 50 L100 50', 'een vlakke lijn in het midden'); assert.equal(p.kleur, '#FF3FC285');
+    setKv('kort_cache', '');
+  });
+
   await test('meldingen: per apparaat kiezen, ook in de bundel, en een dag stil vanuit de melding', async () => {
     leeg();
     setKv('push_subs', [await sub('tel', ['week']), await sub('pc', ['koers'])]);
