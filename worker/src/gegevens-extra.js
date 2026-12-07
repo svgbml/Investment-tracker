@@ -11,7 +11,7 @@ import { auditLog, saveDataCache } from './toegang.js';
 
 // Versie van de Worker (idee 199). Verhoog dit getal samen met DD_WORKER in docs/js/51-delen-data.js als de site iets
 // nieuws van de Worker nodig heeft; de site meldt dan dat een oudere Worker achterloopt. Een test bewaakt dat ze gelijk zijn.
-const WORKER_VERSIE = 2;
+const WORKER_VERSIE = 3;
 
 const leesKv = async (env, key, leeg) => { try { return JSON.parse((await getKv(env, key)) || 'null') || leeg; } catch (e) { return leeg; } };
 

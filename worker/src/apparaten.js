@@ -76,6 +76,15 @@ async function koppelRuil(env, body, cors) {
 const r2 = (v) => Math.round(v * 100) / 100, r4 = (v) => Math.round(v * 1e4) / 1e4;
 const pctTekst = (v) => (v == null ? '–' : (v < 0 ? '−' : '+') + (Math.abs(v) * 100).toFixed(2).replace('.', ',') + '%');
 const regels = (l) => l.map(([tk, v]) => tk + ' ' + pctTekst(v)).join('\n');
+// De lijn van de afgelopen week als SVG-pad voor een Shape van het type Path in KWGT. Kustom tekent een pad in een vlak
+// van 100x100 en rekt het op tot de vorm: van rand tot rand, het hoogste punt bovenin en het laagste op 80, zodat er onder
+// de lijn ruimte blijft voor het vlak. dicht: hetzelfde pad tot de onderrand gesloten, voor de vulling.
+function widgetPad(v, dicht) {
+  if (!v || v.length < 2) return '';
+  const lo = Math.min(...v), hi = Math.max(...v), f = (n) => String(Math.round(n * 10) / 10);
+  const d = v.map((x, i) => (i ? 'L' : 'M') + f(i / (v.length - 1) * 100) + ' ' + f(hi > lo ? 4 + (hi - x) / (hi - lo) * 76 : 50)).join(' ');
+  return dicht ? d + ' L100 100 L0 100 Z' : d;
+}
 // De eerstvolgende aangekondigde uitkering uit de agenda
 async function volgendDividend(env) {
   let ev = null;
@@ -99,16 +108,19 @@ async function kortBouw(env) {
     pos.forEach((p) => { const o = oud.get(p.ticker); if (!o || !(p.quantity > 0) || p.ticker === TOTAL) return; nu += p.value; was += o * p.quantity; los.push([p.ticker, r4(p.value / p.quantity / o - 1)]); });
   }
   const cash = d.cashNow && isFinite(d.cashNow.cash) ? d.cashNow.cash : lw ? lw.cash || 0 : 0;
+  // Dezelfde lijn als de grote grafiek op 1 week: het totaal per uur (via de index op ticker en uur, ongeveer 70 rijen)
+  const { results: uren } = await env.DB.prepare('SELECT close FROM hours WHERE ticker = ? AND hour >= ? ORDER BY hour').bind(TOTAL, Date.now() - 7 * 864e5).all();
   const op = los.slice().sort((a, b) => b[1] - a[1]);
   los.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   return { gemeten: d.positionsDate, waarde: r2(waarde), rekening: r2(waarde + cash), vandaag: was > 0 ? r2(nu - was) : null, vandaagPct: was > 0 ? r4(nu / was - 1) : null,
     weekPct: lw && lw.weekResultPct != null ? r4(lw.weekResultPct) : null, bewegers: los.slice(0, 6),
-    koersen: regels(op.filter((x) => x[1] > 0).slice(0, 3).concat(op.filter((x) => x[1] < 0).slice(-3))) || 'Geen beweging', div: await volgendDividend(env), lijn: w.slice(-26).map((x) => r2(x.accountValue)) };
+    koersen: regels(op.filter((x) => x[1] > 0).slice(0, 3).concat(op.filter((x) => x[1] < 0).slice(-3))) || 'Geen beweging', div: await volgendDividend(env), lijn: w.slice(-26).map((x) => r2(x.accountValue)),
+    week: uren.filter((r) => r.close > 0).map((r) => r2(r.close)) };
 }
 async function kort(env, bedragen) {
   let tags = {}, c = null;
   try { tags = JSON.parse((await getKv(env, 'data_etags')) || '{}'); } catch (e) { tags = {}; }
-  const tag = tags.core ? '2' + tags.core : '';   // het cijfer ophogen als er velden bijkomen
+  const tag = tags.core ? '3' + tags.core : '';   // het cijfer ophogen als er velden bijkomen
   try { c = JSON.parse((await getKv(env, 'kort_cache')) || 'null'); } catch (e) { c = null; }
   if (!c || !tag || c.tag !== tag) {
     const o = await kortBouw(env);
@@ -122,6 +134,10 @@ async function kort(env, bedragen) {
   o.tekst = (bedragen ? eur(o.waarde) + '  ' : 'Vandaag ') + pctTekst(o.vandaagPct);
   const D = o.div;
   delete o.div;
+  // Alleen de vorm van de lijn gaat mee, nooit de bedragen; de kleur volgt vandaag (groen, rood of grijs)
+  o.pad = widgetPad(o.week, false); o.vlak = widgetPad(o.week, true);
+  o.kleur = o.vandaagPct > 0 ? '#FF3FC285' : o.vandaagPct < 0 ? '#FFF0735F' : '#FFB4B2A9';
+  delete o.week;
   o.dividend = !D ? 'Geen dividend aangekondigd' : D.tk + ' ' + new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(D.dag)) +
     (bedragen && D.eur ? '  € ' + D.eur.toFixed(2).replace('.', ',') : '');
   return o;

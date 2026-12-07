@@ -177,7 +177,7 @@ Zet ze aan op de website onder *Instellingen → Koppelingen en functies*. Sleut
 | Terugkijken: klik op een storting in de grafiek, rentebesluiten in de grafiek, resultaat op rustige en onrustige dagen, eigen hoofdstukken, wat omzetten opleverde, een jaar eerder begonnen, en in één keer of gespreid inleggen | Trading 212, FRED | niets extra |
 | Een gouden rand om de dagen waarop je beter was dan de S&P 500; gemiddelden per weekdag en uur laten zien of ze toeval kunnen zijn | Trading 212, FRED | niets extra |
 | Orderscherm: vooraf nagekeken (beurs open, aantal, vrij saldo), je verdeling voor en na de order, uitleg bij geweigerde orders, en aankopen uit één pie als één regel | Trading 212 | kopen en verkopen aan |
-| Discord-berichten met kleur en een link, je stand als stille melding die zichzelf vervangt, drie Android-widgets (KWGT) en bediening met één hand | je eigen Worker | een Discord-webhook, pushmeldingen of de app KWGT |
+| Discord-berichten met kleur en een link, je stand als stille melding die zichzelf vervangt, Android-widgets (KWGT) met je stand, stijgers en dalers, dividend en de lijn van de week in groen of rood en bediening met één hand | je eigen Worker | een Discord-webhook, pushmeldingen of de app KWGT |
 | Jaararchief en maandelijkse herstelproef van je reservekopie; melding als je Worker achterloopt; anoniem foutpakket | Cloudflare R2; de site | R2-bucket `BACKUP` voor de eerste twee |
 
 ## Wat er in de repository staat
