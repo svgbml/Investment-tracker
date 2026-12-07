@@ -187,10 +187,11 @@ function apTeken() {
   toon(apVak('ap-wand', 'view', 'Dashboard aan de muur'),
     '<p class="muted small">Een rustig scherm met je totaal, de dag en de grootste bewegingen. Handig op een oude tablet; het scherm blijft aan. Voor een apparaat dat verder niets mag, maak je bij Privacy en veiligheid een QR-code voor het dashboard.</p>' +
     '<div class="dlg-actions" style="justify-content:flex-start"><button type="button" class="btn ghost" data-ap-wand="aan">Hier openen</button></div>');
-  toon(apVak('ap-widget', 'install', 'Widget op je Android-telefoon'),
-    '<p class="muted small">Met de gratis app KWGT zet je je stand, je stijgers en dalers, je volgende dividend en de lijn van de grote grafiek (1 week) op je beginscherm.</p><ol class="small ap-stap"><li>Maak hieronder de regels en kopieer de regel van de widget die je wilt.</li><li>Installeer <a href="https://play.google.com/store/apps/details?id=org.kustom.widget" target="_blank" rel="noopener">KWGT</a>, houd je beginscherm ingedrukt, kies Widgets en zet een lege KWGT-widget neer.</li><li>Tik op de widget, voeg een Tekst-onderdeel toe en plak de regel in het veld Tekst.</li><li>Voor de lijn (KWGT 3.73 of nieuwer): voeg een Vorm toe met het type Path en plak de regel Lijn als pad. Plak de regel Kleur als formule in de kleur, dan is de lijn groen op een stijgende dag en rood op een dalende. Met de regel Vlak en een tweede Vorm krijg je een vulling onder de lijn.</li><li>Kies Opslaan. KWGT bepaalt zelf hoe vaak hij ververst.</li></ol>' +
+  toon(apVak('ap-app', 'install', 'Android-app met widgets'),
+    '<p class="muted small">Een kleine app met 15 widgets voor je beginscherm: je stand, de lijn van de week, stijgers en dalers en je volgende dividend. De widgets lezen alleen een paar getallen. De code waarmee je de app koppelt, kan niets kopen of verkopen, en je trekt hem in bij Privacy en veiligheid.</p>' +
+    '<ol class="small ap-stap"><li><a href="https://github.com/svgbml/Investment-tracker/releases/latest" target="_blank" rel="noopener">App downloaden</a> (de APK onder Assets) en installeer hem. Je telefoon vraagt dan of je apps uit deze bron toestaat.</li><li>Kies hieronder hoe lang de code geldig is en of de widgets bedragen mogen tonen, en tik op Koppel de app.</li><li>Tik op deze telefoon op de link die verschijnt. Houd daarna je beginscherm ingedrukt, kies Widgets en zoek Investeringstracker.</li></ol>' +
     '<div class="alert-rules">' + apDagen + '<label class="check small"><input type="checkbox" data-ap-f="bedragen" checked> Met bedragen</label></div>' +
-    '<div class="dlg-actions" style="justify-content:flex-start"><button type="button" class="btn ghost" data-ap-widget>Regels maken</button></div><div class="ap-widget-uit"></div>');
+    '<div class="dlg-actions" style="justify-content:flex-start"><button type="button" class="btn ghost" data-ap-app>Koppel de app</button></div><div class="ap-app-uit"></div>');
   if ('periodicSync' in (/** @type {any} */ (window).ServiceWorkerRegistration || {}).prototype || demo) {
     toon(apVak('ap-vers', 'install', 'Vers bij openen'),
       '<label class="check"><input type="checkbox" data-ap-vers' + (apVersAan() ? ' checked' : '') + '> De stand een paar keer per dag op de achtergrond ophalen</label>' +
@@ -230,15 +231,14 @@ apKlik('data-ap-intrek', async (id, b, say) => {
   apInfo.lees = (await apPost('/api/apparaten', { intrek: id })).lees;
   apTeken(); say('Ingetrokken. De code werkt niet meer.');
 });
-apKlik('data-ap-widget', async (x, b, say, box) => {
-  const r = demo ? { code: 'voorbeeld', lees: apInfo && apInfo.lees } : await apPost('/api/apparaten', Object.assign({ soort: 'kort', label: 'Widget' }, apKeuze(box)));
-  // Kustom leest het antwoord van de Worker met JSONPath: https://docs.kustom.rocks/docs/reference/functions/wg/
-  const regel = (veld) => '$wg("' + (demo ? 'https://voorbeeld.workers.dev' : workerOrigin()) + '/api/kort?token=' + r.code + '", json, ".' + veld + '")$';
+apKlik('data-ap-app', async (x, b, say, box) => {
+  const r = demo ? { code: 'voorbeeld', lees: apInfo && apInfo.lees } : await apPost('/api/apparaten', Object.assign({ soort: 'kort', label: 'Android-app' }, apKeuze(box)));
+  const link = 'investeringstracker://koppel?w=' + encodeURIComponent(demo ? 'https://voorbeeld.workers.dev' : workerOrigin()) + '&t=' + encodeURIComponent(r.code);
   if (apInfo) apInfo.lees = r.lees;
   apTeken();
-  const uit = box.querySelector('.ap-widget-uit');
-  if (uit) uit.innerHTML = [['Je stand', 'tekst'], ['Stijgers en dalers', 'koersen'], ['Volgend dividend', 'dividend'], ['Lijn (pad)', 'pad'], ['Vlak onder de lijn (pad)', 'vlak'], ['Kleur van vandaag', 'kleur']].map(([naam, veld]) => String(tpl`<p class="small ap-regel"><b>${naam}</b></p><div class="key-in"><input type="text" readonly value="${regel(veld)}" aria-label="Regel voor de widget ${naam}"><button type="button" class="btn ghost" data-ap-kopie="${regel(veld)}">Kopiëren</button></div>`)).join('');
-  say(demo ? 'Voorbeeld: deze regels werken niet.' : 'Je ziet deze regels maar één keer. De code erin kan alleen een paar getallen lezen; intrekken kan bij Privacy en veiligheid.');
+  const uit = box.querySelector('.ap-app-uit');
+  if (uit) uit.innerHTML = String(tpl`<p class="small"><a href="${demo ? '#' : link}" class="btn ghost">Open in de app</a></p><div class="key-in"><input type="text" readonly value="${link}" aria-label="Link om de app te koppelen"><button type="button" class="btn ghost" data-ap-kopie="${link}">Kopiëren</button></div>`);
+  say(demo ? 'Voorbeeld: deze link werkt niet.' : 'Je ziet deze link maar één keer. Open hem op de telefoon met de app, of kopieer hem en plak hem in de app.');
 });
 
 // ---------- Instellingen: welke melding waarheen, en een dag stil ----------
@@ -493,10 +493,10 @@ $('form-settings').addEventListener('submit', (e) => { if (e.submitter && /** @t
 // ---------- Zoeken in instellingen, vertalingen en starten ----------
 SET_INDEX.push(['push', 'Welke melding waarheen', 'discord kanaal apparaat soort melding dag stil dempen', 'ap-kan'], ['privacy', 'Apparaat toevoegen met een QR-code', 'qr scannen koppelen inloggen telefoon nieuw apparaat', 'ap-qr'],
   ['privacy', 'Codes met alleen leesrechten', 'uitlenen meekijken lezen code intrekken', 'ap-lees'], ['view', 'Dashboard aan de muur', 'tablet wand scherm kiosk', 'ap-wand'],
-  ['install', 'Widget op je Android-telefoon', 'widget kwgt beginscherm android', 'ap-widget'], ['install', 'Vers bij openen', 'achtergrond verversen sync', 'ap-vers'], ['share', 'Hoe vaak je deel-link is geopend', 'teller bezoek geopend link', 'ap-bezoek']);
+  ['install', 'Android-app met widgets', 'android app widget apk koppelen beginscherm', 'ap-app'], ['install', 'Vers bij openen', 'achtergrond verversen sync', 'ap-vers'], ['share', 'Hoe vaak je deel-link is geopend', 'teller bezoek geopend link', 'ap-bezoek']);
 Object.assign(EN, {
   'Welke melding waarheen': 'Which notification goes where', 'Apparaat toevoegen met een QR-code': 'Add a device with a QR code', 'Codes met alleen leesrechten': 'Read-only codes',
-  'Dashboard aan de muur': 'Wall dashboard', 'Widget op je Android-telefoon': 'Widget on your Android phone', 'Vers bij openen': 'Fresh when opened', 'Hoe vaak je deel-link is geopend': 'How often your share link was opened',
+  'Dashboard aan de muur': 'Wall dashboard', 'Android-app met widgets': 'Android app with widgets', 'Koppel de app': 'Connect the app', 'Open in de app': 'Open in the app', 'App downloaden': 'Download the app', 'Vers bij openen': 'Fresh when opened', 'Hoe vaak je deel-link is geopend': 'How often your share link was opened',
   'QR-code maken': 'Make QR code', 'Link kopiëren': 'Copy link', 'Intrekken': 'Revoke', 'Hier openen': 'Open here', 'Regel maken': 'Make the line', 'Een dag stil': 'Mute for a day', 'Meldingen weer aan': 'Unmute notifications',
   'Testbericht naar Discord': 'Test message to Discord', 'Zwevend venster': 'Floating window', 'Volledig scherm': 'Full screen', 'Loskoppelen': 'Disconnect', 'Koppelen': 'Connect', 'Dit apparaat koppelen': 'Connect this device',
   'Export van Trading 212 inlezen': 'Import Trading 212 export', 'Inlezen': 'Import', 'Nieuwe hoogste stand (hoogstens één keer per maand)': 'New all-time high (at most once a month)', 'Weekoverzicht op zaterdag': 'Weekly summary on Saturday',
