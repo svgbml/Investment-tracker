@@ -165,7 +165,7 @@ Zet ze aan op de website onder *Instellingen → Koppelingen en functies*. Sleut
 | Zoeken in het nieuws, de koers na een bericht, de andere kant van het nieuws, en hoogstens vijf eigen RSS-bronnen | Finnhub; je eigen RSS-adressen | `FINNHUB_KEY`; RSS zonder sleutel |
 | Noodrem voor kopen en verkopen op alle apparaten, je gevoel bij een order, een waarschuwing bij naderende cijfers, en een melding als een order is uitgevoerd of vervallen | Trading 212 | kopen en verkopen aan; meldingen aan |
 | Meldingen naar Discord, per soort en standaard zonder bedragen; per apparaat kiezen welke meldingen je krijgt; een dag stil vanuit de melding | Discord-webhook | `DISCORD_WEBHOOK` (optioneel) |
-| Apparaat koppelen met een QR-code (één keer, vijf minuten geldig) en codes met alleen leesrechten: meekijken, dashboard aan de muur en een widget op Android (KWGT) | je eigen Worker | niets extra |
+| Apparaat koppelen met een QR-code (één keer, vijf minuten geldig) en codes met alleen leesrechten: meekijken, dashboard aan de muur en de Android-app met widgets | je eigen Worker | niets extra |
 | Zwevend venster, liggende grafiek, csv openen met de geïnstalleerde app en verversen op de achtergrond | de site zelf | een browser die het ondersteunt |
 | Waar komt dit getal vandaan, logaritmische schaal, en leren van je eigen cijfers: crash naspelen, lessen, denkfouten, jaarbrief en een overzicht voor je naasten | Trading 212; maandkoersen van de OESO (vast in de site) | niets extra |
 | Eén bedrijf, pie of doel delen met een eigen link; zien welke bedrijven je allebei hebt | je eigen Worker | niets extra |
@@ -177,12 +177,14 @@ Zet ze aan op de website onder *Instellingen → Koppelingen en functies*. Sleut
 | Terugkijken: klik op een storting in de grafiek, rentebesluiten in de grafiek, resultaat op rustige en onrustige dagen, eigen hoofdstukken, wat omzetten opleverde, een jaar eerder begonnen, en in één keer of gespreid inleggen | Trading 212, FRED | niets extra |
 | Een gouden rand om de dagen waarop je beter was dan de S&P 500; gemiddelden per weekdag en uur laten zien of ze toeval kunnen zijn | Trading 212, FRED | niets extra |
 | Orderscherm: vooraf nagekeken (beurs open, aantal, vrij saldo), je verdeling voor en na de order, uitleg bij geweigerde orders, en aankopen uit één pie als één regel | Trading 212 | kopen en verkopen aan |
-| Discord-berichten met kleur en een link, je stand als stille melding die zichzelf vervangt, Android-widgets (KWGT) met je stand, stijgers en dalers, dividend en de lijn van de week in groen of rood en bediening met één hand | je eigen Worker | een Discord-webhook, pushmeldingen of de app KWGT |
+| Discord-berichten met kleur en een link, je stand als stille melding die zichzelf vervangt, en bediening met één hand | je eigen Worker | een Discord-webhook of pushmeldingen |
+| Android-app met 15 widgets op je beginscherm: stand, vandaag en week, stijgers en dalers, het volgende dividend en de lijn van de week zonder stortingen en aankopen. Koppelen met een link vanaf de site, met een code die alleen leest. Zie [android/README.md](android/README.md) | je eigen Worker | de APK uit de laatste release |
 | Jaararchief en maandelijkse herstelproef van je reservekopie; melding als je Worker achterloopt; anoniem foutpakket | Cloudflare R2; de site | R2-bucket `BACKUP` voor de eerste twee |
 
 ## Wat er in de repository staat
 
 - `worker/`: de Cloudflare Worker (meten, opslaan, externe bronnen, `/api/data` voor de website). Zie [worker/README.md](worker/README.md).
+- `android/`: de Android-app met 15 widgets voor het beginscherm (Kotlin). Zie [android/README.md](android/README.md).
 - `docs/`: de website (GitHub Pages), zonder build-stap. De code staat in `docs/js/` in genummerde bestanden die op volgorde laden, met een paar eigen bouwstenen (`00-kern.js` en `15-ui.js`: meldingen, plaatshouders, kruimelpad, getalweergave, foutteksten en de startchecklist). De nieuwspagina is gebouwd met Preact-componenten; Preact staat zelf in `docs/vendor/`, zodat de app ook zonder verbinding werkt:
   - **Overzicht**: grafiek van de totale waarde met speldjes, kerncijfers (klik op Accountwaarde voor de verdeling), meldingen, vandaag met 3 stijgers, 3 dalers en de markt, agenda, sectoren, valuta en koopkracht, weken, patronen en statistieken.
   - **Bedrijven**: kerncijfers, je posities per sector met ernaast het gekozen bedrijf, zoeken, filteren en sorteren; de bedrijfspagina heeft een grote grafiek, een knoppenbalk en onderdelen met links hun titel.
