@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="achtergrond">#BD08090B</color>
+    <color name="tekst">#FFFFFFFF</color>
+    <color name="label">#9EFFFFFF</color>
+    <color name="label_terminal">#94FFFFFF</color>
+    <color name="stijgen">#FF4CD995</color>
+    <color name="dalen">#FFFF7B66</color>
+    <color name="geen">#FFB4B2A9</color>
+    <color name="scheiding">#24FFFFFF</color>
+    <color name="tegel">#1AFFFFFF</color>
+    <color name="tegel_terminal">#0DFFFFFF</color>
+    <color name="rand">#3DFFFFFF</color>
+    <color name="scherm">#FF08090B</color>
+</resources>

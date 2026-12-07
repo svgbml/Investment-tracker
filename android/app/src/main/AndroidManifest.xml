@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_naam"
+        android:supportsRtl="false"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <activity
+            android:name=".KoppelActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="investeringstracker" android:host="koppel" />
+            </intent-filter>
+        </activity>
+
+        <receiver android:name=".BootOntvanger" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver android:name=".WidgetA" android:exported="false" android:label="@string/w_a">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_a_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetB" android:exported="false" android:label="@string/w_b">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_b_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetC" android:exported="false" android:label="@string/w_c">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_c_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetD" android:exported="false" android:label="@string/w_d">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_d_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetE" android:exported="false" android:label="@string/w_e">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_e_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetF" android:exported="false" android:label="@string/w_f">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_f_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetG" android:exported="false" android:label="@string/w_g">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_g_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetH" android:exported="false" android:label="@string/w_h">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_h_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetI" android:exported="false" android:label="@string/w_i">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_i_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetJ" android:exported="false" android:label="@string/w_j">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_j_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetK" android:exported="false" android:label="@string/w_k">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_k_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetL" android:exported="false" android:label="@string/w_l">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_l_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetM" android:exported="false" android:label="@string/w_m">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_m_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetN" android:exported="false" android:label="@string/w_n">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_n_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetO" android:exported="false" android:label="@string/w_o">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_o_info" />
+        </receiver>
+    </application>
+</manifest>

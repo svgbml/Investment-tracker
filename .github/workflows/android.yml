@@ -1,0 +1,71 @@
+name: Android
+
+# De Android-app in android/: tests en een release-APK bij elke wijziging daar, en bij een tag android-v* (bijvoorbeeld
+# android-v1.0.0) dezelfde APK als bijlage bij een GitHub Release. Ondertekend met de sleutel uit de secrets
+# ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS en ANDROID_KEY_PASS (zie android/README.md);
+# zonder die secrets met de debugsleutel en een waarschuwing.
+on:
+  push:
+    branches: ['**']
+    tags: ['android-v*']
+    paths: ['android/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bouw:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # alleen nodig om bij een tag de release te maken
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Sleutel om te ondertekenen
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/eigen.jks"
+            echo "ANDROID_KEYSTORE_PAD=$RUNNER_TEMP/eigen.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Geen ANDROID_KEYSTORE_B64: de APK is ondertekend met de debugsleutel. Een latere versie met je eigen sleutel installeer je dan pas na het verwijderen van deze."
+          fi
+      - name: Versie
+        run: |
+          naam="0.0.${GITHUB_RUN_NUMBER}"
+          case "$GITHUB_REF" in refs/tags/android-v*) naam="${GITHUB_REF#refs/tags/android-v}" ;; esac
+          echo "VERSIE_NAAM=$naam" >> "$GITHUB_ENV"
+          echo "VERSIE_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+      - name: Tests en release-APK
+        env:
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          chmod +x gradlew
+          ./gradlew test assembleRelease --no-daemon --console=plain
+          cp app/build/outputs/apk/release/app-release.apk "investeringstracker-$VERSIE_NAAM.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: android/investeringstracker-*.apk
+      - name: Release bij een tag
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "investeringstracker-$VERSIE_NAAM.apk" \
+            --title "Android-app $VERSIE_NAAM" \
+            --notes "De Android-app met 15 widgets. Installeren en koppelen: zie android/README.md." \
+            --latest
