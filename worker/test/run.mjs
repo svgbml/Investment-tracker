@@ -1281,13 +1281,14 @@ await test('splitsing en nieuwe ticker: geschiedenis mee aangepast, en niet twee
 await test('kleine bijkoop die eerder als splitsing gold: geschiedenis wordt één keer hersteld', async () => {
   const T = WM._test;
   await T.ensureMarketTables(env);
-  const slot = Date.UTC(2026, 11, 2, 15, 10);   // 16:10 in Amsterdam
+  // Gisteren, op een meetmoment: metingen ouder dan 3 dagen ruimt de ronde zelf op, dus geen vaste datum
+  const slot = Math.floor((Date.now() - 864e5) / 6e5) * 6e5, dag = T.dayOf(slot), at = T.isoLocal(slot + 51e3);
   const i = DB.db.prepare('INSERT OR REPLACE INTO intraday (ts, ticker, name, value, unrealized, price, qty) VALUES (?,?,?,?,?,?,?)');
   i.run(slot - 6e5, 'FOUT', 'Fout', 20, 0, 100, 1.15); i.run(slot, 'FOUT', 'Fout', 20, 0, 115, 1.15);
   const p = DB.db.prepare('INSERT OR REPLACE INTO ext_prices (symbol, day, price) VALUES (?,?,?)');
-  p.run('FOUT', '2026-12-01', 100); p.run('FOUT', '2026-12-02', 115);
-  setKv('corp_actions', JSON.stringify([{ key: 'a', kind: 'split', ticker: 'FOUT', ratio: 1.15, day: '2026-12-02', at: '2026-12-02T16:10:51' },
-    { key: 'b', kind: 'split', ticker: 'ECHT', ratio: 2, day: '2026-12-02', at: '2026-12-02T16:10:51' }]));
+  p.run('FOUT', T.dayOf(slot - 864e5), 100); p.run('FOUT', dag, 115);
+  setKv('corp_actions', JSON.stringify([{ key: 'a', kind: 'split', ticker: 'FOUT', ratio: 1.15, day: dag, at },
+    { key: 'b', kind: 'split', ticker: 'ECHT', ratio: 2, day: dag, at }]));
   routes = t212Routes();
   await req('/api/run', { method: 'POST' });
   await req('/api/run', { method: 'POST' });
