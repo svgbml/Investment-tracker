@@ -63,6 +63,10 @@ class KoppelActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         verwerk(intent)
+        // Bij openen: de ketting weer starten als Android hem had gestopt, en meteen verversen
+        kotlinx.coroutines.MainScope().launch {
+            if (Opslag.lees(applicationContext).gekoppeld) { Verversen.plan(applicationContext); Verversen.nu(applicationContext) }
+        }
         setContent { Scherm() }
     }
 
