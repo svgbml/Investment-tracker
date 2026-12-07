@@ -1,5 +1,5 @@
 // Leescodes, QR-koppelen, korte route, meldingen per kanaal en Discord: ook wat NIET mag
-export default async ({ test, assert, req, jsonOf, kv, setKv, env, WM, W, reply, cronRun, calls, nep }) => {
+export default async ({ test, assert, req, jsonOf, kv, setKv, DB, env, WM, W, reply, cronRun, calls, nep }) => {
   const post = async (path, body, opts = {}) => { const r = await req(path, Object.assign({ method: 'POST', body }, opts)); return Object.assign(await jsonOf(r), { status: r.status }); };
   const met = (code) => ({ headers: { Authorization: 'Bearer ' + code } });
   const zonder = { headers: { Authorization: '' } };
@@ -197,9 +197,12 @@ export default async ({ test, assert, req, jsonOf, kv, setKv, env, WM, W, reply,
     const met1 = (await post('/api/apparaten', { soort: 'kort', label: 'b', bedragen: true })).code, zonder1 = (await post('/api/apparaten', { soort: 'kort', label: 'c' })).code;
     const a = await jsonOf(await req('/api/kort?token=' + met1, zonder)), b = await jsonOf(await req('/api/kort?token=' + zonder1, zonder));
     assert.match(a.dividend, /^AAPL \d+ \S+ {2}€ 1,50$/); assert.match(b.dividend, /^AAPL \d+ \S+$/);
-    assert.ok(typeof a.koersen === 'string' && a.koersen && !/€/.test(a.koersen) && !('div' in a));
+    assert.ok(typeof a.koersen === 'string' && a.koersen && !/€/.test(a.koersen));
+    assert.deepEqual(a.div, { tk: 'AAPL', dag: over(5), dagen: 5, eur: 1.5 });
+    assert.equal(b.div.eur, null, 'zonder bedragen geen bedrag'); assert.equal(b.div.dagen, 5);
     setKv('events', { dividends: [] }); setKv('kort_cache', '');
-    assert.equal((await jsonOf(await req('/api/kort?token=' + met1, zonder))).dividend, 'Geen dividend aangekondigd');
+    const geen = await jsonOf(await req('/api/kort?token=' + met1, zonder));
+    assert.equal(geen.dividend, 'Geen dividend aangekondigd'); assert.equal(geen.div, null);
     setKv('events', ev || 'null'); setKv('kort_cache', '');
   });
 
@@ -223,6 +226,66 @@ export default async ({ test, assert, req, jsonOf, kv, setKv, env, WM, W, reply,
     const p = await kort(env, true);
     assert.equal(p.pad, 'M0 50 L100 50', 'een vlakke lijn in het midden'); assert.equal(p.kleur, '#FF3FC285');
     setKv('kort_cache', '');
+  });
+
+  await test('app: reeks van 0 tot 100 met hoogstens 60 punten, en het aftellen naar het dividend over een maandgrens', async () => {
+    const { vormReeks, dagenTot } = await import('../../src/apparaten.js');
+    const lang = Array.from({ length: 170 }, (_, i) => 1000 + Math.sin(i / 9) * 50 + i);
+    const r = vormReeks(lang);
+    assert.equal(r.length, 60);
+    assert.ok(r.every((x) => x >= 0 && x <= 100));
+    assert.equal(Math.min(...r), 0); assert.equal(Math.max(...r), 100);
+    assert.deepEqual(vormReeks([5, 5, 5]), [50, 50, 50]);
+    assert.deepEqual(vormReeks([5]), []);
+    assert.deepEqual(vormReeks([1, 3, 2]), [0, 100, 50]);
+    assert.equal(dagenTot('2026-02-02', '2026-01-30'), 3);
+    assert.equal(dagenTot('2026-03-01', '2026-02-28'), 1);
+    assert.equal(dagenTot('2026-04-01T00:00:00', '2026-03-29'), 3, 'over de zomertijd ook hele dagen');
+    assert.equal(dagenTot('2026-03-10', '2026-03-10'), 0);
+  });
+
+  await test('app: een aankoop of storting midden in de week geeft geen sprong, en er gaan geen bedragen mee', async () => {
+    leeg(); setKv('kort_cache', ''); setKv('kort_groei', '');
+    const H = 3600e3, nu = Math.floor(Date.now() / H) * H, van = nu - 7 * 864e5;
+    const oud = DB.db.prepare('SELECT * FROM hours WHERE hour >= ?').all(van);
+    DB.db.prepare('DELETE FROM hours WHERE hour >= ?').run(van);
+    const ins = DB.db.prepare('INSERT INTO hours (hour, ticker, name, open, close, low, high, avg, n, close_price) VALUES (?,?,?,?,?,?,?,?,?,?)');
+    const zet = (h, tk, waarde, koers) => ins.run(h, tk, tk, waarde, waarde, waarde, waarde, waarde, 6, koers);
+    // Zes uren. AAA staat stil op 10 per stuk; in uur 3 koop je er 10 bij (waarde verdubbelt, de koers niet).
+    // BBB stijgt 1% per uur. het totaal springt door de aankoop, de groeilijn mag dat niet.
+    for (let i = 0; i < 6; i++) {
+      const h = nu - (6 - i) * H, bbb = 100 * Math.pow(1.01, i);
+      zet(h, 'AAA', i < 3 ? 100 : 200, 10); zet(h, 'BBB', bbb, bbb / 2); zet(h, 'TOTAAL', (i < 3 ? 100 : 200) + bbb + (i < 3 ? 0 : 500), null);
+    }
+    try {
+      const { groeiWeek, kort } = await import('../../src/apparaten.js');
+      const g = await groeiWeek(env);
+      assert.equal(g.length, 6);
+      for (let i = 1; i < 6; i++) assert.ok(g[i] > g[i - 1] && g[i] / g[i - 1] < 1.01, 'geen sprong bij uur ' + i + ': ' + g.join(', '));
+      // Nog een keer: alleen het laatste uur wordt opnieuw gelezen, en de uitkomst blijft gelijk
+      assert.deepEqual(await groeiWeek(env), g);
+      zet(nu, 'AAA', 200, 10); zet(nu, 'BBB', 200, 50);
+      const g2 = await groeiWeek(env);
+      assert.deepEqual(g2.slice(0, 6), g); assert.equal(g2.length, 7);
+      // BBB halveert per stuk maar de hoeveelheid verdubbelt: alleen de koers (50 / 52,55) telt, AAA staat stil
+      const b5 = 100 * Math.pow(1.01, 5);
+      assert.ok(Math.abs(g2[6] / g2[5] - (200 + b5 * (50 / (b5 / 2))) / (200 + b5)) < 1e-5, g2.join(', '));
+      setKv('kort_cache', '');
+      const code = (await post('/api/apparaten', { soort: 'kort', label: 'app' })).code;
+      const k = await jsonOf(await req('/api/kort?token=' + code, zonder));
+      assert.equal(k.reeks.length, 7); assert.equal(k.reeks[0], 0); assert.equal(k.reeks[5], 100); assert.ok(k.reeks[6] < 100);
+      assert.equal(k.waarde, null); assert.equal(k.vandaag, null); assert.equal(k.rekening, null);
+      assert.ok(!('week' in k));
+      const t = JSON.stringify(k);
+      assert.ok(!/(100|200|500|105\.1)/.test(JSON.stringify(k.reeks.slice(1, 6))), 'geen bedragen in de reeks');
+      assert.ok(!t.includes('€'), t);
+      const o = await kort(env, true);
+      assert.deepEqual(o.reeks, k.reeks, 'met bedragen dezelfde vorm');
+    } finally {
+      DB.db.prepare('DELETE FROM hours WHERE hour >= ?').run(van);
+      oud.forEach((r) => ins.run(r.hour, r.ticker, r.name, r.open, r.close, r.low, r.high, r.avg, r.n, r.close_price));
+      setKv('kort_cache', ''); setKv('kort_groei', '');
+    }
   });
 
   await test('meldingen: per apparaat kiezen, ook in de bundel, en een dag stil vanuit de melding', async () => {

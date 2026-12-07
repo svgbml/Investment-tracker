@@ -85,6 +85,56 @@ function widgetPad(v, dicht) {
   const d = v.map((x, i) => (i ? 'L' : 'M') + f(i / (v.length - 1) * 100) + ' ' + f(hi > lo ? 4 + (hi - x) / (hi - lo) * 76 : 50)).join(' ');
   return dicht ? d + ' L100 100 L0 100 Z' : d;
 }
+// De lijn als vorm voor de app: van 0 (laagste punt) tot 100 (hoogste), vlak = 50, hoogstens 60 punten (gelijkmatig uitgedund)
+function vormReeks(v, max = 60) {
+  if (!v || v.length < 2) return [];
+  const w = v.length > max ? Array.from({ length: max }, (_, i) => v[Math.round(i * (v.length - 1) / (max - 1))]) : v;
+  const lo = Math.min(...w), hi = Math.max(...w);
+  return w.map((x) => (hi > lo ? Math.round((x - lo) / (hi - lo) * 1000) / 10 : 50));
+}
+// Kalenderdagen van vandaag (Amsterdamse tijd, JJJJ-MM-DD) tot een dag
+const dagenTot = (dag, vandaag) => Math.round((Date.parse(String(dag).slice(0, 10) + 'T00:00:00Z') - Date.parse(vandaag + 'T00:00:00Z')) / 864e5);
+
+// Lijn van de week zonder geldstromen: per uur alleen de koersbeweging van wat je op dat moment had, aan elkaar
+// geketend. Is de hoeveelheid stukken van een positie veranderd (aan- of verkoop), dan telt alleen de koersverandering
+// per stuk, zoals bij vandaag. Stortingen en het vrije saldo tellen dus niet mee. Bewaard in kv 'kort_groei' en elke
+// keer alleen aangevuld met de nieuwe uren (het laatste uur opnieuw, dat kan nog veranderd zijn); bij een nieuwe
+// series_ver (splitsing, herstel) opnieuw vanaf zeven dagen terug. Via de index op uur, zonder TOTAL.
+async function groeiWeek(env) {
+  const van = Date.now() - 7 * 864e5, ver = (await getKv(env, 'series_ver')) || '';
+  let g = null;
+  try { g = JSON.parse((await getKv(env, 'kort_groei')) || 'null'); } catch (e) { g = null; }
+  if (!g || g.ver !== ver || !g.pts || !g.pts.length || g.pts[g.pts.length - 1][0] < van) g = { ver, pts: [], basis: null, idx: 1 };
+  const vanaf = g.pts.length ? g.pts.pop()[0] : van;
+  const { results } = await env.DB.prepare('SELECT hour, ticker, close, close_price FROM hours WHERE hour >= ? AND ticker != ? ORDER BY hour')
+    .bind(vanaf, TOTAL).all();
+  const uren = new Map();
+  results.forEach((r) => { if (r.close > 0) { if (!uren.has(r.hour)) uren.set(r.hour, {}); uren.get(r.hour)[r.ticker] = [r.close, r.close_price]; } });
+  let vorig = g.basis, idx = g.idx;
+  for (const [h, nu] of uren) {
+    const basis = vorig, basisIdx = idx;
+    if (vorig) {
+      let teller = 0, noemer = 0;
+      for (const tk of Object.keys(nu)) {
+        const o = vorig[tk];
+        if (!o) continue;
+        const [pv, pp] = o, [cv, cp] = nu[tk];
+        // Zelfde aantal stukken (waarde per koers gelijk): de waarde zelf, dus ook de wisselkoers; anders alleen de koers
+        const zelfde = pp > 0 && cp > 0 && Math.abs((cv / cp) / (pv / pp) - 1) < 0.005;
+        const r = zelfde || !(pp > 0 && cp > 0) ? cv / pv : cp / pp;
+        teller += pv * r; noemer += pv;
+      }
+      if (noemer > 0) idx *= teller / noemer;
+    }
+    g.pts.push([h, Math.round(idx * 1e6) / 1e6]);
+    g.basis = basis; g.idx = basisIdx;
+    vorig = nu;
+  }
+  g.pts = g.pts.filter((p) => p[0] >= van);
+  await setKv(env, 'kort_groei', JSON.stringify(g));
+  return g.pts.map((p) => p[1]);
+}
+
 // De eerstvolgende aangekondigde uitkering uit de agenda
 async function volgendDividend(env) {
   let ev = null;
@@ -108,19 +158,17 @@ async function kortBouw(env) {
     pos.forEach((p) => { const o = oud.get(p.ticker); if (!o || !(p.quantity > 0) || p.ticker === TOTAL) return; nu += p.value; was += o * p.quantity; los.push([p.ticker, r4(p.value / p.quantity / o - 1)]); });
   }
   const cash = d.cashNow && isFinite(d.cashNow.cash) ? d.cashNow.cash : lw ? lw.cash || 0 : 0;
-  // Dezelfde lijn als de grote grafiek op 1 week: het totaal per uur (via de index op ticker en uur, ongeveer 70 rijen)
-  const { results: uren } = await env.DB.prepare('SELECT close FROM hours WHERE ticker = ? AND hour >= ? ORDER BY hour').bind(TOTAL, Date.now() - 7 * 864e5).all();
   const op = los.slice().sort((a, b) => b[1] - a[1]);
   los.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   return { gemeten: d.positionsDate, waarde: r2(waarde), rekening: r2(waarde + cash), vandaag: was > 0 ? r2(nu - was) : null, vandaagPct: was > 0 ? r4(nu / was - 1) : null,
     weekPct: lw && lw.weekResultPct != null ? r4(lw.weekResultPct) : null, bewegers: los.slice(0, 6),
     koersen: regels(op.filter((x) => x[1] > 0).slice(0, 3).concat(op.filter((x) => x[1] < 0).slice(-3))) || 'Geen beweging', div: await volgendDividend(env), lijn: w.slice(-26).map((x) => r2(x.accountValue)),
-    week: uren.filter((r) => r.close > 0).map((r) => r2(r.close)) };
+    week: await groeiWeek(env) };
 }
 async function kort(env, bedragen) {
   let tags = {}, c = null;
   try { tags = JSON.parse((await getKv(env, 'data_etags')) || '{}'); } catch (e) { tags = {}; }
-  const tag = tags.core ? '3' + tags.core : '';   // het cijfer ophogen als er velden bijkomen
+  const tag = tags.core ? '4' + tags.core : '';   // het cijfer ophogen als er velden bijkomen
   try { c = JSON.parse((await getKv(env, 'kort_cache')) || 'null'); } catch (e) { c = null; }
   if (!c || !tag || c.tag !== tag) {
     const o = await kortBouw(env);
@@ -135,11 +183,13 @@ async function kort(env, bedragen) {
   const D = o.div;
   delete o.div;
   // Alleen de vorm van de lijn gaat mee, nooit de bedragen; de kleur volgt vandaag (groen, rood of grijs)
-  o.pad = widgetPad(o.week, false); o.vlak = widgetPad(o.week, true);
+  o.pad = widgetPad(o.week, false); o.vlak = widgetPad(o.week, true); o.reeks = vormReeks(o.week);
   o.kleur = o.vandaagPct > 0 ? '#FF3FC285' : o.vandaagPct < 0 ? '#FFF0735F' : '#FFB4B2A9';
   delete o.week;
   o.dividend = !D ? 'Geen dividend aangekondigd' : D.tk + ' ' + new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(D.dag)) +
     (bedragen && D.eur ? '  € ' + D.eur.toFixed(2).replace('.', ',') : '');
+  // Dezelfde uitkering in losse delen, voor de app
+  o.div = D ? { tk: D.tk, dag: String(D.dag).slice(0, 10), dagen: dagenTot(D.dag, parts(new Date()).day), eur: bedragen && D.eur ? r2(D.eur) : null } : null;
   return o;
 }
 
@@ -198,5 +248,5 @@ const leesInfo = async (env) => (await leesList(env)).map((x) => ({ id: x.id, so
 const apparatenInfo = async (env) => ({ lees: await leesInfo(env), ruim: await sleutelRuim(env) });
 
 export {
-  apparatenInfo, deelBezoek, deelTel, koppelMaak, koppelRuil, kort, leesBody, leesInfo, nieuweLeesCode, sleutelRuim, standMelding, trekIn,
+  apparatenInfo, dagenTot, deelBezoek, deelTel, groeiWeek, koppelMaak, koppelRuil, kort, leesBody, leesInfo, nieuweLeesCode, sleutelRuim, standMelding, trekIn, vormReeks,
 };
