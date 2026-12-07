@@ -28,7 +28,11 @@ Het ontwerp van elke widget, met maten, kleuren en plaatjes, staat in [DESIGN.md
 
 De lijn van de week laat alleen de groei zien: een storting of een aankoop geeft geen sprong. Mag de code geen bedragen tonen, dan verdwijnt het bedrag en wordt het percentage van vandaag de grote waarde. Tik op een widget om de site te openen.
 
-De widgets verversen elke 30 minuten als er netwerk is, na een herstart en als je in de app op *Nu verversen* tikt. Lukt verversen niet, dan blijft de vorige stand staan en staat er een klein grijs bolletje voor de tijd.
+De widgets verversen elke 10 minuten als er netwerk is, net zo vaak als de Worker meet. Ze verversen ook na een herstart, als je de app opent en als je op *Nu verversen* tikt. Slaapt je telefoon, dan schuift Android het verversen op tot het volgende moment dat de telefoon even wakker wordt. Daarom vragen de widgets ook zelf elk half uur een update; die haalt de telefoon wel uit de slaapstand. Lukt verversen niet, dan blijft de vorige stand staan en staat er een klein grijs bolletje voor de tijd.
+
+De tijd op een widget is het moment van de laatste meting van de Worker, niet van het laatste ophalen. Buiten de meettijden van de Worker blijft die tijd dus staan.
+
+Ververst een widget op jouw telefoon toch minder vaak? Zet dan bij *Instellingen, Apps, Investeringstracker, Batterij* het batterijgebruik op *Onbeperkt*. Sommige merken (Samsung, Xiaomi, Huawei) stoppen anders werk op de achtergrond.
 
 ## Installeren
 

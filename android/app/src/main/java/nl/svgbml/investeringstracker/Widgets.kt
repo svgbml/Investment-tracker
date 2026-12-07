@@ -513,7 +513,9 @@ abstract class BasisWidget(private val soort: Soort) : AppWidgetProvider() {
                 val s = Opslag.lees(ctx)
                 val mgr = AppWidgetManager.getInstance(ctx)
                 ids.forEach { Widgets.teken(ctx, mgr, it, soort, s) }
-                if (s.gekoppeld && s.kort == null) Verversen.nu(ctx)
+                // De update van het systeem (elk half uur, ook uit de slaapstand): ophalen als de stand ouder is dan 10 minuten
+                if (s.gekoppeld && System.currentTimeMillis() - s.bijgewerkt > Verversen.ELKE_MINUTEN * 60_000) Verversen.nu(ctx)
+                if (s.gekoppeld) Verversen.plan(ctx)
             } finally {
                 klaar.finish()
             }
