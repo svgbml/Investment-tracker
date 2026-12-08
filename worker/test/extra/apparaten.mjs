@@ -206,6 +206,37 @@ export default async ({ test, assert, req, jsonOf, kv, setKv, DB, env, WM, W, re
     setKv('events', ev || 'null'); setKv('kort_cache', '');
   });
 
+  await test('widget: altijd de 3 hoogste en de 3 laagste, de S&P 500 en het saldo in de rekening', async () => {
+    leeg(); setKv('kort_cache', '');
+    const idx = kv('idx');
+    setKv('idx', { series: { SP500: [['2026-12-03', 6000], ['2026-12-04', 6030]] } });
+    try {
+      const code = (await post('/api/apparaten', { soort: 'kort', label: 's', bedragen: true })).code;
+      const k = await jsonOf(await req('/api/kort?token=' + code, zonder));
+      assert.deepEqual(k.sp, { pct: 0.005, dag: '2026-12-04' });
+      const st = k.stijgers.map((x) => x[1]), da = k.dalers.map((x) => x[1]);
+      assert.deepEqual(st, st.slice().sort((a, b) => b - a), 'stijgers: hoogste eerst');
+      assert.deepEqual(da, da.slice().sort((a, b) => a - b), 'dalers: laagste eerst');
+      assert.ok(!k.stijgers.some(([tk]) => k.dalers.some((d) => d[0] === tk)), 'geen ticker in beide lijsten');
+      if (da.length) assert.equal(st.length, 3, 'eerst 3 stijgers, dan pas dalers');
+      if (st.length && da.length) assert.ok(Math.min(...st) >= Math.max(...da));
+      if (k.waarde != null) assert.ok(k.rekening >= k.waarde - 0.01, 'rekening = posities + vrij saldo');
+      // Alles stijgt: toch 3 dalers (de 3 laagste stijgers)
+      const { kort } = await import('../../src/apparaten.js');
+      const c = JSON.parse(kv('kort_cache'));
+      const op = [['A', 0.06], ['B', 0.05], ['C', 0.04], ['D', 0.03], ['E', 0.02], ['F', 0.01], ['G', 0.005]];
+      const st2 = op.slice(0, 3), da2 = op.slice(3).slice(-3).reverse();
+      c.o.stijgers = st2; c.o.dalers = da2; setKv('kort_cache', c);
+      const o = await kort(env, true);
+      assert.deepEqual(o.dalers.map((x) => x[0]), ['G', 'F', 'E']);
+      setKv('idx', '');
+      setKv('kort_cache', '');
+      assert.equal((await jsonOf(await req('/api/kort?token=' + code, zonder))).sp, null, 'zonder indexreeks geen S&P');
+    } finally {
+      setKv('idx', idx || ''); setKv('kort_cache', '');
+    }
+  });
+
   await test('widget: de lijn van de week als pad van rand tot rand, zonder bedragen, met de kleur van vandaag', async () => {
     leeg(); setKv('kort_cache', '');
     const code = (await post('/api/apparaten', { soort: 'kort', label: 'w' })).code;
@@ -242,6 +273,72 @@ export default async ({ test, assert, req, jsonOf, kv, setKv, DB, env, WM, W, re
     assert.equal(dagenTot('2026-03-01', '2026-02-28'), 1);
     assert.equal(dagenTot('2026-04-01T00:00:00', '2026-03-29'), 3, 'over de zomertijd ook hele dagen');
     assert.equal(dagenTot('2026-03-10', '2026-03-10'), 0);
+  });
+
+  await test('app: resultaat per dag zonder geldstromen, de heatmap zonder bedragen en de dividenden van deze maand', async () => {
+    leeg(); setKv('kort_cache', ''); setKv('kort_dagen', '');
+    const ins = DB.db.prepare('INSERT OR REPLACE INTO days (day, ticker, name, open, close, low, high, avg, range, range_pct, n, close_price) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+    const zet = (dg, tk, waarde, koers) => ins.run(dg, tk, tk, waarde, waarde, waarde, waarde, waarde, 0, 0, 6, koers);
+    // AAA: op dag 3 koop je er evenveel bij (waarde verdubbelt, koers gelijk). BBB stijgt 2% per dag. TOTAAL telt niet mee.
+    const dagen = ['2031-01-06', '2031-01-07', '2031-01-08', '2031-01-09'];
+    dagen.forEach((dg, i) => { const b = 100 * Math.pow(1.02, i); zet(dg, 'AAA', i < 2 ? 100 : 200, 10); zet(dg, 'BBB', b, b / 4); zet(dg, 'TOTAAL', 99999, null); });
+    zet('2031-01-10', 'AAA', 500, 50);   // vandaag zelf telt niet: dat is vandaagPct
+    try {
+      const { dagResultaten, kort } = await import('../../src/apparaten.js');
+      const r = await dagResultaten(env, '2031-01-10');
+      assert.deepEqual(r.map((x) => x[0]), dagen.slice(1));
+      // dag 2: AAA staat stil, BBB +2% met gewicht 100/200: +1%
+      assert.ok(Math.abs(r[0][1] - 0.01) < 1e-4, JSON.stringify(r));
+      // dag 3 (de aankoop): AAA telt alleen de koers (0%), dus weer ongeveer +1%, geen sprong
+      assert.ok(r[1][1] > 0 && r[1][1] < 0.011, JSON.stringify(r));
+      assert.deepEqual(await dagResultaten(env, '2031-01-10'), r, 'uit de cache');
+      // Zonder bedragen: geen bedragen in de maand, wel tickers; de heatmap heeft alleen delen van het geheel
+      const over = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+      const ev = kv('events');
+      setKv('events', { dividends: [{ ticker: 'KO', payDate: over(0), announced: true, estEur: 2.5 }, { ticker: 'X', payDate: over(40), announced: true, estEur: 1 }] });
+      setKv('kort_cache', '');
+      const zonder1 = await kort(env, false), met1 = await kort(env, true);
+      assert.deepEqual(zonder1.maand.lijst, [{ tk: 'KO', dag: over(0), eur: null }]); assert.equal(zonder1.maand.totaal, null);
+      assert.equal(met1.maand.totaal, 2.5); assert.equal(met1.maand.maand, over(0).slice(0, 7));
+      assert.ok(Array.isArray(zonder1.posities) && zonder1.posities.length <= 12);
+      zonder1.posities.forEach(([tk, g, p]) => { assert.equal(typeof tk, 'string'); assert.ok(g >= 0 && g <= 1); assert.ok(p === null || Math.abs(p) < 1); });
+      assert.ok(Array.isArray(zonder1.dagen));
+      setKv('events', ev || 'null');
+    } finally {
+      DB.db.prepare("DELETE FROM days WHERE day >= '2031-01-01'").run();
+      setKv('kort_cache', ''); setKv('kort_dagen', '');
+    }
+  });
+
+  await test('app: jaar tot nu en afstand tot de top zonder geldstromen, spreiding en nieuws zonder bedragen', async () => {
+    leeg(); setKv('kort_cache', ''); setKv('kort_top', ''); setKv('kort_profiel', '');
+    const ins = DB.db.prepare('INSERT OR REPLACE INTO days (day, ticker, name, open, close, low, high, avg, range, range_pct, n, close_price) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+    const zet = (dg, tk, waarde, koers) => ins.run(dg, tk, tk, waarde, waarde, waarde, waarde, waarde, 0, 0, 6, koers);
+    // +10% op 31 december, −10% op 2 januari, dan een aankoop (waarde verdubbelt) en +11,1% koers op 3 januari
+    zet('2030-12-30', 'ZZA', 100, 10); zet('2030-12-31', 'ZZA', 110, 11); zet('2031-01-02', 'ZZA', 99, 9.9); zet('2031-01-03', 'ZZA', 220, 11);
+    try {
+      const { groeiTop, jaarEnTop, kort } = await import('../../src/apparaten.js');
+      const a = await jaarEnTop(env, '2031-01-06', 0);
+      assert.equal(a.jaar.jaar, 2031);
+      assert.ok(Math.abs(a.jaar.pct) < 1e-3, 'de aankoop telt niet: ' + JSON.stringify(a));
+      assert.ok(Math.abs((await jaarEnTop(env, '2031-01-06', 0.05)).jaar.pct - 0.05) < 1e-3, 'vandaag telt mee');
+      assert.ok(a.top.pct <= 0 && /^\d{4}-\d{2}-\d{2}$/.test(a.top.dag));
+      const g = await groeiTop(env, '2031-01-06');
+      assert.equal(g.tot, '2031-01-03');
+      assert.deepEqual(await groeiTop(env, '2031-01-06'), g, 'uit de cache, niets opnieuw gelezen');
+      // Via de korte route: alleen percentages, nooit bedragen
+      setKv('kort_cache', '');
+      const k = await kort(env, false);
+      if (k.spreiding) for (const l of [k.spreiding.sector, k.spreiding.land]) {
+        assert.ok(l.length <= 4); assert.ok(Math.abs(l.reduce((s, x) => s + x[1], 0) - 1) < 0.01, JSON.stringify(l));
+        l.forEach(([naam, deel]) => { assert.equal(typeof naam, 'string'); assert.ok(deel > 0 && deel <= 1); });
+      }
+      if (k.nieuws) { assert.equal(typeof k.nieuws.kop, 'string'); assert.ok(k.nieuws.kop.length <= 160); assert.ok(!('summary' in k.nieuws)); }
+      if (k.jaar) assert.ok(typeof k.jaar.pct === 'number' && 'sp' in k.jaar);
+    } finally {
+      DB.db.prepare("DELETE FROM days WHERE ticker = 'ZZA'").run();
+      setKv('kort_cache', ''); setKv('kort_top', ''); setKv('kort_profiel', '');
+    }
   });
 
   await test('app: een aankoop of storting midden in de week geeft geen sprong, en er gaan geen bedragen mee', async () => {

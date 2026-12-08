@@ -28,8 +28,11 @@ class VoorbeeldTest {
         if (System.getProperty("voorbeelden") == null) return
         val uit = File(System.getProperty("voorbeelden")!!).apply { mkdirs() }
         val reeks = List(60) { i -> 50 + 30 * Math.sin(i / 7.0) + i * .6 }.let { v -> val lo = v.min(); val hi = v.max(); v.map { (it - lo) / (hi - lo) * 100 } }
-        val met = Kort.lees(KortTest.VOORBEELD).copy(reeks = reeks)
-        val zonder = met.copy(waarde = null, rekening = null, vandaag = null, div = met.div?.copy(eur = null))
+        // 65 handelsdagen tot en met maandag 7 december, voor het dagenraster
+        val dagen = generateSequence(java.time.LocalDate.of(2026, 12, 7)) { it.minusDays(1) }.filter { it.dayOfWeek.value <= 5 }.take(65).toList().reversed()
+            .mapIndexed { i, d -> kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive(d.toString()), kotlinx.serialization.json.JsonPrimitive(Math.sin(i * 1.7) * .009 + Math.cos(i * .6) * .005))) }
+        val met = Kort.lees(KortTest.VOORBEELD).copy(reeks = reeks, dagen = dagen)
+        val zonder = met.copy(waarde = null, rekening = null, vandaag = null, div = met.div?.copy(eur = null), maand = met.maand?.copy(totaal = null, lijst = met.maand!!.lijst.map { it.copy(eur = null) }))
         val s = Stand(worker = "https://w.example", code = "a".repeat(32))
         for ((naam, st) in listOf("met" to s.copy(kort = met), "zonder" to s.copy(kort = zonder, fout = "x"), "koppel" to s.copy(ingetrokken = true, kort = met))) {
             for (soort in Soort.entries) {

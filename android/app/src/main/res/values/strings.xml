@@ -16,5 +16,16 @@
     <string name="w_m">Tracker · Dashboard (4x2)</string>
     <string name="w_n">Tracker · Grote grafiek (4x2)</string>
     <string name="w_o">Tracker · Overzicht (4x2)</string>
+    <string name="w_p">Tracker · Jij tegen de markt (2x1)</string>
+    <string name="w_q">Tracker · Heatmap (4x2)</string>
+    <string name="w_t">Tracker · Dividendmaand (4x2)</string>
+    <string name="w_v">Tracker · Dagresultaten (4x1)</string>
+    <string name="w_y">Tracker · Week in tegels (4x1)</string>
+    <string name="w_z">Tracker · Jaar tot nu (2x1)</string>
+    <string name="w_aa">Tracker · Spreiding (2x2)</string>
+    <string name="w_ab">Tracker · Afstand tot je top (1x1)</string>
+    <string name="w_ae">Tracker · Nieuws (4x1)</string>
+    <string name="w_ag">Tracker · Bijdrage vandaag (2x2)</string>
+    <string name="w_aj">Tracker · Dagenraster (4x2)</string>
     <string name="w_uitleg">Stand van je portefeuille</string>
 </resources>

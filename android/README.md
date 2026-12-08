@@ -1,6 +1,6 @@
 # Android-app met widgets
 
-Een kleine Android-app (vanaf Android 8) met maar één doel: 15 widgets op je beginscherm met de stand van je portefeuille. De app leest de korte route van je eigen Worker (`GET /api/kort`) met een code die alleen een paar getallen mag lezen. Die code kan niets kopen of verkopen, en je trekt hem in op de site bij *Instellingen, Privacy en veiligheid*.
+Een kleine Android-app (vanaf Android 8) met maar één doel: 26 widgets op je beginscherm met de stand van je portefeuille. De app leest de korte route van je eigen Worker (`GET /api/kort`) met een code die alleen een paar getallen mag lezen. Die code kan niets kopen of verkopen, en je trekt hem in op de site bij *Instellingen, Privacy en veiligheid*.
 
 De app vraagt alleen om internet en om na een herstart weer te mogen verversen. Geen camera, geen locatie, geen analytics.
 
@@ -15,18 +15,29 @@ De app vraagt alleen om internet en om na een herstart weer te mogen verversen. 
 | Topbeweger | 2x1 | De grootste beweger van vandaag en de beste |
 | Dividend | 2x1 | Het volgende dividend met datum en bedrag |
 | Grafiek | 2x2 | Waarde, vandaag en de lijn van de week |
-| Bewegers | 2x2 | De 3 grootste stijgers en dalers |
+| Bewegers | 2x2 | De 3 hoogste en de 3 laagste van vandaag, met de S&P 500 |
 | Vandaag en week | 2x2 | Waarde, met vandaag en de week in twee tegels |
 | Lijnbalk | 4x1 | Waarde en vandaag, met de lijn erachter |
 | Tickerbalk | 4x1 | Waarde, vandaag, week en dividend in vier kolommen |
-| Bewegerschips | 4x1 | Zes bewegers als blokjes |
-| Dashboard | 4x2 | Waarde en de lijn links, bewegers rechts |
+| Bewegerschips | 4x1 | De 3 hoogste en de 3 laagste als blokjes, met de S&P 500 |
+| Dashboard | 4x2 | Waarde en de lijn links, de 3 hoogste en 3 laagste met de S&P 500 rechts |
 | Grote grafiek | 4x2 | Waarde en vandaag boven een grote lijn |
 | Overzicht | 4x2 | Zes tegels: waarde, vandaag, week, dividend, beste en slechtste |
+| Jij tegen de markt | 2x1 | Jouw resultaat naast de S&P 500 op dezelfde handelsdag, met het verschil in procentpunten |
+| Heatmap | 4x2 | Je 12 grootste posities als vlakken: groter is meer gewicht, feller is een grotere beweging vandaag |
+| Dividendmaand | 4x2 | De maand als kalender met de betaaldagen, het verwachte totaal en de volgende uitkeringen |
+| Dagresultaten | 4x1 | Een staaf per handelsdag voor de laatste 20 dagen, zonder stortingen en aankopen |
+| Week in tegels | 4x1 | Maandag tot en met vrijdag als vijf tegels met het resultaat van elke dag |
+| Jaar tot nu | 2x1 | Je groei sinds 1 januari zonder stortingen, naast de S&P 500 |
+| Spreiding | 2x2 | Een ring met je verdeling over sectoren (of landen) |
+| Afstand tot je top | 1x1 | Hoe ver je onder je hoogste stand ooit zit |
+| Nieuws | 4x1 | Het nieuwste bericht over een van je posities |
+| Bijdrage vandaag | 2x2 | Welke posities je dag het meest bepaalden, in procentpunten |
+| Dagenraster | 4x2 | De laatste 13 weken als raster, een vakje per handelsdag |
 
 Het ontwerp van elke widget, met maten, kleuren en plaatjes, staat in [DESIGN.md](DESIGN.md).
 
-De lijn van de week laat alleen de groei zien: een storting of een aankoop geeft geen sprong. Mag de code geen bedragen tonen, dan verdwijnt het bedrag en wordt het percentage van vandaag de grote waarde. Tik op een widget om de site te openen.
+De waarde is wat er op je rekening staat: je posities plus het vrije saldo, net als op de site. De S&P 500 is de beweging van de laatste slotkoers (FRED, één keer per dag). De lijn van de week laat alleen de groei zien: een storting of een aankoop geeft geen sprong. Mag de code geen bedragen tonen, dan verdwijnt het bedrag en wordt het percentage van vandaag de grote waarde. Tik op een widget om de site te openen.
 
 De widgets verversen elke 10 minuten als er netwerk is, net zo vaak als de Worker meet. Ze verversen ook na een herstart, als je de app opent en als je op *Nu verversen* tikt. Slaapt je telefoon, dan schuift Android het verversen op tot het volgende moment dat de telefoon even wakker wordt. Daarom vragen de widgets ook zelf elk half uur een update; die haalt de telefoon wel uit de slaapstand. Lukt verversen niet, dan blijft de vorige stand staan en staat er een klein grijs bolletje voor de tijd.
 
