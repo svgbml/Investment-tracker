@@ -137,5 +137,82 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_o_info" />
         </receiver>
+
+        <receiver android:name=".WidgetP" android:exported="false" android:label="@string/w_p">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_p_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetQ" android:exported="false" android:label="@string/w_q">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_q_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetT" android:exported="false" android:label="@string/w_t">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_t_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetV" android:exported="false" android:label="@string/w_v">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_v_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetY" android:exported="false" android:label="@string/w_y">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_y_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetZ" android:exported="false" android:label="@string/w_z">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_z_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetAA" android:exported="false" android:label="@string/w_aa">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_aa_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetAB" android:exported="false" android:label="@string/w_ab">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_ab_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetAE" android:exported="false" android:label="@string/w_ae">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_ae_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetAG" android:exported="false" android:label="@string/w_ag">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_ag_info" />
+        </receiver>
+
+        <receiver android:name=".WidgetAJ" android:exported="false" android:label="@string/w_aj">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_aj_info" />
+        </receiver>
     </application>
 </manifest>

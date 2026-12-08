@@ -68,7 +68,18 @@ enum class Soort(val layout: Int, val refW: Float, val refH: Float, val terminal
     L(R.layout.w_l, 500f, 110f, terminal = true),
     M(R.layout.w_m, 500f, 240f, grafiek = Vlak(0f, .56f, .58f, 1f)),
     N(R.layout.w_n, 500f, 240f, grafiek = Vlak(0f, .38f, 1f, 1f)),
-    O(R.layout.w_o, 500f, 240f);
+    O(R.layout.w_o, 500f, 240f),
+    P(R.layout.w_p, 240f, 110f),
+    Q(R.layout.w_q, 500f, 240f),
+    T(R.layout.w_t, 500f, 240f),
+    V(R.layout.w_v, 500f, 110f),
+    Y(R.layout.w_y, 500f, 110f),
+    Z(R.layout.w_z, 240f, 110f),
+    AA(R.layout.w_aa, 240f, 240f),
+    AB(R.layout.w_ab, 110f, 110f),
+    AE(R.layout.w_ae, 500f, 110f),
+    AG(R.layout.w_ag, 240f, 240f),
+    AJ(R.layout.w_aj, 500f, 240f);
 
     /** Hoek op referentiegrootte: 22 voor de hoge widgets, 19 voor de lage. */
     val hoek: Float get() = if (refH >= 240f) 22f else 19f
@@ -78,7 +89,10 @@ enum class Soort(val layout: Int, val refW: Float, val refH: Float, val terminal
             A -> WidgetA::class.java; B -> WidgetB::class.java; C -> WidgetC::class.java; D -> WidgetD::class.java
             E -> WidgetE::class.java; F -> WidgetF::class.java; G -> WidgetG::class.java; H -> WidgetH::class.java
             I -> WidgetI::class.java; J -> WidgetJ::class.java; K -> WidgetK::class.java; L -> WidgetL::class.java
-            M -> WidgetM::class.java; N -> WidgetN::class.java; O -> WidgetO::class.java
+            M -> WidgetM::class.java; N -> WidgetN::class.java; O -> WidgetO::class.java; P -> WidgetP::class.java
+            Q -> WidgetQ::class.java; T -> WidgetT::class.java; V -> WidgetV::class.java; Y -> WidgetY::class.java
+            Z -> WidgetZ::class.java; AA -> WidgetAA::class.java; AB -> WidgetAB::class.java; AE -> WidgetAE::class.java
+            AG -> WidgetAG::class.java; AJ -> WidgetAJ::class.java
         }
 }
 
@@ -122,7 +136,7 @@ object Widgets {
         if (!s.gekoppeld || k == null) return koppelScherm(ctx, soort, s, wDp, hDp, m)
         val rv = RemoteViews(ctx.packageName, soort.layout)
         rv.setInt(R.id.wortel, "setBackgroundResource", 0)
-        rv.setImageViewBitmap(R.id.achter, achtergrond(ctx, soort, wDp, hDp, f, k))
+        rv.setImageViewBitmap(R.id.achter, achtergrond(ctx, soort, wDp, hDp, m, k))
         rv.setOnClickPendingIntent(R.id.wortel, siteIntent(ctx))
         Vuller(ctx, rv, m, k, s, soort.terminal, wDp).vul(soort)
         return rv
@@ -131,7 +145,7 @@ object Widgets {
     private fun koppelScherm(ctx: Context, soort: Soort, s: Stand, wDp: Float, hDp: Float, m: Maat): RemoteViews {
         val rv = RemoteViews(ctx.packageName, R.layout.w_koppel)
         rv.setInt(R.id.wortel, "setBackgroundResource", 0)
-        rv.setImageViewBitmap(R.id.achter, achtergrond(ctx, soort, wDp, hDp, m.f, null))
+        rv.setImageViewBitmap(R.id.achter, achtergrond(ctx, soort, wDp, hDp, m, null))
         val tekst = when {
             s.ingetrokken -> "Opnieuw koppelen"
             s.worker == null -> "Koppel de app"
@@ -166,7 +180,8 @@ object Widgets {
      * De achtergrond als één bitmap: het afgeronde vlak, de rand (terminal), scheidingslijnen en de grafiek. De hoeken
      * snijden de grafiek af. Dichtheid hoogstens 2,5 om geheugen te sparen; de ImageView rekt hem op.
      */
-    fun achtergrond(ctx: Context, soort: Soort, wDp: Float, hDp: Float, f: Float, k: Kort?): Bitmap {
+    fun achtergrond(ctx: Context, soort: Soort, wDp: Float, hDp: Float, m: Maat, k: Kort?): Bitmap {
+        val f = m.f
         val b = min(ctx.resources.displayMetrics.density, 2.5f)
         val w = max(1, (wDp * b).roundToInt())
         val h = max(1, (hDp * b).roundToInt())
@@ -195,6 +210,15 @@ object Widgets {
             val x = w * .58f
             c.drawLine(x, 18f * f * b, x, h - 18f * f * b, lijn)
         }
+        if (k != null) when (soort) {
+            Soort.Q -> Tekenen.heat(ctx, c, w, h, b, m, k)
+            Soort.T -> Tekenen.kalender(ctx, c, w, h, b, m, k, java.time.LocalDate.now(Notatie.AMSTERDAM))
+            Soort.V -> Tekenen.staven(c, w, h, b, m, k)
+            Soort.AG -> Tekenen.bijdrage(ctx, c, w, h, b, m, k)
+            Soort.AJ -> Tekenen.raster(ctx, c, w, h, b, m, k)
+            Soort.AA -> Tekenen.ring(ctx, c, w, h, b, m, Vuller.spreidingVan(k).second)
+            else -> {}
+        }
         c.restore()
         if (soort.terminal) {
             val sw = max(1f, b)
@@ -207,16 +231,19 @@ object Widgets {
 }
 
 /** Vult de teksten, kleuren en maten van één widget. */
-private class Vuller(val ctx: Context, val rv: RemoteViews, val m: Maat, val k: Kort, val s: Stand, terminal: Boolean, val wDp: Float) {
+internal class Vuller(val ctx: Context, val rv: RemoteViews, val m: Maat, val k: Kort, val s: Stand, terminal: Boolean, val wDp: Float) {
     val lab = if (terminal) Kleur.LABEL_TERMINAL else Kleur.LABEL
     val vandaag = Notatie.pct(k.vandaagPct)
     val week = Notatie.pct(k.weekPct)
     val tijd = Notatie.tijd(k.gemeten)
+    val bedrag = k.bedrag
 
     fun vul(soort: Soort) = when (soort) {
         Soort.A -> a(); Soort.B -> b(); Soort.C -> c(); Soort.D -> d(); Soort.E -> e()
         Soort.F -> f(); Soort.G -> g(); Soort.H -> h(); Soort.I -> i(); Soort.J -> j()
         Soort.K -> kk(); Soort.L -> l(); Soort.M -> mm(); Soort.N -> n(); Soort.O -> o()
+        Soort.P -> p(); Soort.Q -> q(); Soort.T -> t(); Soort.V -> v()
+        Soort.Y -> y(); Soort.Z -> z(); Soort.AA -> aa(); Soort.AB -> ab(); Soort.AE -> ae(); Soort.AG -> ag(); Soort.AJ -> aj()
     }
 
     // ---------- hulpjes ----------
@@ -251,8 +278,8 @@ private class Vuller(val ctx: Context, val rv: RemoteViews, val m: Maat, val k: 
 
     /** Bedrag als grote waarde, of zonder bedragen het percentage van vandaag in dezelfde grootte. */
     fun hoofd(groot: Float, klein: Float, kleinNa: Boolean = true) {
-        if (k.waarde != null) {
-            tekst(R.id.groot, Notatie.bedrag(k.waarde), Kleur.TEKST, groot)
+        if (bedrag != null) {
+            tekst(R.id.groot, Notatie.bedrag(bedrag), Kleur.TEKST, groot)
             pct(R.id.pct, vandaag, klein, if (kleinNa) " vandaag" else "")
         } else {
             pct(R.id.groot, vandaag, groot)
@@ -276,6 +303,17 @@ private class Vuller(val ctx: Context, val rv: RemoteViews, val m: Maat, val k: 
             }
         }
     }
+
+    /** Een kop met de S&P 500 erachter: 'Bewegers vandaag · S&P ▲ 0,42%', korter als dat niet past, en anders alleen de S&P. */
+    fun kopSp(basis: String, ruimte: Float): CharSequence {
+        val sp = k.sp ?: return basis
+        val p = Notatie.pct(sp.pct)
+        val voor = listOf("$basis · S&P ", "Bewegers · S&P ").firstOrNull { past(it + p.tekst, 11f, ruimte) } ?: "S&P "
+        return SpannableStringBuilder(voor).append(p.tekst, ForegroundColorSpan(Kleur.van(p.richting)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    /** Breedte van de tijd rechts in een kop, met 8 dp tussenruimte. */
+    fun tijdBreed() = (tijd.length + 2) * .6f * m.tekst(11f) + m.f * 8f
 
     /** Drie stijgers op plek 1-3 en drie dalers op plek 4-6; wat ontbreekt blijft leeg. */
     fun zes(): List<Beweger?> = List(3) { k.stijgers.getOrNull(it) } + List(3) { k.dalers.getOrNull(it) }
@@ -376,7 +414,7 @@ private class Vuller(val ctx: Context, val rv: RemoteViews, val m: Maat, val k: 
 
     fun h() {
         pad(R.id.inhoud, 18f, 18f, 18f, 18f)
-        label(R.id.lab1, "Bewegers vandaag")
+        label(R.id.lab1, kopSp("Bewegers vandaag", wDp - m.f * 36f - tijdBreed()))
         label(R.id.tijd, tijdTekst())
         pad(R.id.kop, 0f, 0f, 0f, 3f) // samen met de 5 boven de eerste regel: 8
         rijen(zes(), 16f, 15f, 5f)
@@ -387,9 +425,9 @@ private class Vuller(val ctx: Context, val rv: RemoteViews, val m: Maat, val k: 
     fun i() {
         pad(R.id.inhoud, 18f, 18f, 18f, 18f)
         val r = m.f * 11f
-        if (k.waarde != null) {
+        if (bedrag != null) {
             label(R.id.lab1, "Portefeuille")
-            tekst(R.id.groot, Notatie.bedrag(k.waarde), Kleur.TEKST, 27f)
+            tekst(R.id.groot, Notatie.bedrag(bedrag), Kleur.TEKST, 27f)
             label(R.id.t1lab, "Vandaag"); pct(R.id.t1w, vandaag, 13f)
         } else {
             label(R.id.lab1, "Vandaag")
@@ -413,8 +451,8 @@ private class Vuller(val ctx: Context, val rv: RemoteViews, val m: Maat, val k: 
         pad(R.id.inhoud, 8f, 0f, 8f, 0f)
         val kolom = (wDp - m.f * 16f) / 4f - m.f * 24f
         listOf(R.id.t1, R.id.t2, R.id.t3, R.id.t4).forEach { pad(it, 12f, 0f, 12f, 0f) }
-        if (k.waarde != null) {
-            label(R.id.t1lab, "Waarde"); tekst(R.id.t1w, Notatie.bedrag(k.waarde), Kleur.TEKST, 21f)
+        if (bedrag != null) {
+            label(R.id.t1lab, "Waarde"); tekst(R.id.t1w, Notatie.bedrag(bedrag), Kleur.TEKST, 21f)
             label(R.id.t2lab, "Vandaag"); pct(R.id.t2w, vandaag, 19f)
             label(R.id.t3lab, "Week"); pct(R.id.t3w, week, 19f)
             label(R.id.t4lab, "Dividend"); tekst(R.id.t4w, divKort(15f, kolom) ?: "geen", Kleur.TEKST, 15f)
@@ -428,7 +466,7 @@ private class Vuller(val ctx: Context, val rv: RemoteViews, val m: Maat, val k: 
 
     fun l() {
         pad(R.id.inhoud, 16f, 12f, 16f, 12f)
-        label(R.id.lab1, "Bewegers vandaag")
+        label(R.id.lab1, kopSp("Bewegers vandaag", wDp - m.f * 32f - tijdBreed()))
         label(R.id.tijd, tijdTekst())
         pad(R.id.kop, 0f, 0f, 0f, 5f) // 8 met de halve tussenruimte van de eerste rij
         val zes = zes()
@@ -457,7 +495,7 @@ private class Vuller(val ctx: Context, val rv: RemoteViews, val m: Maat, val k: 
         hoofd(34f, 15f)
         pad(R.id.groot, 0f, 4f, 0f, 0f); pad(R.id.pct, 0f, 4f, 0f, 0f)
         pad(R.id.rechts, 16f, 18f, 18f, 18f)
-        label(R.id.lab2, "Bewegers")
+        label(R.id.lab2, kopSp("Bewegers", wDp * .42f - m.f * 34f))
         rijen(zes().filterNotNull(), 15f, 14f, 5f)
         pad(R.id.r1, 0f, 4f, 0f, 0f)
     }
@@ -476,8 +514,8 @@ private class Vuller(val ctx: Context, val rv: RemoteViews, val m: Maat, val k: 
         tegels.forEach { rv.setInt(it, "setBackgroundResource", tegelRes(r, false)); pad(it, 12f, 10f, 12f, 10f) }
         tegelRij(listOf(R.id.t1wrap, R.id.t2wrap, R.id.t3wrap), 8f, 0f, 4f)
         tegelRij(listOf(R.id.t4wrap, R.id.t5wrap, R.id.t6wrap), 8f, 4f, 0f)
-        if (k.waarde != null) {
-            label(R.id.t1lab, "Waarde"); tekst(R.id.t1w, Notatie.bedrag(k.waarde), Kleur.TEKST, 21f)
+        if (bedrag != null) {
+            label(R.id.t1lab, "Waarde"); tekst(R.id.t1w, Notatie.bedrag(bedrag), Kleur.TEKST, 21f)
             label(R.id.t2lab, "Vandaag"); pct(R.id.t2w, vandaag, 19f)
             label(R.id.t3lab, "Week"); pct(R.id.t3w, week, 19f)
         } else {
@@ -495,6 +533,226 @@ private class Vuller(val ctx: Context, val rv: RemoteViews, val m: Maat, val k: 
         if (slechtste != null) pct(R.id.t6p, Notatie.pct(slechtste.pct), 14f)
         toon(R.id.t6p, slechtste != null)
         pad(R.id.t5p, 6f, 0f, 0f, 0f); pad(R.id.t6p, 6f, 0f, 0f, 0f)
+    }
+
+    // ---------- nieuw ----------
+    /** Een stuk tekst in een kleur, voor kop- en voetregels met kleur. */
+    private fun SpannableStringBuilder.kleur(t: String, kl: Int): SpannableStringBuilder = append(t, ForegroundColorSpan(kl), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+    fun p() {
+        pad(R.id.inhoud, 16f, 12f, 16f, 12f)
+        label(R.id.lab1, "Jij tegen de markt")
+        val v = k.markt
+        label(R.id.tijd, if (v == null || v.vandaag) tijdTekst() else Notatie.datumKort(v.dag))
+        pad(R.id.tijd, 8f, 0f, 0f, 0f)
+        toon(R.id.lab2, false)
+        tekst(R.id.r1tk, "Jij", lab, 13f)
+        pct(R.id.r1pct, Notatie.pct(v?.jij ?: k.vandaagPct), 22f)
+        // Tweede regel: de S&P links, het verschil in procentpunten rechts
+        val sp = Notatie.pct(v?.sp ?: k.sp?.pct)
+        tekst(R.id.r2tk, SpannableStringBuilder().kleur("S&P ", lab).kleur(sp.tekst, Kleur.van(sp.richting)), Kleur.TEKST, 13f)
+        pad(R.id.r2, 0f, 4f, 0f, 0f)
+        if (v == null) { tekst(R.id.r2pct, "", lab, 13f); return }
+        val pt = v.punten
+        if (kotlin.math.abs(pt) < .005) { tekst(R.id.r2pct, "gelijk", lab, 13f); return }
+        val getal = (if (pt > 0) "+" else "−") + String.format(java.util.Locale.forLanguageTag("nl-NL"), "%.2f", kotlin.math.abs(pt)) + " pt"
+        val links = ("S&P " + sp.tekst).length
+        val woord = if (pt > 0) " beter" else " slechter"
+        val na = if (past(" ".repeat(links + 2) + getal + woord, 13f, wDp - m.f * 32f)) woord else ""
+        tekst(R.id.r2pct, SpannableStringBuilder().kleur(getal, if (pt > 0) Kleur.OP else Kleur.NEER).kleur(na, lab), Kleur.TEKST, 13f)
+    }
+
+    fun q() {
+        pad(R.id.inhoud, 16f, 14f, 16f, 16f)
+        val ps = k.heat
+        label(R.id.lab1, if (ps.isEmpty()) "Nog geen posities" else "Vandaag per positie")
+        label(R.id.tijd, tijdTekst())
+        rv.setContentDescription(R.id.wortel, "Vandaag per positie: " + ps.joinToString(", ") { it.tk + " " + Notatie.pct(it.pct).tekst })
+    }
+
+    fun t() {
+        pad(R.id.links, 18f, 18f, 8f, 18f)
+        val mnd = k.maand
+        val ym = Vlakken.maandVan(mnd?.maand)
+        val naam = if (ym == null) "Deze maand" else MAANDEN[ym.second - 1]
+        label(R.id.lab1, naam)
+        val lijst = mnd?.lijst ?: emptyList()
+        val n = lijst.size
+        val woord = if (n == 1) "uitkering" else "uitkeringen"
+        val totaal = mnd?.totaal
+        tekst(R.id.groot, totaal?.let { Notatie.bedragCenten(it) } ?: if (n == 0) "geen" else n.toString(), Kleur.TEKST, 26f)
+        val ruimte = wDp * .36f - m.f * 26f
+        label(R.id.lab2, if (totaal != null) listOf("verwacht · $n $woord", "$n $woord").first { past(it, 11f, ruimte) || it == "$n $woord" }
+            else listOf("$woord deze maand", woord).first { past(it, 11f, ruimte) || it == woord })
+        pad(R.id.groot, 0f, 4f, 0f, 2f)
+        val vandaag = java.time.LocalDate.now(Notatie.AMSTERDAM).toString()
+        val kies = lijst.filter { it.dag >= vandaag }.take(3).ifEmpty { lijst.takeLast(3) }
+        listOf(Triple(R.id.r1, R.id.r1tk, R.id.r1pct), Triple(R.id.r2, R.id.r2tk, R.id.r2pct), Triple(R.id.r3, R.id.r3tk, R.id.r3pct)).forEachIndexed { i, (rij, tk, dg) ->
+            val u = kies.getOrNull(i)
+            toon(rij, u != null)
+            if (u != null) {
+                tekst(tk, u.tk, Kleur.TEKST, 12f); tekst(dg, Notatie.datumKort(u.dag), lab, 12f)
+                pad(rij, 0f, if (i > 0) 4f else 0f, 0f, 0f)
+            }
+        }
+        rv.setContentDescription(R.id.wortel, "$naam: " + if (n == 0) "geen uitkeringen" else lijst.joinToString(", ") { it.tk + " " + Notatie.datumKort(it.dag) })
+    }
+
+    fun v() {
+        pad(R.id.inhoud, 16f, 12f, 16f, 0f)
+        val r = k.dagReeks.takeLast(20)
+        label(R.id.lab1, if (r.isEmpty()) "Nog geen handelsdagen" else if (r.size == 1) "Vandaag" else "Laatste ${r.size} handelsdagen")
+        val op = r.count { it.second > 0 }
+        val neer = r.count { it.second < 0 }
+        val sb = SpannableStringBuilder()
+        if (r.isNotEmpty()) sb.kleur("$op ▲", Kleur.OP).kleur(" · ", lab).kleur("$neer ▼", Kleur.NEER).kleur(" · ", lab)
+        label(R.id.tijd, sb.append(tijdTekst()))
+        rv.setContentDescription(R.id.wortel, "Laatste ${r.size} handelsdagen: $op omhoog, $neer omlaag")
+    }
+
+    fun y() {
+        pad(R.id.inhoud, 16f, 10f, 16f, 10f)
+        pad(R.id.kop, 0f, 0f, 0f, 6f)
+        label(R.id.lab1, "Deze week")
+        val nu = try { java.time.LocalDate.parse(k.gemeten!!.take(10)) } catch (e: Exception) { java.time.LocalDate.now(Notatie.AMSTERDAM) }
+        val maandag = nu.minusDays((nu.dayOfWeek.value - 1).toLong())
+        val per = k.dagReeks.toMap()
+        val dagen = (0 until 5).map { maandag.plusDays(it.toLong()) }
+        val week = dagen.mapNotNull { per[it.toString()] }
+        val wk = if (week.isEmpty()) null else week.fold(1.0) { a, x -> a * (1 + x) } - 1
+        val sb = SpannableStringBuilder()
+        if (wk != null) { val p = Notatie.pct(wk); sb.kleur("week ", lab).kleur(p.tekst, Kleur.van(p.richting)).kleur(" · ", lab) }
+        label(R.id.tijd, sb.append(tijdTekst()))
+        val ids = listOf(R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5)
+        tegelRij(listOf(R.id.t1wrap, R.id.t2wrap, R.id.t3wrap, R.id.t4wrap, R.id.t5wrap), 6f)
+        val namen = listOf("ma", "di", "wo", "do", "vr")
+        dagen.forEachIndexed { i, d ->
+            val v = per[d.toString()]
+            val vandaag = d == nu
+            rv.setInt(ids[i], "setBackgroundResource", if (vandaag) R.drawable.tegel_vandaag else tegelRes(m.f * 8f, false))
+            pad(ids[i], 10f, 4f, 8f, 4f)
+            label(listOf(R.id.t1lab, R.id.t2lab, R.id.t3lab, R.id.t4lab, R.id.t5lab)[i], namen[i] + if (vandaag && wDp > m.f * 400f) " · nu" else "")
+            val wid = listOf(R.id.t1w, R.id.t2w, R.id.t3w, R.id.t4w, R.id.t5w)[i]
+            if (v == null) tekst(wid, "–", lab, 14f) else pct(wid, Notatie.pct(v), 14f)
+        }
+        rv.setContentDescription(R.id.wortel, "Deze week: " + dagen.mapIndexed { i, d -> namen[i] + " " + Notatie.pct(per[d.toString()]).tekst }.joinToString(", "))
+    }
+
+    fun z() {
+        pad(R.id.inhoud, 16f, 14f, 16f, 14f)
+        val j = k.jaar
+        label(R.id.lab1, if (j == null) "Jaar tot nu" else "${j.jaar} tot nu")
+        label(R.id.tijd, tijdTekst())
+        pct(R.id.groot, Notatie.pct(j?.pct), 24f)
+        val sp = j?.sp
+        if (j == null || sp == null) { label(R.id.lab2, "zonder stortingen"); return }
+        val ps = Notatie.pct(sp.pct)
+        val pt = (j.pct - sp.pct) * 100
+        val sb = SpannableStringBuilder().kleur("S&P ", lab).kleur(ps.tekst, Kleur.van(ps.richting))
+        val getal = (if (pt >= 0) "+" else "−") + String.format(java.util.Locale.forLanguageTag("nl-NL"), "%.2f", kotlin.math.abs(pt)) + " pt"
+        if (past("S&P ${ps.tekst} · $getal", 11f, wDp - m.f * 32f)) sb.kleur(" · ", lab).kleur(getal, if (pt >= 0) Kleur.OP else Kleur.NEER)
+        label(R.id.lab2, sb)
+    }
+
+    fun aa() {
+        pad(R.id.inhoud, 18f, 18f, 18f, 18f)
+        val (land, delen) = spreidingVan(k)
+        label(R.id.lab1, if (land) "Spreiding · land" else "Spreiding · sector")
+        if (!past((if (land) "Spreiding · land" else "Spreiding · sector") + "  10 posities", 11f, wDp - m.f * 36f)) label(R.id.lab1, if (land) "Land" else "Sector")
+        label(R.id.tijd, if (k.heat.isEmpty()) tijdTekst() else "${k.heat.size} posities")
+        val tinten = listOf(1f, .78f, .62f, .5f)
+        listOf(Triple(R.id.r1, R.id.r1tk, R.id.r1pct), Triple(R.id.r2, R.id.r2tk, R.id.r2pct), Triple(R.id.r3, R.id.r3tk, R.id.r3pct), Triple(R.id.r4, R.id.r4tk, R.id.r4pct))
+            .forEachIndexed { i, (rij, t, p) ->
+                val d = delen.getOrNull(i)
+                toon(rij, d != null)
+                if (d != null) {
+                    val kl = Color.argb((tinten[i] * 255).toInt(), 255, 255, 255)
+                    tekst(t, naamKort(d.first, land), kl, 12f); tekst(p, Math.round(d.second * 100).toString() + "%", kl, 12f)
+                    pad(rij, 0f, if (i > 0) 6f else 0f, 0f, 0f)
+                }
+            }
+        pad(R.id.delen, 12f, 0f, 0f, 0f)
+        val eerste = delen.firstOrNull()
+        val voet = if (eerste == null) "Nog geen profielen" else listOf((if (land) "Grootste land: " else "Grootste sector: ") + naamLang(eerste.first, land), "Grootste: " + naamLang(eerste.first, land), "Grootste: " + naamKort(eerste.first, land))
+            .firstOrNull { past(it, 11f, wDp - m.f * 36f) }
+        toon(R.id.lab2, voet != null)
+        if (voet != null) label(R.id.lab2, voet)
+        rv.setContentDescription(R.id.wortel, (if (land) "Spreiding per land: " else "Spreiding per sector: ") + delen.joinToString(", ") { naamLang(it.first, land) + " " + Math.round(it.second * 100) + " procent" })
+    }
+
+    fun ab() {
+        pad(R.id.inhoud, 12f, 12f, 12f, 12f)
+        val t = k.top
+        if (t == null) { label(R.id.lab1, "Je top"); tekst(R.id.groot, "–", lab, 20f); label(R.id.lab2, "nog geen dagen"); return }
+        val opTop = t.pct > -0.00005
+        val ruimte = wDp - m.f * 24f
+        label(R.id.lab1, if (opTop) "Op je top" else if (past("Onder je top", 11f, ruimte)) "Onder je top" else "Onder top")
+        if (opTop) tekst(R.id.groot, "top", Kleur.OP, 20f) else pct(R.id.groot, Notatie.pct(t.pct), 20f)
+        val dag = Notatie.datumKort(t.dag)
+        label(R.id.lab2, ((if (opTop) "sinds " else "top ") + dag).takeIf { past(it, 11f, ruimte) } ?: dag)
+    }
+
+    fun ae() {
+        pad(R.id.inhoud, 16f, 12f, 16f, 12f)
+        label(R.id.lab1, "Nieuws over je posities")
+        val n = k.nieuws
+        if (n == null) { label(R.id.tijd, tijdTekst()); tekst(R.id.groot, "Geen nieuws deze week", lab, 13f); toon(R.id.lab2, false); return }
+        val vandaag = java.time.LocalDate.now(Notatie.AMSTERDAM).toString()
+        label(R.id.tijd, if (n.t != null && n.t.take(10) == vandaag) Notatie.tijd(n.t) else n.t?.let { Notatie.datumKort(it) } ?: "")
+        tekst(R.id.groot, n.kop, Kleur.TEKST, 13f)
+        label(R.id.lab2, SpannableStringBuilder().kleur(n.tk, Kleur.TEKST).kleur(n.bron?.let { " · $it" } ?: "", lab))
+        rv.setContentDescription(R.id.wortel, "Nieuws over " + n.tk + ": " + n.kop)
+    }
+
+    fun ag() {
+        pad(R.id.inhoud, 18f, 18f, 18f, 18f)
+        val l = k.bijdrage
+        label(R.id.lab1, if (l.isEmpty()) "Nog geen bijdrage" else "Bijdrage vandaag")
+        label(R.id.tijd, tijdTekst())
+        val v = Notatie.pct(k.vandaagPct)
+        val meest = l.firstOrNull()?.first
+        val ruimte = wDp - m.f * 36f
+        val sb = SpannableStringBuilder().kleur("Samen ", lab).kleur(v.tekst, Kleur.van(v.richting))
+        if (meest != null && past("Samen ${v.tekst} · meest: $meest", 11f, ruimte)) sb.kleur(" · meest: ", lab).kleur(meest, Kleur.TEKST)
+        label(R.id.lab2, sb)
+        rv.setContentDescription(R.id.wortel, "Bijdrage vandaag: " + l.joinToString(", ") { it.first + " " + Tekenen.punten(it.second) })
+    }
+
+    fun aj() {
+        pad(R.id.inhoud, 18f, 16f, 18f, 16f)
+        val r = k.dagReeks
+        label(R.id.lab1, if (r.isEmpty()) "Nog geen handelsdagen" else "Laatste 13 weken")
+        val op = r.count { it.second > 0 }
+        val neer = r.count { it.second < 0 }
+        val sb = SpannableStringBuilder()
+        if (r.isNotEmpty()) sb.kleur("$op ▲", Kleur.OP).kleur(" · ", lab).kleur("$neer ▼", Kleur.NEER).kleur(" · ", lab)
+        label(R.id.tijd, sb.append(tijdTekst()))
+        rv.setContentDescription(R.id.wortel, "Laatste ${r.size} handelsdagen: $op omhoog, $neer omlaag")
+    }
+
+    companion object {
+        /** Sector, of land als de sectoren grotendeels onbekend zijn en de landen niet. */
+        fun spreidingVan(k: Kort): Pair<Boolean, List<Pair<String, Double>>> {
+            val s = k.delen(false)
+            val l = k.delen(true)
+            val onbekend = { x: List<Pair<String, Double>> -> x.filter { it.first == "Onbekend" }.sumOf { it.second } }
+            return if (s.isNotEmpty() && onbekend(s) > .5 && onbekend(l) < onbekend(s)) true to l else false to s
+        }
+
+        private val KORT = mapOf("Technology" to "Tech", "Healthcare" to "Zorg", "Financial Services" to "Financieel", "Consumer Cyclical" to "Consument",
+            "Consumer Defensive" to "Basisgoed", "Industrials" to "Industrie", "Energy" to "Energie", "Utilities" to "Nuts", "Real Estate" to "Vastgoed",
+            "Basic Materials" to "Grondstof", "Communication Services" to "Media")
+        private val SECTOREN = mapOf("Technology" to "Technologie", "Healthcare" to "Zorg", "Financial Services" to "Financiën", "Consumer Cyclical" to "Consument",
+            "Consumer Defensive" to "Basisgoed", "Industrials" to "Industrie", "Energy" to "Energie", "Utilities" to "Nutsbedrijf", "Real Estate" to "Vastgoed",
+            "Basic Materials" to "Grondstoffen", "Communication Services" to "Communicatie")
+        private val LANDEN = mapOf("US" to "VS", "NL" to "Nederland", "GB" to "VK", "DE" to "Duitsland", "FR" to "Frankrijk", "CN" to "China", "TW" to "Taiwan",
+            "JP" to "Japan", "IE" to "Ierland", "CA" to "Canada", "CH" to "Zwitserland", "DK" to "Denemarken", "BE" to "België", "ES" to "Spanje", "IT" to "Italië", "KR" to "Zuid-Korea")
+
+        /** De naam voluit (voor de voetregel en schermlezers) en kort (voor de rijen naast de ring). */
+        fun naamLang(n: String, land: Boolean): String = (if (land) LANDEN[n.uppercase()] else SECTOREN[n]) ?: n
+        fun naamKort(n: String, land: Boolean): String = (if (land) LANDEN[n.uppercase()] else KORT[n]) ?: n
+
+        val MAANDEN = listOf("Januari", "Februari", "Maart", "April", "Mei", "Juni", "Juli", "Augustus", "September", "Oktober", "November", "December")
     }
 }
 
@@ -538,3 +796,14 @@ class WidgetL : BasisWidget(Soort.L)
 class WidgetM : BasisWidget(Soort.M)
 class WidgetN : BasisWidget(Soort.N)
 class WidgetO : BasisWidget(Soort.O)
+class WidgetP : BasisWidget(Soort.P)
+class WidgetQ : BasisWidget(Soort.Q)
+class WidgetT : BasisWidget(Soort.T)
+class WidgetV : BasisWidget(Soort.V)
+class WidgetY : BasisWidget(Soort.Y)
+class WidgetZ : BasisWidget(Soort.Z)
+class WidgetAA : BasisWidget(Soort.AA)
+class WidgetAB : BasisWidget(Soort.AB)
+class WidgetAE : BasisWidget(Soort.AE)
+class WidgetAG : BasisWidget(Soort.AG)
+class WidgetAJ : BasisWidget(Soort.AJ)

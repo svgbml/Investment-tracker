@@ -1,6 +1,6 @@
 # Ontwerp van de widgets
 
-Dit is het ontwerp van de 15 widgets in de Android-app: de stijl die ze delen en per widget wat erop staat. De code volgt dit document: `Widgets.kt` (maten, kleuren en wat waar komt), `Grafiek.kt` (de lijn) en de layouts `res/layout/w_*.xml`.
+Dit is het ontwerp van de 26 widgets in de Android-app: de stijl die ze delen en per widget wat erop staat. De code volgt dit document: `Widgets.kt` (maten, kleuren en wat waar komt), `Grafiek.kt` (de lijn), `Vlakken.kt` (heatmap, kalender en staven) en de layouts `res/layout/w_*.xml`.
 
 De plaatjes hieronder zijn gemaakt met voorbeeldgetallen, niet met een echte portefeuille. Opnieuw maken kan met:
 
@@ -206,10 +206,12 @@ Tegels en blokjes zijn vormen uit `res/drawable/` (`tegel_4` tot `tegel_16`), ge
 
 ![H · Bewegers](ontwerp/h-met.png)
 
-- Marge 18. Bovenaan lab `Bewegers vandaag` links en lab `16:20` rechts, dan 8 ruimte.
-- De 3 grootste stijgers, een scheidingslijn van 1, de 3 grootste dalers. 5 ruimte tussen de regels.
+- Marge 18. Bovenaan links de kop met de S&P 500 (zie *Kop met de S&P 500* hieronder) en lab `16:20` rechts, dan 8 ruimte.
+- De 3 hoogste, een scheidingslijn van 1, de 3 laagste (laagste eerst). 5 ruimte tussen de regels.
 - Per regel de ticker links (16 SemiBold) en het percentage rechts (15, in kleur).
-- Zijn er alleen stijgers of alleen dalers, dan valt de scheidingslijn weg.
+- Stijgt alles, dan staan onderaan toch 3 regels: de 3 kleinste stijgers, in groen. Pas bij minder dan 6 posities worden het er minder; zonder onderste regels valt de scheidingslijn weg.
+
+**Kop met de S&P 500 (H, L en M).** Achter de kop staat de laatste dagbeweging van de S&P 500, in kleur: `Bewegers vandaag · S&P ▲ 0,42%`. Past dat niet, dan `Bewegers · S&P ▲ 0,42%`, en anders alleen `S&P ▲ 0,42%`. De koers komt één keer per dag van FRED: het is de beweging van de laatste slotkoers, niet live. Zonder indexreeks blijft alleen de kop staan.
 
 #### I · Vandaag en week (terminal)
 
@@ -252,10 +254,11 @@ Tegels en blokjes zijn vormen uit `res/drawable/` (`tegel_4` tot `tegel_16`), ge
 ![L · Bewegerschips](ontwerp/l-met.png)
 
 - Rand 1, marge 12/16.
-- Bovenaan lab `Bewegers vandaag` links en lab `16:20` rechts, dan 8 ruimte.
+- Bovenaan de kop met de S&P 500 links en lab `16:20` rechts, dan 8 ruimte.
 - Een raster van 3 kolommen bij 2 rijen, 6 ertussen, met zes blokjes.
 - Elk blokje: wit 5%, hoek 8, 10 binnenmarge links en rechts, verticaal gecentreerd. De ticker links (Medium), het percentage rechts (in kleur), beide 11.
-- Bovenste rij de 3 stijgers, onderste rij de 3 dalers. Een ontbrekende beweger laat een lege plek.
+- Bovenste rij de 3 hoogste, onderste rij de 3 laagste. Een ontbrekende beweger laat een lege plek.
+- De kop krijgt de S&P 500 erachter, zoals bij H.
 - Afwijking: de handoff noemt 5 binnenmarge boven en onder. Op een gewone hoogte van 80 dp past 11 sp tekst dan niet, dus het blokje centreert de tekst zonder marge boven en onder.
 
 ### 4x2
@@ -269,8 +272,8 @@ Tegels en blokjes zijn vormen uit `res/drawable/` (`tegel_4` tot `tegel_16`), ge
   - de grafiek over de onderste 44% van dit deel.
 - **Rechts, 42%:**
   - een scheidingslijn van 1 ervoor, binnenmarge 18/18/18/16;
-  - lab `Bewegers`, 4 ruimte, dan tot 6 regels met 5 ertussen: ticker 15 SemiBold links, percentage 14 in kleur rechts;
-  - eerst de stijgers, dan de dalers, zonder scheidingslijn.
+  - de kop (`Bewegers · S&P ▲ 0,42%`, of alleen `S&P ▲ 0,42%`), 4 ruimte, dan tot 6 regels met 5 ertussen: ticker 15 SemiBold links, percentage 14 in kleur rechts;
+  - eerst de 3 hoogste, dan de 3 laagste, zonder scheidingslijn.
 
 #### N · Grote grafiek
 
@@ -296,6 +299,106 @@ Tegels en blokjes zijn vormen uit `res/drawable/` (`tegel_4` tot `tegel_16`), ge
 | Dividend | `AAPL 12 feb.`, 16 SemiBold |
 | Beste | `NVDA` (16 SemiBold) met `▲ 2,41%` (14, in kleur), 6 ertussen |
 | Slechtste | `TSLA` (16 SemiBold) met `▼ 2,15%` (14, in kleur), 6 ertussen |
+
+### Getekende widgets
+
+Elf widgets kwamen later. Q, T, V, AA, AG en AJ tekenen hun inhoud in de achtergrond (`Vlakken.kt`), met dezelfde letters en kleuren als de rest. Ze hebben een beschrijving voor schermlezers.
+
+#### P · Jij tegen de markt (2x1)
+
+![P · Jij tegen de markt](ontwerp/p-met.png)
+
+- Marge 12/16. Bovenaan lab `Jij tegen de markt` links en rechts de dag van de vergelijking.
+- Regel 1: lab `Jij` (13) links, je resultaat rechts (22 SemiBold, in kleur).
+- Regel 2, 4 eronder: `S&P ▲ 0,42%` links (13, het percentage in kleur), het verschil rechts: `+0,29 pt` in kleur, met `beter` of `slechter` erachter als dat past.
+- Jij en de S&P staan altijd op dezelfde handelsdag. De S&P komt één keer per dag (FRED, slotkoers). Is die van vandaag, dan staat rechts in de kop de tijd en is het je resultaat van vandaag; anders staat er de dag (`4 dec.`) en is het je resultaat van die dag. Zit die dag niet in de laatste 20, dan staan alleen de twee percentages, zonder verschil.
+
+#### Q · Heatmap (4x2)
+
+![Q · Heatmap](ontwerp/q-met.png)
+
+- Marge 14/16/16. Bovenaan lab `Vandaag per positie` links en lab `16:20` rechts, dan 8 ruimte.
+- De 12 grootste posities als vlakken, 3 ertussen, hoek 6. De grootte is het deel van je portefeuille; de vlakken komen uit een treemap die steeds in twee helften van gelijk gewicht splitst, langs de lange kant.
+- De kleur is groen of rood met 16% tot 66% dekking: fellere kleur bij een grotere beweging, vol vanaf 3%. Onbekend of 0: wit 8%.
+- In elk vlak de ticker (13 Medium, wit) en het percentage eronder (11 Medium, wit 85%), 8 binnenmarge. Past dat niet, dan de ticker op 11; past ook dat niet, dan alleen het vlak.
+- Zonder bedragen hetzelfde: de Worker stuurt alleen delen van het geheel, geen bedragen.
+
+#### T · Dividendmaand (4x2)
+
+![T · Dividendmaand](ontwerp/t-met.png)
+
+- **Links, 36%:** marge 18. Lab met de maand (`December`), het verwachte totaal (`€ 5,46`, 26 SemiBold), lab `verwacht · 4 uitkeringen` (korter als het niet past). Onderaan tot drie uitkeringen (ticker 12 SemiBold, dag 12 in labelkleur): de eerstvolgende, of de laatste drie als de maand voorbij is.
+- **Rechts, 64%:** de maand als kalender met maandag eerst. Een kopregel `ma` tot `zo` (wit 50%), dan een rij per week. Betaaldagen: groen vlak (55%), hoek 6, het getal SemiBold wit. Voorbije dagen wit 38%, de rest 75%. Vandaag krijgt een rand van 1 (wit 70%).
+- Zonder bedragen staat het aantal (`4`) in plaats van het totaal, met `uitkeringen deze maand`. Geen uitkeringen: `geen`.
+
+#### V · Dagresultaten (4x1)
+
+![V · Dagresultaten](ontwerp/v-met.png)
+
+- Marge 12/16. Bovenaan lab `Laatste 20 handelsdagen` links en rechts `13 ▲ · 7 ▼ · 16:20`, de aantallen in kleur.
+- Daaronder een middenlijn (scheidingskleur) en een staaf per handelsdag: boven de lijn groen, eronder rood, hoek 2, 3 ertussen, hoogstens 18 breed, rechts uitgelijnd zodat vandaag rechts staat. De hoogste staaf vult de halve hoogte; de rest naar verhouding, minstens 1,5.
+- Een dag is van slot tot slot, zonder stortingen en aankopen (zoals de lijn van de week). De laatste staaf is vandaag tot nu.
+
+#### Y · Week in tegels (4x1)
+
+![Y · Week in tegels](ontwerp/y-met.png)
+
+- Marge 10/16. Bovenaan lab `Deze week` links en rechts `week ▲ 1,42% · 16:20` (de week in kleur), dan 6 ruimte.
+- Vijf tegels, maandag tot en met vrijdag, 6 ertussen: wit 10%, hoek 8, binnenmarge 4/10. Lab met de dag, daaronder het resultaat (14 SemiBold, in kleur). Dagen die nog komen: `–` in labelkleur.
+- Vandaag heeft een rand van 1 (wit 60%) en, als het past, `· nu` achter de dag.
+- De week is het product van de dagresultaten (zonder stortingen), dus niet het weekcijfer van Trading 212.
+
+#### Z · Jaar tot nu (2x1)
+
+![Z · Jaar tot nu](ontwerp/z-met.png)
+
+- Marge 14/16. Bovenaan lab `2026 tot nu` links en lab `16:20` rechts.
+- In het midden de groei sinds 1 januari, zonder stortingen (24 SemiBold, in kleur).
+- Onderaan `S&P ▲ 11,80% · +2,40 pt`: de S&P 500 sinds zijn laatste slotkoers van vorig jaar, en het verschil als dat past. Zonder S&P: lab `zonder stortingen`.
+
+#### AA · Spreiding (2x2)
+
+![AA · Spreiding](ontwerp/aa-met.png)
+
+- Marge 18. Bovenaan lab `Spreiding · sector` (of kort `Sector`) en rechts het aantal posities.
+- Links, 40%: een ring in grijstinten (wit 92%, 62%, 38%, 18%), dikte een derde van de straal, 2 graden tussen de delen, het grootste deel bovenaan met de klok mee. In het midden het grootste deel (13 SemiBold).
+- Rechts, 60%: tot vier regels met een korte naam en het deel (12), in dezelfde volgorde en steeds zwakker wit.
+- Onderaan `Grootste: Technologie` als dat past.
+- Geen groen of rood: die kleuren zijn voor richting. Zijn de sectoren grotendeels onbekend (geen profielen), dan toont de widget de landen.
+
+#### AB · Afstand tot je top (1x1)
+
+![AB · Afstand tot je top](ontwerp/ab-met.png)
+
+- Marge 12. Lab `Onder je top` (of `Onder top`), in het midden de afstand (20 SemiBold, rood), onderaan de dag van de top.
+- Op een nieuwe top: lab `Op je top`, `top` in groen en `sinds` met de dag.
+- De top is de hoogste stand van de groei zonder stortingen, over de hele geschiedenis.
+
+#### AE · Nieuws (4x1)
+
+![AE · Nieuws](ontwerp/ae-met.png)
+
+- Marge 12/16. Bovenaan lab `Nieuws over je posities` links en de tijd (vandaag) of de dag van het bericht rechts.
+- De kop van het nieuwste bericht over een van je posities van de afgelopen week, 13 Medium, hoogstens twee regels.
+- Onderaan de ticker in wit en de bron in labelkleur. Geen bericht: `Geen nieuws deze week`.
+
+#### AG · Bijdrage vandaag (2x2)
+
+![AG · Bijdrage vandaag](ontwerp/ag-met.png)
+
+- Marge 18. Bovenaan lab `Bijdrage vandaag` links en lab `16:20` rechts.
+- Tot zes regels: de posities die je dag het meest bepaalden, als deel van het geheel maal de beweging, in procentpunten. Grootste eerst, ongeacht de richting.
+- Per regel de ticker (12 Medium) links, een balk vanaf een middenlijn (naar rechts groen, naar links rood, hoogstens 8 dik) en de punten rechts (`+0,58 pt`, in kleur). De grootste balk vult de halve breedte.
+- Onderaan `Samen ▼ 1,61%`, met `· meest: NVDA` als dat past.
+
+#### AJ · Dagenraster (4x2)
+
+![AJ · Dagenraster](ontwerp/aj-met.png)
+
+- Marge 16/18. Bovenaan lab `Laatste 13 weken` links en rechts `29 ▲ · 36 ▼ · 16:20`.
+- Dertien kolommen (weken, oudste links) en vijf rijen (maandag tot en met vrijdag), 4 ertussen, hoek 3. Een vakje per handelsdag: groen of rood met 18% tot 78% dekking, vol vanaf 2%. Geen meting (feestdag): wit 5%. Dagen na vandaag blijven leeg.
+- Vandaag heeft een rand van 1 (wit 70%).
+- Onder de kolommen de maand (lab), bij de eerste week van elke maand.
 
 ## Lege toestanden
 

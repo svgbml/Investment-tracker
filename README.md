@@ -178,13 +178,13 @@ Zet ze aan op de website onder *Instellingen → Koppelingen en functies*. Sleut
 | Een gouden rand om de dagen waarop je beter was dan de S&P 500; gemiddelden per weekdag en uur laten zien of ze toeval kunnen zijn | Trading 212, FRED | niets extra |
 | Orderscherm: vooraf nagekeken (beurs open, aantal, vrij saldo), je verdeling voor en na de order, uitleg bij geweigerde orders, en aankopen uit één pie als één regel | Trading 212 | kopen en verkopen aan |
 | Discord-berichten met kleur en een link, je stand als stille melding die zichzelf vervangt, en bediening met één hand | je eigen Worker | een Discord-webhook of pushmeldingen |
-| Android-app met 15 widgets op je beginscherm: stand, vandaag en week, stijgers en dalers, het volgende dividend en de lijn van de week zonder stortingen en aankopen. Koppelen met een link vanaf de site, met een code die alleen leest. Zie [android/README.md](android/README.md) | je eigen Worker | de APK uit de laatste release |
+| Android-app met 26 widgets op je beginscherm: stand, vandaag en week, stijgers en dalers, de bijdrage per positie, 13 weken als raster, jij tegen de S&P 500, jaar tot nu, afstand tot je top, een heatmap, je spreiding, de dividenden van de maand, de laatste 20 handelsdagen, nieuws en de lijn van de week zonder stortingen en aankopen. Koppelen met een link vanaf de site, met een code die alleen leest. Zie [android/README.md](android/README.md) | je eigen Worker | de APK uit de laatste release |
 | Jaararchief en maandelijkse herstelproef van je reservekopie; melding als je Worker achterloopt; anoniem foutpakket | Cloudflare R2; de site | R2-bucket `BACKUP` voor de eerste twee |
 
 ## Wat er in de repository staat
 
 - `worker/`: de Cloudflare Worker (meten, opslaan, externe bronnen, `/api/data` voor de website). Zie [worker/README.md](worker/README.md).
-- `android/`: de Android-app met 15 widgets voor het beginscherm (Kotlin). Zie [android/README.md](android/README.md).
+- `android/`: de Android-app met 26 widgets voor het beginscherm (Kotlin). Zie [android/README.md](android/README.md).
 - `docs/`: de website (GitHub Pages), zonder build-stap. De code staat in `docs/js/` in genummerde bestanden die op volgorde laden, met een paar eigen bouwstenen (`00-kern.js` en `15-ui.js`: meldingen, plaatshouders, kruimelpad, getalweergave, foutteksten en de startchecklist). De nieuwspagina is gebouwd met Preact-componenten; Preact staat zelf in `docs/vendor/`, zodat de app ook zonder verbinding werkt:
   - **Overzicht**: grafiek van de totale waarde met speldjes, kerncijfers (klik op Accountwaarde voor de verdeling), meldingen, vandaag met 3 stijgers, 3 dalers en de markt, agenda, sectoren, valuta en koopkracht, weken, patronen en statistieken.
   - **Bedrijven**: kerncijfers, je posities per sector met ernaast het gekozen bedrijf, zoeken, filteren en sorteren; de bedrijfspagina heeft een grote grafiek, een knoppenbalk en onderdelen met links hun titel.
