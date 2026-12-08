@@ -1,7 +1,8 @@
 // Investeringstracker – apparaten: codes met alleen leesrechten, inloggen met een QR-code, de korte route en de teller
 // op de deel-link. Wat een leescode mag, staat in toegang.js (LEES_MAG); daar wordt het ook afgedwongen.
 import { shareBody } from './delen.js';
-import { HOUR_MS, TOTAL, featureFlags, fetch, getBig, getKv, hourStart, isoLocal, marketHours, parts, setKv } from './kern.js';
+import { ETF_RE, HOUR_MS, SYMBOL_MAP, TOTAL, featureFlags, fetch, getBig, getKv, hourStart, isoLocal, marketHours, parts, setKv } from './kern.js';
+import { figiSyms } from './bronnen.js';
 import { stilTot } from './kanalen.js';
 import { lastRows } from './markt.js';
 import { alertRules, b64u, inQuiet, naarApparaten, pushDevices } from './meldingen.js';
@@ -135,13 +136,154 @@ async function groeiWeek(env) {
   return g.pts.map((p) => p[1]);
 }
 
-// De eerstvolgende aangekondigde uitkering uit de agenda
-async function volgendDividend(env) {
+// De eerstvolgende aangekondigde uitkering uit de agenda, en alle aangekondigde uitkeringen van deze maand (ook die al geweest zijn)
+async function dividenden(env) {
   let ev = null;
   try { ev = JSON.parse((await getKv(env, 'events')) || 'null'); } catch (e) { ev = null; }
-  const dag = (d) => d.payDate || d.exDate, vandaag = parts(new Date()).day;
-  const d = ((ev && ev.dividends) || []).filter((x) => x.announced && !x.watch && dag(x) >= vandaag).sort((a, b) => dag(a).localeCompare(dag(b)))[0];
-  return d ? { tk: d.ticker, dag: dag(d), eur: d.estEur > 0 ? d.estEur : null } : null;
+  const dag = (d) => String(d.payDate || d.exDate || ''), vandaag = parts(new Date()).day;
+  const lijst = ((ev && ev.dividends) || []).filter((x) => x.announced && !x.watch && dag(x)).sort((a, b) => dag(a).localeCompare(dag(b)));
+  const d = lijst.find((x) => dag(x) >= vandaag);
+  return {
+    volgend: d ? { tk: d.ticker, dag: dag(d), eur: d.estEur > 0 ? d.estEur : null } : null,
+    maand: lijst.filter((x) => dag(x).slice(0, 7) === vandaag.slice(0, 7)).slice(0, 31).map((x) => ({ tk: x.ticker, dag: dag(x).slice(0, 10), eur: x.estEur > 0 ? x.estEur : null })),
+  };
+}
+// Resultaat per handelsdag zonder geldstromen, zoals groeiWeek maar van slot tot slot: per positie de waarde, of bij een
+// veranderd aantal stukken alleen de koers. Afgesloten dagen veranderen niet meer: bewaard in kv 'kort_dagen' tot er een
+// nieuwe dag of een nieuwe series_ver is. Leest via de index op dag hooguit zo'n 100 dagen, zonder TOTAL. De laatste
+// 64 afgesloten dagen gaan mee: 13 weken voor het dagenraster, de laatste 20 voor de staven.
+async function dagResultaten(env, vandaag) {
+  const ver = (await getKv(env, 'series_ver')) || '';
+  let c = null;
+  try { c = JSON.parse((await getKv(env, 'kort_dagen')) || 'null'); } catch (e) { c = null; }
+  if (c && c.ver === ver && c.tot === vandaag && c.n === 64 && Array.isArray(c.r)) return c.r;
+  const van = new Date(Date.parse(vandaag + 'T00:00:00Z') - 100 * 864e5).toISOString().slice(0, 10);
+  const { results } = await env.DB.prepare('SELECT day, ticker, close, close_price FROM days WHERE day >= ? AND day < ? AND ticker != ? ORDER BY day')
+    .bind(van, vandaag, TOTAL).all();
+  const per = new Map();
+  results.forEach((r) => { if (r.close > 0) { if (!per.has(r.day)) per.set(r.day, {}); per.get(r.day)[r.ticker] = [r.close, r.close_price]; } });
+  const out = [];
+  let vorig = null;
+  for (const [dg, nu] of per) {
+    if (vorig) {
+      let teller = 0, noemer = 0;
+      for (const tk of Object.keys(nu)) {
+        const o = vorig[tk];
+        if (!o) continue;
+        const [pv, pp] = o, [cv, cp] = nu[tk];
+        const zelfde = pp > 0 && cp > 0 && Math.abs((cv / cp) / (pv / pp) - 1) < 0.005;
+        teller += pv * (zelfde || !(pp > 0 && cp > 0) ? cv / pv : cp / pp); noemer += pv;
+      }
+      if (noemer > 0) out.push([dg, r4(teller / noemer - 1)]);
+    }
+    vorig = nu;
+  }
+  const r = out.slice(-64);
+  await setKv(env, 'kort_dagen', JSON.stringify({ ver, tot: vandaag, n: 64, r }));
+  return r;
+}
+// Groei over de hele geschiedenis zonder geldstromen, per handelsdag (zoals dagResultaten): voor 'jaar tot nu' en de
+// afstand tot je top. Bewaard in kv 'kort_top' en elke nieuwe dag alleen aangevuld; bij een nieuwe series_ver één keer
+// opnieuw vanaf het begin (via de sleutel op dag, zonder TOTAL). Geeft de stand tot en met de dag voor 'vandaag'.
+async function groeiTop(env, vandaag) {
+  const ver = (await getKv(env, 'series_ver')) || '';
+  let g = null;
+  try { g = JSON.parse((await getKv(env, 'kort_top')) || 'null'); } catch (e) { g = null; }
+  if (!g || g.ver !== ver) g = { ver, tot: '', vorig: null, idx: 1, top: 1, topDag: null, jaar: null };
+  if (g.tot && g.tot >= vandaag) return g;
+  const { results } = await env.DB.prepare('SELECT day, ticker, close, close_price FROM days WHERE day > ? AND day < ? AND ticker != ? ORDER BY day')
+    .bind(g.tot || '0000', vandaag, TOTAL).all();
+  const per = new Map();
+  results.forEach((r) => { if (r.close > 0) { if (!per.has(r.day)) per.set(r.day, {}); per.get(r.day)[r.ticker] = [r.close, r.close_price]; } });
+  for (const [dg, nu] of per) {
+    const j = Number(dg.slice(0, 4));
+    if (!g.jaar || g.jaar.j !== j) g.jaar = { j, basis: g.idx };   // de stand aan het eind van het vorige jaar
+    if (g.vorig) {
+      let teller = 0, noemer = 0;
+      for (const tk of Object.keys(nu)) {
+        const o = g.vorig[tk];
+        if (!o) continue;
+        const [pv, pp] = o, [cv, cp] = nu[tk];
+        const zelfde = pp > 0 && cp > 0 && Math.abs((cv / cp) / (pv / pp) - 1) < 0.005;
+        teller += pv * (zelfde || !(pp > 0 && cp > 0) ? cv / pv : cp / pp); noemer += pv;
+      }
+      if (noemer > 0) g.idx *= teller / noemer;
+    }
+    if (!g.topDag || g.idx > g.top) { g.top = g.idx; g.topDag = dg; }
+    g.vorig = nu; g.tot = dg;
+  }
+  if (per.size) await setKv(env, 'kort_top', JSON.stringify(g));
+  return g;
+}
+// Jaar tot nu en afstand tot de top, met vandaag erbij
+async function jaarEnTop(env, vandaag, vandaagPct) {
+  const g = await groeiTop(env, vandaag);
+  if (!g.topDag) return { jaar: null, top: null };
+  const nu = g.idx * (1 + (vandaagPct || 0)), j = Number(vandaag.slice(0, 4));
+  const basis = g.jaar && g.jaar.j === j ? g.jaar.basis : g.idx;
+  const opTop = nu >= g.top;
+  return { jaar: { jaar: j, pct: r4(nu / basis - 1) }, top: { pct: opTop ? 0 : r4(nu / g.top - 1), dag: opTop ? vandaag : g.topDag } };
+}
+// De S&P 500 sinds de laatste slotkoers van vorig jaar, tot zijn laatste slotkoers
+async function spJaar(env) {
+  let x = null;
+  try { x = JSON.parse((await getKv(env, 'idx')) || 'null'); } catch (e) { x = null; }
+  const a = ((x && x.series && x.series.SP500) || []).filter((r) => r && r[1] > 0);
+  if (a.length < 2) return null;
+  const [dag, nu] = a[a.length - 1], begin = String(dag).slice(0, 4) + '-01-01';
+  const voor = a.filter((r) => String(r[0]) < begin).pop();
+  return voor ? { pct: r4(nu / voor[1] - 1), dag: String(dag).slice(0, 10) } : null;
+}
+// Spreiding over sectoren en landen, naar het deel van het geheel. Sector en land komen uit de bedrijfsprofielen; een
+// fonds heet 'Fondsen', zonder profiel 'Onbekend'. De profielen per ticker één keer per dag uit ext_profile (op sleutel).
+async function spreiding(env, pos, waarde) {
+  if (!(waarde > 0) || !pos.length) return null;
+  const dag = parts(new Date()).day, tks = pos.map((p) => p.ticker).sort();
+  let c = null;
+  try { c = JSON.parse((await getKv(env, 'kort_profiel')) || 'null'); } catch (e) { c = null; }
+  if (!c || c.dag !== dag || c.tks !== tks.join(',')) {
+    const fs = await figiSyms(env), m = {}, sym = (tk) => SYMBOL_MAP[tk] || tk;
+    const syms = [...new Set(pos.map((p) => sym(p.ticker)))];
+    let rijen = [];
+    try {
+      if ((await getKv(env, 'market_schema')) === '1' && syms.length) {
+        rijen = (await env.DB.prepare('SELECT symbol, data FROM ext_profile WHERE symbol IN (' + syms.map(() => '?').join(',') + ')').bind(...syms).all()).results || [];
+      }
+    } catch (e) { rijen = []; }
+    const prof = new Map(rijen.map((r) => { try { return [r.symbol, JSON.parse(r.data)]; } catch (e) { return [r.symbol, {}]; } }));
+    pos.forEach((p) => {
+      const pr = prof.get(sym(p.ticker)) || {}, fonds = ETF_RE.test(p.name || '') || (fs[p.ticker] && fs[p.ticker].fund) || pr.isEtf;
+      m[p.ticker] = [fonds ? 'Fondsen' : pr.sector || 'Onbekend', fonds ? 'Fondsen' : pr.country || 'Onbekend'];
+    });
+    c = { dag, tks: tks.join(','), m };
+    await setKv(env, 'kort_profiel', JSON.stringify(c));
+  }
+  const groep = (i) => {
+    const t = new Map();
+    pos.forEach((p) => { const k = (c.m[p.ticker] || ['Onbekend', 'Onbekend'])[i]; t.set(k, (t.get(k) || 0) + p.value / waarde); });
+    const l = [...t].sort((a, b) => b[1] - a[1]);
+    const top = l.slice(0, 3).map(([k, v]) => [k, r4(v)]), rest = l.slice(3).reduce((a, x) => a + x[1], 0);
+    return rest > 0.00005 ? top.concat([['Overig', r4(rest)]]) : top;
+  };
+  return { sector: groep(0), land: groep(1) };
+}
+// Het nieuwste bericht over een van je posities uit het nieuwsarchief (via de index op tijd), zonder samenvatting
+async function laatsteNieuws(env, tickers) {
+  if ((await getKv(env, 'news_schema')) !== '1' || !tickers.length) return null;
+  try {
+    const { results } = await env.DB.prepare('SELECT tk, t, headline, source FROM news_hist WHERE t >= ? ORDER BY t DESC LIMIT 40').bind(Date.now() - 7 * 864e5).all();
+    const wel = new Set(tickers), r = (results || []).find((x) => wel.has(x.tk));
+    return r ? { tk: r.tk, t: isoLocal(r.t), kop: String(r.headline).slice(0, 160), bron: r.source ? String(r.source).slice(0, 40) : null } : null;
+  } catch (e) { return null; }
+}
+// De laatste dagbeweging van de S&P 500 (slotkoers uit FRED, die één keer per dag komt), met de dag van die slotkoers
+async function spLaatst(env) {
+  let x = null;
+  try { x = JSON.parse((await getKv(env, 'idx')) || 'null'); } catch (e) { x = null; }
+  const a = ((x && x.series && x.series.SP500) || []).filter((r) => r && r[1] > 0);
+  if (a.length < 2) return null;
+  const [dag, nu] = a[a.length - 1], was = a[a.length - 2][1];
+  return { pct: r4(nu / was - 1), dag: String(dag).slice(0, 10) };
 }
 async function kortBouw(env) {
   const d = JSON.parse((await getBig(env, 'data_core')) || 'null');
@@ -159,16 +301,26 @@ async function kortBouw(env) {
   }
   const cash = d.cashNow && isFinite(d.cashNow.cash) ? d.cashNow.cash : lw ? lw.cash || 0 : 0;
   const op = los.slice().sort((a, b) => b[1] - a[1]);
+  // Altijd de 3 hoogste en de 3 laagste (ook als alles stijgt of daalt); de laagste eerst. Pas bij minder dan 6 posities minder dalers.
+  const stijgers = op.slice(0, 3), dalers = op.slice(3).slice(-3).reverse();
+  // Voor de heatmap: de 12 grootste posities met hun deel van het geheel (geen bedragen) en vandaag
+  const pctVan = new Map(los), dag = String(d.positionsDate || '').slice(0, 10) || parts(new Date()).day, dv = await dividenden(env);
+  const posities = pos.filter((p) => p.ticker !== TOTAL).sort((a, b) => b.value - a.value).slice(0, 12)
+    .map((p) => [p.ticker, waarde > 0 ? r4(p.value / waarde) : 0, pctVan.has(p.ticker) ? pctVan.get(p.ticker) : null]);
+  const dagen = (await dagResultaten(env, dag)).concat(was > 0 ? [[dag, r4(nu / was - 1)]] : []);
+  const echt = pos.filter((p) => p.ticker !== TOTAL), jt = await jaarEnTop(env, dag, was > 0 ? nu / was - 1 : 0);
   los.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   return { gemeten: d.positionsDate, waarde: r2(waarde), rekening: r2(waarde + cash), vandaag: was > 0 ? r2(nu - was) : null, vandaagPct: was > 0 ? r4(nu / was - 1) : null,
-    weekPct: lw && lw.weekResultPct != null ? r4(lw.weekResultPct) : null, bewegers: los.slice(0, 6),
-    koersen: regels(op.filter((x) => x[1] > 0).slice(0, 3).concat(op.filter((x) => x[1] < 0).slice(-3))) || 'Geen beweging', div: await volgendDividend(env), lijn: w.slice(-26).map((x) => r2(x.accountValue)),
+    weekPct: lw && lw.weekResultPct != null ? r4(lw.weekResultPct) : null, bewegers: los.slice(0, 6), stijgers, dalers, sp: await spLaatst(env), posities, dagen, maand: dv.maand,
+    jaar: jt.jaar ? Object.assign({}, jt.jaar, { sp: await spJaar(env) }) : null, top: jt.top, spreiding: await spreiding(env, echt, waarde),
+    nieuws: await laatsteNieuws(env, echt.map((p) => p.ticker)),
+    koersen: regels(op.filter((x) => x[1] > 0).slice(0, 3).concat(op.filter((x) => x[1] < 0).slice(-3))) || 'Geen beweging', div: dv.volgend, lijn: w.slice(-26).map((x) => r2(x.accountValue)),
     week: await groeiWeek(env) };
 }
 async function kort(env, bedragen) {
   let tags = {}, c = null;
   try { tags = JSON.parse((await getKv(env, 'data_etags')) || '{}'); } catch (e) { tags = {}; }
-  const tag = tags.core ? '4' + tags.core : '';   // het cijfer ophogen als er velden bijkomen
+  const tag = tags.core ? '8' + tags.core : '';   // het cijfer ophogen als er velden bijkomen
   try { c = JSON.parse((await getKv(env, 'kort_cache')) || 'null'); } catch (e) { c = null; }
   if (!c || !tag || c.tag !== tag) {
     const o = await kortBouw(env);
@@ -180,8 +332,12 @@ async function kort(env, bedragen) {
   if (!bedragen) { o.waarde = o.rekening = o.vandaag = null; const a = o.lijn[0]; o.lijn = a > 0 ? o.lijn.map((v) => r2(v / a * 100)) : []; }
   const eur = (v) => '€ ' + String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, '.');
   o.tekst = (bedragen ? eur(o.waarde) + '  ' : 'Vandaag ') + pctTekst(o.vandaagPct);
-  const D = o.div;
+  const D = o.div, M = o.maand || [];
   delete o.div;
+  // Deze maand: zonder bedragen alleen tickers en dagen
+  const som = M.reduce((a, x) => a + (x.eur || 0), 0);
+  o.maand = { maand: parts(new Date()).day.slice(0, 7), lijst: M.map((x) => ({ tk: x.tk, dag: x.dag, eur: bedragen && x.eur ? r2(x.eur) : null })), totaal: bedragen && som > 0 ? r2(som) : null };
+  o.posities = o.posities || []; o.dagen = o.dagen || [];
   // Alleen de vorm van de lijn gaat mee, nooit de bedragen; de kleur volgt vandaag (groen, rood of grijs)
   o.pad = widgetPad(o.week, false); o.vlak = widgetPad(o.week, true); o.reeks = vormReeks(o.week);
   o.kleur = o.vandaagPct > 0 ? '#FF3FC285' : o.vandaagPct < 0 ? '#FFF0735F' : '#FFB4B2A9';
@@ -248,5 +404,5 @@ const leesInfo = async (env) => (await leesList(env)).map((x) => ({ id: x.id, so
 const apparatenInfo = async (env) => ({ lees: await leesInfo(env), ruim: await sleutelRuim(env) });
 
 export {
-  apparatenInfo, dagenTot, deelBezoek, deelTel, groeiWeek, koppelMaak, koppelRuil, kort, leesBody, leesInfo, nieuweLeesCode, sleutelRuim, standMelding, trekIn, vormReeks,
+  apparatenInfo, dagResultaten, dagenTot, groeiTop, jaarEnTop, deelBezoek, deelTel, groeiWeek, koppelMaak, koppelRuil, kort, leesBody, leesInfo, nieuweLeesCode, sleutelRuim, standMelding, trekIn, vormReeks,
 };

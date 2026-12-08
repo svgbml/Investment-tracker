@@ -8,6 +8,9 @@
 // (gemaakt met node tools/changelog.mjs); hieronder staat alleen wat de gebruiker merkt.
 // Bij een nieuwe versie: zet de regels van die versie bovenaan, met VERSION uit js/01-basis.js als sleutel.
 const WHATS_NEW = {
+  v126: [
+    'De Android-app heeft elf nieuwe widgets, onder meer jij tegen de S&P 500, jaar tot nu, een heatmap, je spreiding, de bijdrage per positie, de dividenden van de maand en nieuws over je posities.',
+  ],
   v125: [
     'Een eigen Android-app met 15 widgets voor je beginscherm, in plaats van KWGT. Koppelen doe je bij Instellingen, Als app installeren.',
   ],
