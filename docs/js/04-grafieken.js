@@ -181,7 +181,9 @@ function lineChart(host, sets, o) {
         if (!isNum(v)) { d.hidden = true; return; }
         d.hidden = false; d.style.left = x + '%'; d.style.top = Y(v) + '%';
         if (yTop == null) yTop = Y(v);
-        html += '<br>' + (sets.length > 1 ? esc(s.label) + ': ' : '') + esc((s.fmt || o.fmt || eur)(v));
+        // Een punt met een bedrag (a, de groeilijn van Overzicht) toont dat bedrag erachter
+        const am = k === 0 && main[i] && isNum(main[i].a) ? ' · ' + eur(main[i].a) : '';
+        html += '<br>' + (sets.length > 1 ? esc(s.label) + ': ' : '') + esc((s.fmt || o.fmt || eur)(v) + am);
       });
       if (yTop != null) { curH.hidden = false; curH.style.top = yTop + '%'; } else curH.hidden = true;
       showTip(html, r.left + (x / 100) * r.width, r.top + ((yTop || 0) / 100) * r.height);
@@ -371,7 +373,7 @@ function chartMeasure(host, tools, lay, main, ser, X, Y, o) {
   const out = o.measureEl || null;
   const idxAt = (e) => { const r = lay.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / (r.width || 1)) * (n - 1)))); };
   const text = (a, b, done) => {
-    if (typeof o.measure === 'function') return o.measure(main[a], main[b], done, main.slice(a, b + 1).map((p, k) => ({ t: p.t, v: ser[0].get(a + k) })).filter((p) => isNum(p.v)));
+    if (typeof o.measure === 'function') return o.measure(main[a], main[b], done, main.slice(a, b + 1).map((p, k) => ({ t: p.t, v: ser[0].get(a + k), a: p.a })).filter((p) => isNum(p.v)));
     const va = ser[0].get(a), vb = ser[0].get(b);
     if (!isNum(va) || !isNum(vb)) return '';
     const f = o.fmt || eur, when = o.tfmt || tFmt(null, main);
@@ -953,6 +955,23 @@ function segButtons(host, opts, current, onPick) {
   host.onclick = (e) => { const b = e.target.closest('button[data-k]'); if (b) onPick(b.dataset.k); };
 }
 
+// Groei in procent vanaf het eerste punt, stap voor stap zonder stortingen (met vrij saldo) of zonder aan- en verkopen
+// (zonder saldo; clean: de reeks heeft ze er al uit). Elk punt houdt het bedrag in a, voor de tooltip en het meten.
+// Een dagpunt toont de stand aan het eind van die dag, dus geld dat die dag bijkwam valt in de stap naar dat punt.
+function heroGrowth(pts, clean) {
+  const cash = !!cashModel(), sh = ptSpan(pts) === DAY ? DAY : 0;
+  const trades = (M.tx && M.tx.trades) || [];
+  const flow = (a, b) => (cash ? depositsBetween(a, b) : clean ? 0
+    : trades.reduce((s, x) => (isNum(x.t) && x.t > a && x.t <= b ? s + (x.side === 'SELL' ? -1 : 1) * Math.abs(x.net || 0) : s), 0));
+  let f = 1, prev = null;
+  return pts.map((x) => {
+    if (!isNum(x.v)) return { t: x.t, v: null, a: x.v };
+    if (prev && prev.v > 0) { const r = (x.v - flow(prev.t + sh, x.t + sh)) / prev.v; if (r > 0) f *= r; }
+    prev = x;
+    return { t: x.t, v: f - 1, a: x.v, est: x.est };
+  });
+}
+
 function drawHero(p, animate) {
   const r = heroRangeNow();
   const pts = heroSeries(r);
@@ -966,22 +985,37 @@ function drawHero(p, animate) {
   // Op de computer staat de waarde over de grafiek heen: de lijn blijft in het onderste deel
   // Teruggerekend deel (vóór de eerste meting): een lichtere streeplijn, het gemeten deel de gewone lijn
   const nEst = alt ? 0 : pts.filter((x) => x.est).length;
-  const mainPts = alt ? alt.pts : nEst ? pts.map((x) => (x.est ? { t: x.t, v: null } : x)) : pts;
-  const estSet = nEst ? [{ pts: pts.slice(0, nEst + 1).map((x) => ({ t: x.t, v: x.v })), color: C.accent, dash: true, width: 2, label: 'Teruggerekend' }] : [];
   const cash = !!cashModel();
+  const raw = seriesFor(TOTAL, r);
+  // De lijn toont de groei in procent (het bedrag staat in de tooltip); alleen naast de streeplijn Netto gestort blijft hij in euro
+  const growth = !alt && heroCmp !== 'dep';
+  const G = growth ? heroGrowth(pts, !cash && pts !== raw && !nEst) : pts;
+  const gfmt = growth ? spct : alt && alt.fmt;
+  const mainPts = alt ? alt.pts : nEst ? G.map((x) => (x.est ? { t: x.t, v: null, a: x.a } : x)) : G;
+  const estSet = nEst ? [{ pts: G.slice(0, nEst + 1).map((x) => ({ t: x.t, v: x.v })), color: C.accent, dash: true, width: 2, label: 'Teruggerekend', fmt: gfmt }] : [];
+  // De maatstaf staat op het eerste punt gelijk aan jouw waarde: als groei is dat zijn eigen procent vanaf dat punt
+  const cmpSets = growth && pts[0] && pts[0].v > 0 ? cmp.sets.map((s) => Object.assign({}, s, { fmt: spct, pts: s.pts.map((x) => ({ t: x.t, v: isNum(x.v) ? x.v / pts[0].v - 1 : null })) })) : cmp.sets;
   const tf = tFmt(r, pts);
-  const label = alt ? alt.label : cash ? 'Beleggingen + vrij saldo' : 'Jouw beleggingen';
-  lineChart($(p + 'hero-chart'), /** @type {any[]} */ ([{ pts: mainPts, color: C.accent, width: 2.5, label, fill: !alt, fmt: alt && alt.fmt }]).concat(estSet, cmp.sets), {
+  const label = alt ? alt.label : growth ? 'Groei' : cash ? 'Beleggingen + vrij saldo' : 'Jouw beleggingen';
+  // Meten rekent in euro: de groeipunten geven hun bedrag mee
+  const amt = (x) => (growth ? { t: x.t, v: x.a } : x);
+  lineChart($(p + 'hero-chart'), /** @type {any[]} */ ([{ pts: mainPts, color: C.accent, width: 2.5, label, fill: !alt, fmt: gfmt }]).concat(estSet, cmpSets), {
     animate, markers: pins, xl: $(p + 'hero-x'), xpos: true, xcount: p ? 3 : 5, xfmt: xFmt(r, pts), tfmt: tf, top: p ? undefined : 0.44,
-    fmt: alt && alt.fmt, zero: !!(alt && alt.zero), download: label,
-    fine: alt ? undefined : (a, b) => withCash(heroFine(a, b, p), HOUR), fineTfmt: (t) => fDT.format(t),
-    measure: alt ? true : (a, b, done, seg) => heroMeasure(a, b, done, r, tf, seg), measureEl: $(p + 'hero-measure'),
+    fmt: gfmt, zero: growth || !!(alt && alt.zero), download: label,
+    fine: alt ? undefined : (a, b) => {
+      const f = withCash(heroFine(a, b, p), HOUR);
+      if (!growth || f.length < 2) return f;
+      // Uurpunten bij inzoomen: verder vanaf de groei op het eerste uurpunt
+      const base = priceOn(G.filter((x) => isNum(x.v)), f[0].t), g0 = base ? 1 + base.v : 1;
+      return heroGrowth(f, false).map((x) => Object.assign(x, { v: isNum(x.v) ? g0 * (1 + x.v) - 1 : null }));
+    },
+    fineTfmt: (t) => fDT.format(t),
+    measure: alt ? true : (a, b, done, seg) => heroMeasure(amt(a), amt(b), done, r, tf, seg && seg.map(amt)), measureEl: $(p + 'hero-measure'),
     empty: 'Nog te weinig metingen voor deze periode. De tracker meet op werkdagen de hele dag, elke 10 minuten.',
   });
   // Zei de lijn iets anders dan de waarde zelf, dan staat erbij dat aan- en verkopen eruit zijn gehaald
   heroLegend(p, pins);
   moDepShow();
-  const raw = seriesFor(TOTAL, r);
   const tradesOut = !alt && !cash && !nEst && pts !== raw && pts.some((x, i) => raw[i] && Math.abs(x.v - raw[i].v) > 0.5);
   const cashNote = cash && !alt ? 'De lijn is je beleggingen plus je vrije saldo: een aan- of verkoop geeft geen sprong, een storting of opname wel.' : '';
   const H = nEst && typeof heroHistory === 'function' ? heroHistory() : null;
@@ -989,7 +1023,8 @@ function drawHero(p, animate) {
     (H && H.fallback ? '; waar geen koers bekend is, telt de aankoopprijs' : '') + '. Een schatting, geen meting.' : '';
   const depTip = mode !== 'm' && pins.some((x) => x.deps) ? 'Klik op een storting om te zien wat dat geld sindsdien deed.' : '';
   const measureTip = mode === 'm' ? 'Tik op Meten en sleep over de grafiek om twee momenten te vergelijken.' : 'Sleep met Shift ingedrukt (of na Meten) over de grafiek om twee momenten te vergelijken.';
-  $(p + 'hero-note').textContent = [cmp.note, estNote || coverageNote(r, pts), tradesOut ? 'Aan- en verkopen tellen niet mee: de lijn toont de koersbeweging van je huidige posities.' : cashNote, depTip, measureTip].filter(Boolean).join(' ');
+  const growthNote = growth ? 'De lijn toont je groei in procent sinds het begin van de periode, zonder stortingen en opnames. Beweeg over de grafiek voor het bedrag; de speldjes laten zien waar het bedrag door een storting of order veranderde.' : '';
+  $(p + 'hero-note').textContent = [growthNote, cmp.note, estNote || coverageNote(r, pts), tradesOut ? 'Aan- en verkopen tellen niet mee: de lijn toont de koersbeweging van je huidige posities.' : cashNote, depTip, measureTip].filter(Boolean).join(' ');
   setMini();
 }
 
