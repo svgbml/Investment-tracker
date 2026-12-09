@@ -360,7 +360,9 @@ async function standMelding(env, at) {
   const k = await kort(env, true);
   if (!k.vandaagPct) return;   // niets bewogen (feestdag) of nog geen vergelijking
   const body = k.bewegers.slice(0, 3).map(([tk, v]) => tk + ' ' + pctTekst(v)).join(', ') + '. Gemeten om ' + String(k.gemeten).slice(11, 16) + '.';
-  const msg = { title: 'Vandaag ' + pctTekst(k.vandaagPct), body, geld: k.tekst.split('  ')[0], url: '#vandaag', tag: 'stand' };
+  // Het bedrag is de accountwaarde (beleggingen plus vrij saldo), net als het grote bedrag op de site
+  const geld = '€ ' + String(Math.round(k.rekening || k.waarde || 0)).replace(/\B(?=(\d{3})+$)/g, '.');
+  const msg = { title: 'Vandaag ' + pctTekst(k.vandaagPct), body, geld, url: '#vandaag', tag: 'stand' };
   // Na een uur heeft deze stand geen zin meer; Topic laat de pushdienst een wachtende melding vervangen
   await naarApparaten(env, (s) => (s.stand ? msg : null), { TTL: '3600', Topic: 'stand' });
 }
