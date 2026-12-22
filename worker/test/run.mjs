@@ -1231,6 +1231,44 @@ await test('onmogelijke waarden worden geweigerd en vastgelegd (idee 148)', asyn
   routes = [];
 });
 
+await test('echte koerssprong: na een uur met dezelfde nieuwe koers telt de positie weer mee', async () => {
+  const T = WM._test, MIN = 60e3, t0 = Date.parse('2026-12-10T09:00:00Z');
+  const rij = (price) => [{ ticker: 'BIO', name: 'Bio nv', price, qty: 10, value: price * 10 }];
+  // Zoals tick(): een geweigerde positie houdt zijn vorige gegevens, plus de koers waarover getwijfeld wordt
+  const reeks = (prijzen, stap) => {
+    let prev = { BIO: { price: 100, qty: 10 } };
+    return prijzen.map((px, i) => {
+      const chk = T.checkPositions(rij(px), prev, t0 + i * stap);
+      prev = chk.rows.length ? { BIO: { price: px, qty: 10 } } : T.keepRejected({}, prev, chk.bad);
+      return chk.rows.length;
+    });
+  };
+  assert.deepEqual(reeks([15, 15, 16, 15, 14, 15, 15, 15], 10 * MIN), [0, 0, 0, 0, 0, 0, 1, 1], 'na een uur aanvaard');
+  assert.deepEqual(reeks([15, 100, 101], 10 * MIN), [0, 1, 1], 'een losse uitschieter blijft geweigerd');
+  assert.deepEqual(reeks([15, 900, 15, 900, 15, 900, 15, 900], 10 * MIN), [0, 0, 0, 0, 0, 0, 0, 0], 'een koers die alle kanten op gaat blijft geweigerd');
+  assert.deepEqual(reeks([15, 15, 15, 15], MIN), [0, 0, 0, 0], 'een paar keer snel achter elkaar meten is geen bevestiging');
+  assert.deepEqual(reeks([15, 15], 3 * 24 * 60 * MIN), [0, 0], 'twee metingen zijn te weinig, ook met dagen ertussen');
+  // Via echte metingen: het totaal klopt weer
+  const bio = { instrument: { ticker: 'BIO_US_EQ', name: 'Bio', currency: 'USD', isin: 'US000000BIO1' }, quantity: 10, currentPrice: 15, averagePricePaid: 90, walletImpact: { currentValue: 150, unrealizedProfitLoss: -750, totalCost: 900, fxImpact: 0 } };
+  const rt = t212Routes();
+  rt[0] = [/t212\.test\/api\/v0\/equity\/positions/, () => reply([bio])];
+  const oud = kv('pos_extra');
+  setKv('pos_extra', { BIO: { price: 100, qty: 10, isin: 'US000000BIO1' } });
+  routes = rt;
+  assert.match((await jsonOf(await req('/api/run', { method: 'POST' }))).message, /afwijkende waarde/);
+  const pe = JSON.parse(kv('pos_extra'));
+  assert.equal(pe.BIO.price, 100, 'de oude koers blijft de maatstaf');
+  assert.equal(pe.BIO.twijfel.p, 15);
+  pe.BIO.twijfel.n = 5; pe.BIO.twijfel.since -= 60 * MIN;
+  setKv('pos_extra', pe);
+  assert.match((await jsonOf(await req('/api/run', { method: 'POST' }))).message, /1 posities gemeten \(totaal €150\.00\)/);
+  const na = JSON.parse(kv('pos_extra'));
+  assert.equal(na.BIO.price, 15); assert.equal(na.BIO.twijfel, undefined);
+  DB.db.exec("DELETE FROM intraday WHERE ticker = 'BIO'");
+  setKv('pos_extra', oud || '{}');
+  routes = [];
+});
+
 await test('splitsing en nieuwe ticker: geschiedenis mee aangepast, en niet twee keer (ideeën 149, 155)', async () => {
   const T = WM._test;
   assert.equal(T.splitRatio(10, 100, 20, 50), 2, '2:1');
@@ -2320,7 +2358,8 @@ await test('agenda, orders en peildatum zitten in het extra-deel, niet in core',
   assert.equal(core.peil, undefined, 'peil hoort niet meer in core');
   assert.ok(extra.events && extra.events.earnings.length === 1, 'events in extra');
   assert.ok(extra.orders && Array.isArray(extra.orders.rows), 'orders in extra');
-  assert.ok(extra.peil && extra.peil.length === 1, 'peil in extra');
+  // Op 1 januari legt de meting zelf ook een peildatum vast, dus alleen naar die van 2026 kijken
+  assert.ok(extra.peil && extra.peil.some((p) => p.date === '2026-01-01' && p.total === 1000), 'peil in extra');
   // De site plakt de delen aan elkaar; samen is alles er nog
   const all = Object.assign({}, extra, core);
   assert.ok(all.events && all.positions && all.weeks, 'samengevoegd is alles aanwezig');
