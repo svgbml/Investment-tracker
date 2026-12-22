@@ -191,7 +191,7 @@ export default async ({ test, assert, req, jsonOf, kv, setKv, DB, env, WM, W, re
   await test('widget: koersen en het volgende dividend, zonder bedragen als de code dat niet mag', async () => {
     leeg(); setKv('kort_cache', '');
     const ev = kv('events');
-    const over = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const over = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
     const div = (tk, n, o) => Object.assign({ ticker: tk, payDate: over(n), exDate: over(n - 9), estEur: 1.5, announced: true }, o);
     setKv('events', { dividends: [div('LATER', 20), div('AAPL', 5), div('OUD', -5), div('VOLG', 2, { watch: true }), div('GOK', 1, { announced: false })] });
     const met1 = (await post('/api/apparaten', { soort: 'kort', label: 'b', bedragen: true })).code, zonder1 = (await post('/api/apparaten', { soort: 'kort', label: 'c' })).code;
@@ -293,7 +293,7 @@ export default async ({ test, assert, req, jsonOf, kv, setKv, DB, env, WM, W, re
       assert.ok(r[1][1] > 0 && r[1][1] < 0.011, JSON.stringify(r));
       assert.deepEqual(await dagResultaten(env, '2031-01-10'), r, 'uit de cache');
       // Zonder bedragen: geen bedragen in de maand, wel tickers; de heatmap heeft alleen delen van het geheel
-      const over = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+      const over = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
       const ev = kv('events');
       setKv('events', { dividends: [{ ticker: 'KO', payDate: over(0), announced: true, estEur: 2.5 }, { ticker: 'X', payDate: over(40), announced: true, estEur: 1 }] });
       setKv('kort_cache', '');
