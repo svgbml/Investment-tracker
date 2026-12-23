@@ -288,6 +288,23 @@ async function liveQuotes(env, fast, us) {
   }
   return out;
 }
+// ---------- Grens per dag ----------
+// kv 'trade_day' = { day, eur }. Het bedrag wordt vóór het versturen gereserveerd, in één databaseopdracht: controleren
+// en ophogen in losse stappen liet orders die tegelijk binnenkomen samen over de grens gaan. Geeft false als het niet past.
+const DAY_EUR = "CASE WHEN json_valid(value) AND json_extract(value, '$.day') = ?2 THEN COALESCE(json_extract(value, '$.eur'), 0) ELSE 0 END";
+async function dayReserve(env, day, eur, max) {
+  if (eur > max) return false;
+  const row = await env.DB.prepare("INSERT INTO kv (key, value) VALUES (?1, json_object('day', ?2, 'eur', ?3)) " +
+    "ON CONFLICT (key) DO UPDATE SET value = json_object('day', ?2, 'eur', " + DAY_EUR + ' + ?3) WHERE ' + DAY_EUR + ' + ?3 <= ?4 RETURNING value')
+    .bind('trade_day', day, eur, max).first();
+  return !!row;
+}
+// Niet (helemaal) verstuurd: het gereserveerde bedrag weer vrijgeven
+async function dayRelease(env, day, eur) {
+  if (!(eur > 0)) return;
+  await env.DB.prepare("UPDATE kv SET value = json_object('day', ?2, 'eur', MAX(0, " + DAY_EUR + " - ?3)) WHERE key = ?1 AND json_valid(value) AND json_extract(value, '$.day') = ?2")
+    .bind('trade_day', day, eur).run();
+}
 const floor4 = (x) => Math.floor(x * 10000 + 1e-9) / 10000;
 
 async function placeOrder(env, b) {
@@ -342,20 +359,23 @@ async function placeOrder(env, b) {
   if (!(eur > 0)) throw new Error('Het geschatte bedrag ontbreekt.');
   if (eur > L.perOrder) throw new Error('Deze order (± €' + eur.toFixed(2) + ') is groter dan je grens per order (€' + L.perOrder + '). Pas de grens aan bij Koppelingen als dat de bedoeling is.');
   const day = parts(new Date()).day;
-  let td = {};
-  try { td = JSON.parse((await getKv(env, 'trade_day')) || '{}'); } catch (e) { td = {}; }
-  const used = td.day === day ? Number(td.eur) || 0 : 0;
-  if (used + eur > L.perDay) throw new Error('Hiermee kom je boven je grens per dag (€' + L.perDay + '; vandaag al ± €' + used.toFixed(2) + ').');
   // Dezelfde order nooit twee keer: het id wordt bewaard vóór het versturen
   let ids = {};
   try { ids = JSON.parse((await getKv(env, 'trade_ids')) || '{}'); } catch (e) { ids = {}; }
   if (ids[clientId]) throw new Error('Deze order is al verstuurd.');
+  if (!(await dayReserve(env, day, eur, L.perDay))) {
+    let td = {};
+    try { td = JSON.parse((await getKv(env, 'trade_day')) || '{}'); } catch (e) { td = {}; }
+    const used = td.day === day ? Number(td.eur) || 0 : 0;
+    throw new Error('Hiermee kom je boven je grens per dag (€' + L.perDay + '; vandaag al ± €' + used.toFixed(2) + ').');
+  }
+  const reserved = eur;
   ids[clientId] = Date.now();
   Object.keys(ids).forEach((k) => { if (ids[k] < Date.now() - 3 * 864e5) delete ids[k]; });
   await setKv(env, 'trade_ids', JSON.stringify(ids));
   // De noodrem telt tot op het laatste moment: vlak voor elke poging opnieuw kijken
   // Valt de verbinding weg, dan komt ook dat in het logboek (status 0)
-  const send = (q) => stopGuard(env).then(() => t212Send(env, 'POST', '/api/v0/equity/orders/' + type, type === 'limit'
+  const send = (q) => stopGuard(env).catch(async (e) => { await dayRelease(env, day, reserved); throw e; }).then(() => t212Send(env, 'POST', '/api/v0/equity/orders/' + type, type === 'limit'
     ? { ticker, quantity: side === 'SELL' ? -q : q, limitPrice, timeValidity: b.validity === 'GTC' ? 'GOOD_TILL_CANCEL' : 'DAY' }
     : { ticker, quantity: side === 'SELL' ? -q : q }).catch((e) => ({ ok: false, status: 0, body: null, text: String(e && e.message || e).slice(0, 200) })));
   let r = await send(qty);
@@ -371,12 +391,13 @@ async function placeOrder(env, b) {
   if (qty !== asked) eur = eur * qty / asked;
   // Geen antwoord, een time-out of een storing: dan is niet zeker of de order is aangekomen
   const onzeker = r.status === 0 || r.status === 408 || r.status >= 500;
-  const fout = r.ok ? null : t212Error(r) + (onzeker ? ' Kijk in de app van Trading 212 of de order er toch staat, voordat je het opnieuw probeert.' : '');
+  // Alleen wat zeker niet is verstuurd komt weer vrij; bij een onzekere afloop blijft het bedrag meetellen
+  if (!onzeker) await dayRelease(env, day, r.ok ? reserved - eur : reserved);
+  const fout = r.ok ? null : t212Error(r) + (onzeker ? ' Kijk in de app van Trading 212 of de order er toch staat, voordat je het opnieuw probeert. Het bedrag telt mee voor je grens per dag.' : '');
   const entry = { t: isoLocal(Date.now()), clientId, ticker, side, type, qty, limitPrice: type === 'limit' ? limitPrice : null, estEur: Math.round(eur * 100) / 100,
     ok: r.ok, id: r.body && r.body.id != null ? r.body.id : null, status: r.body && r.body.status ? r.body.status : null, error: fout, raw: r.ok ? undefined : r.status + ' ' + r.text.slice(0, 590) };
   await tradeLog(env, entry);
   if (!r.ok) throw new Error(fout);
-  await setKv(env, 'trade_day', JSON.stringify({ day, eur: used + eur }));
   await ordersTrack(env, Object.assign({ ticker, quantity: side === 'SELL' ? -qty : qty }, r.body)).catch((e) => console.error('open orders', e));
   return { order: r.body, entry, qty, basis, rounded: qty !== asked };
 }

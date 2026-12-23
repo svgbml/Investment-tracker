@@ -22,7 +22,7 @@ const GLOSS = {
   montecarlo: ['Monte Carlo-berekening', 'Duizenden willekeurige toekomsten doorrekenen met een gemiddeld rendement en schommelingen. Zo zie je niet één uitkomst, maar hoe groot de kans is dat je je doel haalt.'],
   fire: ['FIRE', 'Financial Independence, Retire Early: genoeg vermogen om van te leven. Vaak gerekend als 25 tot 33 keer je jaaruitgaven (3 tot 4% opnemen per jaar).'],
   rebalance: ['Herbalanceren', 'Je verdeling terugbrengen naar je doel door te verkopen wat te groot is geworden en te kopen wat te klein is.'],
-  box3: ['Box 3', 'De Nederlandse belasting op sparen en beleggen. Nu op een fictief rendement over je vermogen op 1 januari; straks (voorstel) op je werkelijke rendement.'],
+  box3: ['Box 3', 'De Nederlandse belasting op sparen en beleggen. Nu op een fictief rendement over je vermogen op 1 januari; volgens de planning vanaf 2028 op je werkelijke rendement.'],
   pe: ['K/W (koers-winstverhouding)', 'De koers gedeeld door de winst per aandeel. 20 betekent: je betaalt 20 jaar winst voor het aandeel. Lager is goedkoper, maar groeibedrijven hebben vaak een hoge K/W.'],
   ter: ['TER (lopende kosten)', 'Wat een fonds per jaar aan kosten rekent, als percentage van je inleg. Het zit in de koers verwerkt; je betaalt het dus ongemerkt.'],
   insider: ['Insiders', 'Bestuurders en grootaandeelhouders van een bedrijf. In de VS moeten ze hun aan- en verkopen melden.'],

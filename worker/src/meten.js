@@ -78,11 +78,13 @@ async function tick(env, now, force) {
       price: num(p.currentPrice), qty: num(p.quantity),
     }));
     // Onmogelijke waarden weigeren en vastleggen (idee 148)
-    const chk = checkPositions(measured, prevExtra);
+    const chk = checkPositions(measured, prevExtra, ts);
     if (chk.bad.length) { await logRejects(env, chk.bad); msgs.push(chk.bad.length + ' afwijkende waarde(n) tegengehouden.'); }
     const rows = chk.rows;
     if (!rows.length && positions.length) {
       msgs.push('Geen bruikbare koersen ontvangen; deze meting is overgeslagen.');
+      // De twijfel over een koerssprong wel bewaren, anders komt een account met één positie hier nooit uit
+      await setKv(env, 'pos_extra', JSON.stringify(keepRejected(Object.assign({}, prevExtra), prevExtra, chk.bad)));
     } else {
       const total = rows.reduce((s, r) => s + r.value, 0);
       const totalUnreal = rows.reduce((s, r) => s + r.unrealized, 0);
@@ -108,7 +110,7 @@ async function tick(env, now, force) {
       if (!sameSet || toWrite.length) await setKv(env, 'meas_last', JSON.stringify({ h: hr, s: sNext }));
       // Een geweigerde positie houdt zijn vorige gegevens, zodat een foute koers geen nieuwe maatstaf wordt
       const extra = posExtra(positions);
-      chk.bad.forEach((b) => { if (prevExtra[b.ticker]) extra[b.ticker] = prevExtra[b.ticker]; else delete extra[b.ticker]; });
+      keepRejected(extra, prevExtra, chk.bad);
       await setKv(env, 'pos_extra', JSON.stringify(extra));
       msgs.push(`${rows.length - 1} posities gemeten (totaal €${total.toFixed(2)}).`);
       // Vóór het saldo: de daling van de portefeuille rekent met de stortingen
@@ -195,16 +197,33 @@ function posExtra(positions) {
 // Een koers van 0, een negatief aantal of een koerssprong van meer dan 80% zonder splitsing is bijna
 // altijd een fout van de bron. Zulke regels gaan niet de database in; ze komen in kv 'data_rejects'
 // en op de bronnenpagina te staan. De vorige waarde blijft dan staan.
+// Een echte koerssprong bestaat ook (een mislukt medicijn, een faillissement). Blijft de nieuwe koers minstens een uur
+// en JUMP_MIN_N metingen lang ongeveer gelijk, dan is het geen uitschieter en telt de positie weer mee. Tot die tijd
+// staat de koers waarover getwijfeld wordt bij de vorige gegevens: twijfel { p koers, since eerste keer, n aantal }.
 const MAX_JUMP = 0.8;
-function checkPositions(rows, prev) {
+const JUMP_SAME = 0.2, JUMP_MIN_N = 3, JUMP_MIN_MS = 3600e3;
+function jumpDoubt(p, price, ts) {
+  const w = p && p.twijfel;
+  return w && w.p > 0 && Math.abs(price / w.p - 1) <= JUMP_SAME ? { p: w.p, since: w.since, n: w.n + 1 } : { p: price, since: ts, n: 1 };
+}
+function keepRejected(extra, prev, bad) {
+  bad.forEach((b) => {
+    if (prev[b.ticker]) extra[b.ticker] = Object.assign({}, prev[b.ticker], b.twijfel ? { twijfel: b.twijfel } : {});
+    else delete extra[b.ticker];
+  });
+  return extra;
+}
+function checkPositions(rows, prev, ts = Date.now()) {
   const bad = [], ok = [];
-  const note = (r, why, kept) => bad.push({ ticker: r.ticker, name: r.name || '', why, kept: !!kept });
+  const note = (r, why, kept, twijfel) => bad.push({ ticker: r.ticker, name: r.name || '', why, kept: !!kept, ...(twijfel ? { twijfel } : {}) });
   rows.forEach((r) => {
     const p = prev && prev[r.ticker];
     const pp = p ? numOrNull(p.price) : null;
     if (!(r.qty >= 0) || !(r.value >= 0)) { note(r, 'aantal ' + r.qty + ' en waarde ' + r.value + ' kunnen niet'); return; }
     if (r.price > 0 && pp > 0 && Math.abs(r.price / pp - 1) > MAX_JUMP) {
-      note(r, 'koerssprong van ' + pp + ' naar ' + r.price + ' (' + Math.round((r.price / pp - 1) * 100) + '%) zonder splitsing');
+      const w = jumpDoubt(p, r.price, ts);
+      if (w.n >= JUMP_MIN_N && ts - w.since >= JUMP_MIN_MS) { ok.push(r); return; }
+      note(r, 'koerssprong van ' + pp + ' naar ' + r.price + ' (' + Math.round((r.price / pp - 1) * 100) + '%) zonder splitsing', false, w);
       return;
     }
     // Alleen de koers ontbreekt: de waarde in euro's is er wel, die bewaren we (zonder koers)
@@ -696,6 +715,6 @@ async function addPending(env, amount) {
 
 export {
   addPending, alertDrawdown, archiveHours, batchChunks, buildAllowed, cashHistNext, cashNowOf, checkDeposits, checkPositions,
-  cleanupOld, ddNext, depositRows, getPending, hoursArchive, housekeeping, num, r2, saveDeposits, shortTicker, sleep,
+  cleanupOld, ddNext, depositRows, getPending, hoursArchive, housekeeping, keepRejected, num, r2, saveDeposits, shortTicker, sleep,
   splitRatio, t212, t212All, tick, weeklySnapshot,
 };

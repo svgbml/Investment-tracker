@@ -8,7 +8,7 @@ import { finStale, reportDates } from './cijfers.js';
 import { buildData, invalidateSeries } from './gegevens.js';
 import { getSettings } from './instellingen.js';
 import {
-  ETF_RE, HOUR_MS, SYMBOL_MAP, TOTAL, featureFlags, fetch, getBig, getKv, hourStart, isoLocal, noteExtError, parts,
+  ETF_RE, HOUR_MS, SYMBOL_MAP, TOTAL, featureFlags, fetch, getBig, getKv, histRoom, hourStart, isoLocal, noteExtError, parts,
   setBig, setKv, srcBackup, srcDown, srcFail, srcOk, srcState, usTradingDay } from './kern.js';
 import { batchChunks, num, sleep, t212 } from './meten.js';
 import { senateWanted } from './politici.js';
@@ -302,14 +302,16 @@ async function planMarket(env) {
   const { results: fresh } = await env.DB.prepare('SELECT symbol FROM ext_profile WHERE updated = ?').bind(usDay).all();
   const freshSet = new Set(fresh.map((r) => r.symbol));
   // Volgaandelen eerst: anders staan nieuwe symbolen achter ruim honderd andere taken en blijven ze uren leeg
-  const watchSet = new Set(watch.map((w) => w.symbol));
+  const watchSet = new Set(watch.map((w) => w.symbol)), heldSet = new Set(held.map((h) => h.symbol));
   const first = [];
   for (const sym of symbols) {
     const isWatch = watchSet.has(sym);
     if (!freshSet.has(sym)) (isWatch ? first : tasks).push('profile:' + sym);
-    if ((histN.get(sym) || 0) < 20 && !noHist.includes(sym)) (isWatch ? first : later).push('eod:' + sym);
+    if ((histN.get(sym) || 0) < 20 && !noHist.includes(sym)) (isWatch || heldSet.has(sym) ? first : later).push('eod:' + sym);
   }
-  first.sort((a, b) => (a.startsWith('profile:') ? 0 : 1) - (b.startsWith('profile:') ? 0 : 1));
+  // Het dagbudget gaat eerst naar aandelen die je hebt, dan de volglijst, en als laatste vergelijkbare bedrijven
+  const rang = (t) => (t.startsWith('profile:') ? 0 : heldSet.has(t.slice(4)) ? 1 : 2);
+  first.sort((a, b) => rang(a) - rang(b));
   tasks.unshift(...first);
   // Waardering (koers-winstverhouding, dividendrendement): per aandeel één keer per week, sectorgemiddelden één keer per dag
   const { results: vals } = await env.DB.prepare("SELECT key, value FROM kv WHERE key LIKE 'val\\_%' ESCAPE '\\'").all();
@@ -335,6 +337,10 @@ async function marketStep(env) {
   let queue = [];
   try { queue = JSON.parse((await getKv(env, 'mkt_queue')) || '[]'); } catch (e) { queue = []; }
   if (!queue.length) return 'Markt: niets te doen.';
+  // Koershistorie binnen het dagbudget (histRoom); wat niet past, blijft in de rij tot na middernacht UTC
+  const isHist = (t) => /^eod2?:/.test(t);
+  let room = await histRoom(env);
+  if (!room && queue.every(isHist)) return `Markt: koershistorie van ${queue.length} aandelen wacht op het dagbudget.`;
   await ensureMarketTables(env);
   const usDay = lastUsDay(new Date());
   let calls = 0, done = 0, stop = false;
@@ -380,6 +386,7 @@ async function marketStep(env) {
   const backupResearch = (tk) => [altKeys(env) ? 'alt:' + tk : null, env.ALPHAVANTAGE_KEY ? 'av:' + tk : null].filter(Boolean);
   while (queue.length && calls < MARKET_STEP_CALLS && !stop) {
     const task = queue.shift();
+    if (isHist(task) && !room) { deferred.push(task); continue; }
     // Alpha Vantage staat 5 verzoeken per minuut toe: één aandeel per stap
     if (task.startsWith('av:') && bst.av) { deferred.push(task); continue; }
     if (task.startsWith('av:')) bst.av = true;
@@ -393,7 +400,7 @@ async function marketStep(env) {
         const before = bst.calls;
         const r = await eodBackup(env, arg, bst);
         calls += bst.calls - before;
-        if (r.rows) { putRows(arg, r.rows); await srcBackup(env, 'fmp', r.src + ' (koershistorie)'); }
+        if (r.rows) { room--; putRows(arg, r.rows); await srcBackup(env, 'fmp', r.src + ' (koershistorie)'); }
         else if (r.wait || (kind === 'eod' && fmpDown)) { deferred.push(task); continue; }
       } else if (kind === 'profile' && (!env.FMP_KEY || fmpDown)) {
         const p = await backupProfile(arg);
@@ -465,6 +472,7 @@ async function marketStep(env) {
           const st = env.DB.prepare('INSERT OR REPLACE INTO ext_prices (symbol, day, price) VALUES (?,?,?)');
           rows.filter((r) => r.date && isFinite(Number(r.price))).forEach((r) => writes.push(st.bind(arg, r.date, Number(r.price))));
           pxDirty.add(arg);
+          room--;
         } catch (e) {
           if (/402/.test(e.message)) { if (!noHist.includes(arg)) noHist.push(arg); if (eodBackupKeys(env) && !queue.includes('eod2:' + arg)) queue.push('eod2:' + arg); } else throw e;
         }

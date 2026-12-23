@@ -39,7 +39,7 @@ import {
 import { alertEarnings, alertQueue, alertRules, pushDevices, sendPush, vapidKeys, weeklyMail } from './meldingen.js';
 import {
   addPending, alertDrawdown, archiveHours, buildAllowed, cashHistNext, checkPositions, cleanupOld, ddNext, depositRows,
-  getPending, hoursArchive, housekeeping, saveDeposits, shortTicker, splitRatio, tick, weeklySnapshot } from './meten.js';
+  getPending, hoursArchive, housekeeping, keepRejected, saveDeposits, shortTicker, splitRatio, tick, weeklySnapshot } from './meten.js';
 import { flashBreakingNow, flashMerge, morningPush, newsBreaking, newsKind, newsWatch } from './nieuws.js';
 import {
   WQ, cancelOrder, fetchInstruments, ledgerCheck, liveCheck, liveQuotes, openOrders, placeOrder, searchInstruments,
@@ -469,7 +469,7 @@ const WORKER = {
 export default WORKER;
 
 export const _test = { alertHoldings, maCross, rsiLast, yearRange, isoWeek, f13Extra, piePrefSyms, figiTask, congressParse, unzipEntry, pdfText, ptrRows, robotsAllows, senateIndex, senatePtrRows, parts, isLive, marketHours, shortTicker, isoLocal, isDst, hourStart, dayOf, newsHistTask, storeNews, noteOpinionDay, figiRecord, gdeltName, usTicker, heldStocks,
-  tradingDay, usTradingDay, shiftDay, weekdayOf, srcPause, srcFail, srcOk, srcState, srcHistState, checkPositions, splitRatio,
+  tradingDay, usTradingDay, shiftDay, weekdayOf, srcPause, srcFail, srcOk, srcState, srcHistState, checkPositions, keepRejected, splitRatio,
   planResearch, uniqTasks, dbWatch, testKey, r2Backup, r2Info, r2Preview, healthInfo, budgetInfo, buildData, bumpMarket, ensureMarketTables, ensureIndexes, countingDb, flushCalls, srcFail, searchCompanies, t212Symbol, t212Companies, fetchInstruments, checkPriceAlerts, saveMode, buildAllowed, seriesRows, todayState, seriesFull, newsKind, newsBreaking, flashBreakingNow, flashMerge, newsWatch, marketDataCached, marketData, invalidateSeries, cfTrend, setBig, getBig, invalidateOrders,
   housekeeping, lastRows, ledgerCheck, cashHistNext, depositRows, saveDeposits, extraStocks, ddNext, alertDrawdown, alertEvents, splitText, alertTenders, archiveHours, cleanupOld, watchQuotes, wqClear: () => WQ.clear(), usSym, QUOTES, kvMemoClear, sicSector, parseForm4, quarterlyEps, polyNewsItems, altTask, eodBackup, planMarket };
 export { parse13F };

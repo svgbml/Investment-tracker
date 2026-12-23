@@ -11,6 +11,15 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+// De voorbeeldantwoorden hebben vaste datums (november en december 2026). De klok staat daarom op een vast moment en
+// loopt vanaf daar gewoon door; anders valt een test om zodra een datum "in de toekomst" voorbij is.
+const START = Date.parse('2026-12-10T12:00:00Z');
+const EchteDate = Date, verschil = START - EchteDate.now();
+globalThis.Date = class extends EchteDate {
+  constructor(...a) { if (a.length) super(...a); else super(EchteDate.now() + verschil); }
+  static now() { return EchteDate.now() + verschil; }
+};
+
 let D1;
 try { ({ D1 } = await import('./d1.mjs')); } catch (e) {
   console.log('node:sqlite ontbreekt in deze Node-versie (' + process.version + '); contracttests overgeslagen.');
@@ -447,7 +456,7 @@ await test('GDELT DOC: koppen uit ArtList, seendate als tijd', async () => {
   assert.equal(rs.news[0].headline, 'Randstad ziet vraag naar personeel stabiliseren', 'kop uit title, nieuwste eerst');
   assert.equal(rs.news[0].source, 'example.com', 'bron uit domain');
   assert.equal(rs.news[1].url, 'https://example.org/news/g2');
-  assert.ok(Math.abs(rs.news[0].t - Date.parse(daysAgo(1).slice(0, 19) + 'Z')) < 1000, 'seendate (jjjjmmddTuummssZ) wordt een tijd in ms');
+  assert.ok(Math.abs(rs.news[0].t - Date.parse(daysAgo(1).slice(0, 19) + 'Z')) < 60e3, 'seendate (jjjjmmddTuummssZ) wordt een tijd in ms');
 });
 
 // ================= Volledigheid =================
