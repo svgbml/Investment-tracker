@@ -68,9 +68,11 @@ export const PAGES = [
 ];
 
 // Een pagina openen met voorbeeldgegevens. Geeft de pagina terug plus de verzamelde fouten uit de console.
-export async function openSite(browser, base, { size = 'desktop', theme = 'light', query = '?demo', hash = '', motion = 'off', fixedTime = null, alles = false } = {}) {
+// bypassCSP zet de Content Security Policy van de site uit; alleen voor a11y.mjs, dat axe-core in de pagina laadt.
+// De andere controles laten hem aan, zodat een overtreding van de site zelf daar opvalt.
+export async function openSite(browser, base, { size = 'desktop', theme = 'light', query = '?demo', hash = '', motion = 'off', fixedTime = null, alles = false, bypassCSP = false } = {}) {
   const dim = SIZES[size] || SIZES.desktop;
-  const ctx = await browser.newContext({ viewport: { width: dim.width, height: dim.height }, deviceScaleFactor: 1, isMobile: dim.isMobile, hasTouch: dim.isMobile, locale: 'nl-NL', timezoneId: 'Europe/Amsterdam', colorScheme: theme === 'dark' ? 'dark' : 'light' });
+  const ctx = await browser.newContext({ bypassCSP, viewport: { width: dim.width, height: dim.height }, deviceScaleFactor: 1, isMobile: dim.isMobile, hasTouch: dim.isMobile, locale: 'nl-NL', timezoneId: 'Europe/Amsterdam', colorScheme: theme === 'dark' ? 'dark' : 'light' });
   const errors = [];
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push({ type: m.type(), text: m.text() }); });
