@@ -92,7 +92,7 @@ function anOpenRest(id) {
     const top10 = sum(L.comps.slice(0, 10).map((c) => c.w));
     const shown = L.secs.slice(0, 5), rest = 1 - sum(shown.map((x) => x.w));
     const stack = '<div class="an-stack" role="img" aria-label="' + esc('Verdeling per sector: ' + shown.map((x) => x.label + ' ' + P1.format(x.w)).join(', ')) + '">' +
-      shown.map((x, j) => '<i style="flex:' + x.w.toFixed(4) + ';--mix:' + (100 - j * 16) + '%" data-tip="' + esc(x.label + ': ' + P1.format(x.w)) + '"><span>' + esc(x.w > 0.09 ? x.label : '') + '</span></i>').join('') +
+      shown.map((x, j) => '<i style="flex:' + x.w.toFixed(4) + ';--mix:' + (100 - j * 16) + '%;--mix-ink:' + mixInk(1 - j * 0.16) + '" data-tip="' + esc(x.label + ': ' + P1.format(x.w)) + '"><span>' + esc(x.w > 0.09 ? x.label : '') + '</span></i>').join('') +
       (rest > 0.005 ? '<i class="rest" style="flex:' + rest.toFixed(4) + '" data-tip="' + esc('Overig: ' + P1.format(rest)) + '"></i>' : '') + '</div>';
     return {
       s: 'Voor ' + P1.format(us ? us.w : 0) + ' in de Verenigde Staten; de grootste sector is ' + top.label + ' met ' + P1.format(top.w) + ', de tien grootste bedrijven zijn samen ' + P1.format(top10) + '.',

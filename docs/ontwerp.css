@@ -530,9 +530,8 @@ button.ds-c:hover b { color: var(--accent); }
 .wbar button:first-child i { border-radius: 6px 0 0 6px; }
 .wbar button:last-child i { border-radius: 0 6px 6px 0; }
 .wbar span { display: none; }
-.wbar button.lab span { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 4px; color: var(--on-accent); font-size: 0; pointer-events: none; }
+.wbar button.lab span { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 4px; color: var(--k-ink, var(--on-accent)); font-size: 0; pointer-events: none; }
 .wbar button.lab span b { color: inherit; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
-.wbar button.lab.lt span { color: var(--ink); }
 .wbar button:hover i, .wbar button:focus-visible i { filter: brightness(1.12) saturate(1.1); }
 .bc-kband { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 .bc-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0 40px; }
@@ -892,7 +891,7 @@ body.fast-open #detail { overflow: hidden; }
 /* Analyse, aanvulling: de openingen van de hoofdstukken 02 tot en met 05 (anOpenRest in js/31-analyse-rapport.js) */
 @media screen {
   .an-stack { display: flex; gap: 2px; height: 34px; margin-top: 20px; overflow: hidden; border-radius: 6px; }
-  .an-stack i { display: flex; align-items: center; min-width: 3px; padding: 0 8px; overflow: hidden; background: color-mix(in srgb, var(--accent) var(--mix, 100%), var(--page)); color: var(--on-accent); font: 600 12px/1 inherit; font-style: normal; white-space: nowrap; }
+  .an-stack i { display: flex; align-items: center; min-width: 3px; padding: 0 8px; overflow: hidden; background: color-mix(in srgb, var(--accent) var(--mix, 100%), var(--page)); color: var(--mix-ink, var(--on-accent)); font: 600 12px/1 inherit; font-style: normal; white-space: nowrap; }
   .an-stack i.rest { background: var(--rule); }
   .an-bars { margin-top: 18px; }
 }
@@ -1335,3 +1334,22 @@ body.ab-duim-aan #mshell { padding-bottom: calc(125px + env(safe-area-inset-bott
 body:has(#mshell input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]):focus, #mshell textarea:focus) #ab-duim { display: none; }
 .ap-regel { margin: 10px 0 4px; }
 /* einde 57-android */
+
+/* ---------- Contrast (WCAG AA, tools/a11y.mjs) ---------- */
+/* Warmtevlakken: in donker zijn de zachte tinten donker en de felle licht, dus de tekst andersom dan in licht.
+   De kleurenblindvriendelijke weergave houdt in elk thema dezelfde vlakken. Op papier gelden de lichte vlakken. */
+:root[data-cb="1"] :is(.op-heat .cell, .hm-c).heat-l3 { color: #14181F; }
+@media screen {
+  :root[data-theme="dark"]:not([data-cb="1"]) :is(.op-heat .cell, .hm-c):is(.heat-g1, .heat-g2, .heat-l1, .heat-l2) { color: #E6E9EF; }
+  :root[data-theme="dark"]:not([data-cb="1"]) :is(.op-heat .cell, .hm-c):is(.heat-g3, .heat-l3) { color: #14181F; }
+  /* In donker zijn --gain en --loss licht: tekst op zo'n vlak donker */
+  :root[data-theme="dark"] :is(.nk-brk, .pl-d.dividend), :root[data-theme="dark"] :is(.pillnav, .m-tabs) a[data-unread]::after { color: #14181F; }
+}
+.tx-why.stale .linklike { color: var(--accent-dark); }
+/* Velden zonder eigen opmaak: de browser maakt ze in donker grijs. :where, dus elke eigen regel gaat voor */
+:where(.plan-inputs label) > :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea) {
+  min-height: 40px; max-width: 100%; padding: 0 12px; border: 1px solid var(--rule); border-radius: 10px; background-color: var(--surface); color: var(--ink); font: inherit;
+}
+.plan-inputs input::placeholder { color: var(--ink-2); opacity: 1; }
+/* Op papier altijd de lichte variant, ook als het scherm donker staat */
+@media print { :root[data-cb="1"][data-theme] { --gain: #1B66C4; --loss: #A35407; } }

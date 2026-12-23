@@ -186,8 +186,8 @@ function ordLedger(items) {
 }
 function ordLedgerRow(it) {
   const sell = it.list[0].kind === 'verkoop', fee = sum(it.list.map((x) => x.fee)), v = sum(it.list.map((x) => x.v)), id = ordId(it);
-  return '<button type="button" class="tx vrow ord-fold" data-ord-fold="' + esc(id) + '" aria-expanded="' + moreOpen.has(id) + '"><span class="tag ' + (sell ? 'loss' : 'gain') + '">' + esc(it.list[0].kind) + '</span><span class="tx-m"><b>' + esc(ordTitle(it, sell)) + '</b><span class="sub">' +
-    esc(fD.format(it.t) + ' ' + new Date(it.t).getFullYear() + (fee ? ' · kosten ' + eur(fee) : '') + ' · ' + ordTks(it)) + '</span></span><span class="tx-v ' + tone(v) + '">' + esc(seur(v)) + '</span></button>';
+  return '<div role="listitem"><button type="button" class="tx vrow ord-fold" data-ord-fold="' + esc(id) + '" aria-expanded="' + moreOpen.has(id) + '"><span class="tag ' + (sell ? 'loss' : 'gain') + '">' + esc(it.list[0].kind) + '</span><span class="tx-m"><b>' + esc(ordTitle(it, sell)) + '</b><span class="sub">' +
+    esc(fD.format(it.t) + ' ' + new Date(it.t).getFullYear() + (fee ? ' · kosten ' + eur(fee) : '') + ' · ' + ordTks(it)) + '</span></span><span class="tx-v ' + tone(v) + '">' + esc(seur(v)) + '</span></button></div>';
 }
 document.addEventListener('click', (e) => {
   const b = near(e, '[data-ord-fold]');

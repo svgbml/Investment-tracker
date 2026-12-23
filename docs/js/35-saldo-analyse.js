@@ -111,7 +111,7 @@ function riskReturnTile() {
   const X = (v) => L + v / xmax * (W - L - R), Y = (v) => T + (yhi - v) / (yhi - ylo) * (H - T - B);
   const ticks = (lo, hi, n) => Array.from({ length: n + 1 }, (_, i) => lo + (hi - lo) * i / n);
   const top = P.slice().sort((a, b) => b.w - a.w).slice(0, 10).map((p) => p.tk);
-  let svg = '<svg class="rr-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Spreidingsgrafiek: rendement sinds aankoop tegenover beweeglijkheid per positie; de tabel eronder geeft dezelfde cijfers">';
+  let svg = '<svg class="rr-svg" viewBox="0 0 ' + W + ' ' + H + '" role="group" aria-label="Spreidingsgrafiek: rendement sinds aankoop tegenover beweeglijkheid per positie; de tabel eronder geeft dezelfde cijfers">';
   ticks(0, xmax, 4).forEach((v) => { svg += '<line x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" class="rr-grid"/><text x="' + X(v).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" class="rr-t">' + esc(P0f(v)) + '</text>'; });
   ticks(ylo, yhi, 4).forEach((v) => { svg += '<text x="' + (L - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" class="rr-t">' + esc(P0f(v)) + '</text>'; });
   svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" class="rr-zero"/>';

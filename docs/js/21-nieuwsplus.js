@@ -308,7 +308,7 @@ function opinionHeatTile() {
   const S = opinionShifts(30);
   const sectors = S.sectors.filter((g) => g.tot);
   if (!sectors.length) return '';
-  const strip = '<div class="op-heat" role="img" aria-label="Stemming van analisten per sector, laatste maand">' + sectors.map((g) =>
+  const strip = '<div class="op-heat" role="group" aria-label="Stemming van analisten per sector, laatste maand">' + sectors.map((g) =>
     '<a class="cell ' + opHeatCls(g.dBuy) + '" href="#nieuws" style="flex:' + Math.max(1, Math.sqrt(g.tot)).toFixed(2) + '" data-tip="' + esc(sectorNl(g.s) + ': ' + (isNum(g.buy) ? P1.format(g.buy) + ' kopen, ' : '') + g.tot + ' analisten' + (isNum(g.dBuy) ? ', ' + ppTxt(g.dBuy) + ' in een maand' : '')) + '">' +
     '<span class="s">' + esc(sectorNl(g.s)) + '</span><span class="d">' + esc(isNum(g.dBuy) ? ppTxt(g.dBuy) : isNum(g.buy) ? P1.format(g.buy) : '') + '</span></a>').join('') + '</div>';
   const mv = S.moves[0];

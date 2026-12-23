@@ -60,6 +60,14 @@ function accentVars(hex, theme) {
     '--on-accent': rgbContrast(white, a) >= rgbContrast(ink, a) ? '#FFFFFF' : '#0F1217',
   };
 }
+// Tekstkleur op een vlak van k (0–1) accentkleur, gemengd met de pagina (color-mix in de CSS): de eerste kleur met
+// ruim 4,5:1 (met wat speling voor het afronden). Wit en zwart staan achteraan; een van die twee haalt het altijd.
+function mixInk(k) {
+  var th = themeNow(), v = accentVars(accentPref(), th);
+  k = Math.round(k * 100) / 100;   // de CSS krijgt hele procenten
+  var bg = rgbMix(hexRgb(THEME_GROUND[th][0]), hexRgb(v['--accent']), k);
+  return [v['--on-accent'], '#14181F', '#E6E9EF', '#FFFFFF', '#000000'].filter(function (c) { return rgbContrast(hexRgb(c), bg) >= 4.55; })[0];
+}
 function accentPref() {
   var a = null;
   try { a = localStorage.getItem('tracker.accent'); } catch (e) { /* geen opslag */ }

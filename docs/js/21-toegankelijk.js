@@ -381,7 +381,7 @@ function a11yBarsPass(root) {
 function a11yScrollPass(root) {
   root.querySelectorAll('.vlist, .tbl-wrap, .yheat-wrap, .mk-grid').forEach((el) => {
     const e = /** @type {HTMLElement} */ (el);
-    const over = e.scrollWidth > e.clientWidth + 4 || e.scrollHeight > e.clientHeight + 4;
+    const over = e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight;
     const canFocus = !!e.querySelector(A11Y_FOCUS);
     if (over && !canFocus) {
       if (!e.hasAttribute('tabindex')) e.tabIndex = 0;
@@ -470,5 +470,7 @@ function a11ySoon() {
   const mo = new MutationObserver(() => { if (!a11yBusy) a11ySoon(); });
   a11yMo = mo;
   A11Y_ROOTS.forEach((id) => { const el = $(id); if (el) mo.observe(el, { childList: true, subtree: true }); });
+  // Een sectie buiten beeld heeft nog geen afmetingen (content-visibility): opnieuw kijken wat schuift zodra ze in beeld komt
+  document.addEventListener('contentvisibilityautostatechange', (e) => { if (!(/** @type {any} */ (e).skipped)) a11ySoon(); });
   a11ySoon();
 })();
