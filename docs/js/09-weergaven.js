@@ -360,6 +360,8 @@ document.addEventListener('click', (e) => {
 
 // Verdelingsbalk: één blokje per positie, het grootste het donkerst. De tinten volgen de accentkleur (CSS-variabele
 // --accent, gemengd met de pagina), dus ook bij een ander accent of thema. Breed genoeg: de ticker in het blokje.
+// Het label begint met de tekst uit het blokje: anders maakt a11yNamePass er verborgen tekst van, en die valt in een
+// smal blokje weg (display: none), zodat de knop geen naam heeft.
 function listWeights(id) {
   const el = $(id || 'list-weights');
   if (!el || !M.totalValue) return;
@@ -367,7 +369,7 @@ function listWeights(id) {
   el.innerHTML = cs.map((c, i) => {
     const w = c.value / M.totalValue;
     const k = Math.max(0.2, 1 - i * 0.085);
-    return '<button type="button" data-ticker="' + esc(c.tk) + '" class="' + (k < 0.55 ? 'lt' : '') + (w >= (id === 'm-list-weights' ? 0.09 : 0.035) ? ' lab' : '') + '" style="flex:' + (w * 100).toFixed(2) + ' 1 0;--k:' + (k * 100).toFixed(0) + '%" aria-label="' + esc(c.tk + ', ' + P1.format(w) + ' van je beleggingen. Openen') + '">' +
+    return '<button type="button" data-ticker="' + esc(c.tk) + '" class="' + (w >= (id === 'm-list-weights' ? 0.09 : 0.035) ? 'lab' : '') + '" style="flex:' + (w * 100).toFixed(2) + ' 1 0;--k:' + (k * 100).toFixed(0) + '%;--k-ink:' + mixInk(k) + '" aria-label="' + esc(c.tk + ' ' + PCT0.format(w) + ': ' + P1.format(w) + ' van je beleggingen. Openen') + '">' +
       '<i></i><span><b>' + esc(c.tk) + '</b> ' + esc(PCT0.format(w)) + '</span></button>';
   }).join('');
 }

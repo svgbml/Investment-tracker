@@ -7,7 +7,19 @@
 //           node tools/a11y.mjs --json bestand schrijf de bevindingen weg
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { serveDocs, playwright, PAGES, openSite, gotoPage } from './lib-browser.mjs';
+import { serveDocs, playwright, PAGES, openSite, gotoPage, VAST_MOMENT } from './lib-browser.mjs';
+
+// Wachten tot er 300 ms niets meer op de pagina verandert (hoogstens 5 s). Op een drukke machine tekent Analyse nog door
+// na gotoPage, en de site loopt pas een beeld later na wat met Tab bereikbaar moet zijn (a11yPass).
+const uitgetekend = (page) => page.evaluate(() => new Promise((klaar) => {
+  let t = 0;
+  const stop = () => { mo.disconnect(); clearTimeout(t); klaar(true); };
+  const opnieuw = () => { clearTimeout(t); t = setTimeout(stop, 300); };
+  const mo = new MutationObserver(opnieuw);
+  mo.observe(document.body, { childList: true, subtree: true });
+  setTimeout(stop, 5000);
+  opnieuw();
+}));
 
 const require = createRequire(import.meta.url);
 let axePath = null;
@@ -25,10 +37,16 @@ const all = [];
 
 for (const size of ['desktop', 'telefoon']) {
   for (const theme of ['light', 'dark']) {
-    const { page, ctx } = await openSite(browser, base, { size, theme, bypassCSP: true });
+    // Vaste klok: anders verschuiven de voorbeeldgegevens en verschilt de uitslag per keer
+    const { page, ctx } = await openSite(browser, base, { size, theme, bypassCSP: true, fixedTime: VAST_MOMENT });
+    // Secties buiten beeld krijgen met content-visibility een geschatte hoogte. axe ziet ze dan over elkaar liggen en
+    // meet contrast tegen de achtergrond van een andere sectie: voor de meting alles echt opmaken.
+    await page.addStyleTag({ content: '* { content-visibility: visible !important; }' });
+    await page.waitForTimeout(300);
     await page.addScriptTag({ path: axePath });
     for (const p of PAGES) {
       const sel = await gotoPage(page, size, p);
+      await uitgetekend(page);
       const res = await page.evaluate(async (s) => {
         // Alleen de zichtbare pagina; de verborgen weergaven zijn niet te gebruiken en tellen niet mee
         const r = await window.axe.run(s, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } });

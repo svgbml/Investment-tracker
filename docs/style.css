@@ -1535,7 +1535,7 @@ html[data-motion="off"] .mile-dots { display: none; }
 /* Volglijst: labels met aantallen, reden met datum, en een lijst invoeren */
 .watch-tags .wt-n { opacity: .65; font-weight: 600; }
 .wnote { display: block; margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
-.wnote i { font-style: normal; opacity: .75; }
+.wnote i { font-style: normal; }
 .wimp { flex: 1 1 100%; margin-top: 8px; }
 .wimp.open { padding: 12px 14px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
 .wimp-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
@@ -1614,7 +1614,7 @@ html[data-motion="off"] .mile-dots { display: none; }
 .news-g:first-child { border-top: 0; }
 .news-g .news-i { border-top: 0; padding-bottom: 2px; }
 .news-src { margin: 0 0 8px; }
-.news-src > summary { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--accent); cursor: pointer; list-style: none; padding: 2px 8px; border-radius: 999px; background: var(--empty); }
+.news-src > summary { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--accent-dark); cursor: pointer; list-style: none; padding: 2px 8px; border-radius: 999px; background: var(--empty); }
 .news-src > summary::-webkit-details-marker { display: none; }
 .news-src > summary::after { content: "▾"; font-size: 10px; }
 .news-src[open] > summary::after { content: "▴"; }
@@ -1638,9 +1638,7 @@ html[data-motion="off"] .mile-dots { display: none; }
 .op-heat .cell .d { font-size: 13px; font-weight: 700; }
 .op-heat .cell.heat-g3, .op-heat .cell.heat-l3 { color: #FFFFFF; }
 .op-heat .cell:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
-:root[data-theme="dark"] .op-heat .cell { color: var(--ink); }
-:root[data-theme="dark"] .op-heat .cell.heat-g1, :root[data-theme="dark"] .op-heat .cell.heat-l1,
-:root[data-theme="dark"] .op-heat .cell.heat-g2, :root[data-theme="dark"] .op-heat .cell.heat-l2 { color: #14181F; }
+.op-heat .cell:is(.heat-g1, .heat-g2, .heat-l1, .heat-l2) { color: #14181F; }
 @media (max-width: 700px) {
   .op-heat { flex-wrap: wrap; }
   .op-heat .cell { flex: 1 1 42%; min-width: 120px; }
@@ -2181,9 +2179,9 @@ html[data-motion="off"] .calc-wait::before { animation: none; }
 .chart-tools { position: absolute; left: 6px; top: 6px; z-index: 3; display: flex; gap: 6px; }
 .chart-tool, .save-btn {
   position: relative; font: 600 11.5px/1 inherit; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--rule);
-  background: var(--surface); color: var(--ink-2); cursor: pointer; opacity: .6;
+  background: var(--surface); color: var(--ink-2); cursor: pointer;
 }
-.chart-tool:hover, .chart-tool:focus-visible, .chart-tool[aria-pressed="true"], .save-btn:hover, .save-btn:focus-visible, .save-btn[aria-expanded="true"] { opacity: 1; color: var(--ink); }
+.chart-tool:hover, .chart-tool:focus-visible, .chart-tool[aria-pressed="true"], .save-btn:hover, .save-btn:focus-visible, .save-btn[aria-expanded="true"] { color: var(--ink); }
 .chart-tool[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); }
 /* Telefoon: bij de grote grafieken rechts boven de grafiek, in de lege ruimte naast "sinds het slot van …", niet op de lijn */
 @media (max-width: 760px) {
@@ -2328,7 +2326,6 @@ html, body { overflow-x: clip; }
 /* Live koersen en snelle modus (js/23-live.js) */
 .live-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; margin-left: 6px; padding: 0 10px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; vertical-align: middle; }
 .live-pill.on::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--gain); }
-.live-pill[aria-pressed="false"] { opacity: .75; }
 .hero-value, .m-value { font-variant-numeric: tabular-nums; }
 .fast-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .fast-head h3 { margin: 0; }
@@ -2375,7 +2372,7 @@ html, body { overflow-x: clip; }
 .wo-b .btn { min-width: 44px; min-height: 44px; padding: 0 10px; }
 
 /* Officieel en geruchten (js/21-nieuwsplus.js) */
-.tag.flash-off { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.tag.flash-off { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-dark); }
 .tag.flash-rum { background: #F5E7C8; color: #7A5300; }
 :root[data-theme="dark"] .tag.flash-rum { background: #4A3A14; color: #F2D48A; }
 .flash-tile .news-m .tag { margin-right: 4px; }

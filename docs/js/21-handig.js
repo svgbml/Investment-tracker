@@ -461,10 +461,14 @@ document.addEventListener('change', (e) => {
 // De kop blijft staan zolang de tabel zelf schuift; dat gebeurt pas vanaf een flink aantal rijen.
 const TALL_ROWS = 10;
 function stickyTables() {
+  let changed = false;
   document.querySelectorAll('.tbl-wrap').forEach((w) => {
-    const rows = w.querySelectorAll('tbody tr').length;
-    if (rows > TALL_ROWS) w.classList.add('tall'); else w.classList.remove('tall');
+    const tall = w.querySelectorAll('tbody tr').length > TALL_ROWS;
+    if (w.classList.contains('tall') === tall) return;
+    w.classList.toggle('tall', tall);
+    changed = true;
   });
+  if (changed) a11ySoon();   // de tabel schuift nu zelf (of niet meer): bereikbaar met Tab
 }
 // Tabellen worden op allerlei momenten opnieuw getekend (pagina openen, sorteren, filteren, Preact):
 // na elke wijziging een keer kijken, in het volgende beeld.
