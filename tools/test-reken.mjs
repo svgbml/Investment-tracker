@@ -143,6 +143,20 @@ const results = await page.evaluate(() => {
   OK('monte carlo: met beweeglijkheid lopen p10 en p90 uiteen', mc4a.band[20].p90 > mc4a.band[20].p10, 'spreiding');
 
   // ================= Box 3 =================
+  // Elk jaar zijn eigen bedragen; wat je zelf bewaarde gaat voor
+  const prefsWas = JSON.stringify(userPrefs().box3 || null);
+  const metPrefs = (b, Y) => { const P = userPrefs(), was = P.box3; P.box3 = b; const r = box3Params(Y); if (was === undefined) delete P.box3; else P.box3 = was; return r; };
+  T('box 3 2025: heffingsvrij vermogen', metPrefs(undefined, 2025).hv, 57684, 0);
+  T('box 3 2025: forfait', metPrefs(undefined, 2025).forfait, 5.88, 0);
+  T('box 3 2026: heffingsvrij vermogen', metPrefs(undefined, 2026).hv, 59357, 0);
+  T('box 3 2026: forfait', metPrefs(undefined, 2026).forfait, 6, 0);
+  T('box 3 2027: heffingsvrij vermogen', metPrefs(undefined, 2027).hv, 60280, 0);
+  T('box 3: een later jaar neemt het laatst bekende jaar', metPrefs(undefined, 2031).hv, 60280, 0);
+  T('box 3: oude bewaarde standaardwaarde houdt het nieuwe bedrag niet tegen', metPrefs({ forfait: 6, hv: 57684, tarief: 36, hvRes: 1800 }, 2026).hv, 59357, 0);
+  T('box 3: zelf aangepast bedrag van vroeger blijft gelden', metPrefs({ forfait: 6, hv: 50000, tarief: 36, hvRes: 1800 }, 2026).hv, 50000, 0);
+  T('box 3: eigen bedrag geldt voor zijn jaar', metPrefs({ jaar: { 2026: { hv: 51000 } } }, 2026).hv, 51000, 0);
+  T('box 3: en niet voor een ander jaar', metPrefs({ jaar: { 2026: { hv: 51000 } } }, 2025).hv, 57684, 0);
+  OK('box 3: voorkeuren terug zoals ze waren', JSON.stringify(userPrefs().box3 || null) === prefsWas, 'gelijk');
   const bp = box3Params();
   OK('box 3: standaardwaarden zijn gevuld', isNum(bp.forfait) && isNum(bp.hv) && isNum(bp.tarief) && isNum(bp.hvRes), 'getallen');
   const jaar = box3Years().find((y) => box3Compare(y)) || box3Years()[0];

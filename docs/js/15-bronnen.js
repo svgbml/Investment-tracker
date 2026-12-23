@@ -198,7 +198,7 @@ function controleTile(H) {
     : '<p class="small muted">Nog geen splitsingen of naamswijzigingen gezien.</p>';
   return '<section class="tile pad"><h3>Controle op rare gegevens</h3>' + rej +
     '<h3 style="margin-top:14px">Splitsingen en nieuwe tickers</h3>' + act +
-    '<p class="sub" style="margin-top:8px">Een koers van 0, een negatief aantal of een koerssprong van meer dan 80% zonder splitsing komt niet in je geschiedenis; de vorige waarde blijft dan staan. ' +
+    '<p class="sub" style="margin-top:8px">Een koers van 0, een negatief aantal of een koerssprong van meer dan 80% zonder splitsing komt niet in je geschiedenis; de vorige waarde blijft dan staan. Blijft de nieuwe koers een uur lang ongeveer gelijk, dan was de sprong echt en telt de positie weer mee. ' +
     'Een echte splitsing rekent de Worker wél door in de oude koersen, zodat je grafiek doorloopt, en bij een nieuwe ticker (hetzelfde ISIN) verhuist de geschiedenis mee.</p></section>';
 }
 
