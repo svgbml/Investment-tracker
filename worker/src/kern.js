@@ -82,11 +82,20 @@ function countedEnv(env) {
 }
 // Cloudflare-tellingen per UTC-dag (daar rekent Cloudflare de gratis limieten mee)
 const CF_KEYS = ['d1_read', 'd1_write', 'worker_req'];
-const D1_READ_LIMIT = 5e6, D1_WRITE_LIMIT = 1e5;
+// Daggrenzen per Cloudflare-plan; welk plan geldt, zegt de schakelaar 'betaald' (Instellingen > Koppelingen).
+// Gratis zijn dit de harde limieten van Cloudflare. Het betaalde plan heeft geen daglimiet maar een inbegrepen aantal per
+// maand (25 miljard gelezen en 50 miljoen geschreven rijen, 10 miljoen verzoeken). De grenzen daar zijn van de tracker
+// zelf en blijven daar ruim onder, zodat een fout in de tracker geen extra kosten geeft. hist: zie histRoom.
+const CF_PLANS = {
+  gratis: { d1_read: 5e6, d1_write: 1e5, worker_req: 1e5, hist: 30000 },
+  betaald: { d1_read: 1e8, d1_write: 1e6, worker_req: 3e5, hist: 3e5 },
+};
+async function cfPlan(env) { return (await featureFlags(env)).betaald ? 'betaald' : 'gratis'; }
+async function cfLimits(env) { return CF_PLANS[await cfPlan(env)]; }
 const CF_HIST_DAYS = 14;
 // Trend van de gelezen rijen: groei per dag (rechte lijn door de laatste 7 volle dagen) en wanneer je bij deze groei
 // aan de daglimiet zit. Null als er te weinig dagen zijn of het gebruik niet groeit.
-function cfTrend(c) {
+function cfTrend(c, L = CF_PLANS.gratis) {
   const hist = (c && c.hist) || {};
   const days = Object.keys(hist).sort().map((d) => ({ day: d, d1_read: Number(hist[d].d1_read) || 0, d1_write: Number(hist[d].d1_write) || 0, worker_req: Number(hist[d].worker_req) || 0 }));
   const last7 = days.slice(-7);
@@ -99,29 +108,33 @@ function cfTrend(c) {
     xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) ** 2; });
     growth = sxx ? sxy / sxx : 0;
     const lastFit = my + growth * (n - 1 - mx);
-    if (growth > 0) daysToLimit = Math.max(0, Math.ceil((D1_READ_LIMIT - lastFit) / growth));
+    if (growth > 0) daysToLimit = Math.max(0, Math.ceil((L.d1_read - lastFit) / growth));
   }
-  return { days, avg, growth, daysToLimit };
+  return { days, avg, growth, daysToLimit, limit: L.d1_read };
 }
 const D1_WARN_AT = 0.7, D1_SAVE_AT = 0.85;
 const SAVE_BUILD_MS = 30 * 60e3;   // in de spaarstand het overzicht hoogstens eens per half uur opbouwen
 // Hoe ver de database vandaag (UTC) is: het hoogste van gelezen en geschreven rijen tegenover hun limiet
-function cfShare(c) { return Math.max((Number(c.d1_read) || 0) / D1_READ_LIMIT, (Number(c.d1_write) || 0) / D1_WRITE_LIMIT); }
+function cfShare(c, L = CF_PLANS.gratis) { return Math.max((Number(c.d1_read) || 0) / L.d1_read, (Number(c.d1_write) || 0) / L.d1_write); }
 async function cfToday(env) {
   try { const c = JSON.parse((await getKv(env, 'cf_usage')) || '{}'); return c.day === new Date().toISOString().slice(0, 10) ? c : {}; } catch (e) { return {}; }
 }
 // Spaarstand: vanaf 85% van de daglimiet tot middernacht UTC. Metingen gaan door; opbouwen gaat langzamer,
 // marktgegevens wachten en de site ververst minder vaak.
-async function saveMode(env) { return cfShare(await cfToday(env)) >= D1_SAVE_AT; }
+async function saveMode(env) {
+  const c = await cfToday(env);
+  // De gratis grenzen zijn het laagst: zit je daaronder, dan hoeft het plan niet gelezen te worden
+  return cfShare(c) >= D1_SAVE_AT && cfShare(c, await cfLimits(env)) >= D1_SAVE_AT;
+}
 // Dagbudget voor koershistorie. Een nieuw aandeel krijgt een jaar aan slotkoersen: hoogstens 300 dagen, en elke dag telt
 // voor drie geschreven rijen (de tabel en twee indexen). Veel nieuwe aandelen tegelijk (volglijst, pies, vergelijkbare
 // bedrijven) vulden zo 's ochtends al de daglimiet, en dan worden metingen niet meer bewaard. Geeft het aantal aandelen dat
 // vandaag (UTC) nog past; vanaf HIST_STOP_AT van de daglimiet geen enkel, wie er ook schreef.
-const HIST_DAY_ROWS = 30000, HIST_SYM_ROWS = 900, HIST_STOP_AT = 0.5;
+const HIST_SYM_ROWS = 900, HIST_STOP_AT = 0.5;
 async function histRoom(env) {
-  const c = await cfToday(env), nu = (k) => CALL_COUNTS.get(k) || 0;   // nu: deze aanroep, nog niet weggeschreven
+  const c = await cfToday(env), L = await cfLimits(env), nu = (k) => CALL_COUNTS.get(k) || 0;   // nu: deze aanroep, nog niet weggeschreven
   const px = (Number((c.w || {}).ext_prices) || 0) + nu('w|ext_prices'), all = (Number(c.d1_write) || 0) + nu('d1_write');
-  return Math.max(0, Math.floor(Math.min(HIST_DAY_ROWS - px, D1_WRITE_LIMIT * HIST_STOP_AT - all) / HIST_SYM_ROWS));
+  return Math.max(0, Math.floor(Math.min(L.hist - px, L.d1_write * HIST_STOP_AT - all) / HIST_SYM_ROWS));
 }
 
 const grootste = (w) => Object.entries(w || {}).sort((a, b) => b[1] - a[1]);
@@ -147,16 +160,17 @@ async function flushCalls(env) {
       c.w = c.w || {};
       Object.entries(wie).forEach(([k, n]) => { c.w[k] = (c.w[k] || 0) + n; });   // zelfde regel, dus geen extra schrijfactie
       // Eén keer per dag melden bij 70% en bij het ingaan van de spaarstand (85%)
-      const share = cfShare(c);
+      const plan = cfShare(c) >= D1_WARN_AT ? await cfPlan(env) : 'gratis', L = CF_PLANS[plan], share = cfShare(c, L);
       const step = share >= D1_SAVE_AT ? 'save' : share >= D1_WARN_AT ? 'warn' : null;
       const fresh = step && c.noted !== step && !(c.noted === 'save' && step === 'warn');
       if (fresh) c.noted = step;
       await setKv(env, 'cf_usage', JSON.stringify(c));
       if (fresh && (await pushSubs(env)).length) {
-        const pct = Math.round(share * 100);
+        const pct = Math.round(share * 100), soort = (c.d1_write || 0) / L.d1_write >= (c.d1_read || 0) / L.d1_read ? 'schrijf' : 'lees';
+        const grens = plan === 'betaald' ? 'eigen ' + soort + 'grens per dag' : 'gratis ' + soort + 'limiet per dag';
         await alertOnce(env, 'd1|' + step + '|' + day, step === 'save'
-          ? { title: 'Spaarstand: database bijna vol voor vandaag', body: 'De database van je tracker heeft ' + pct + '% van zijn gratis daglimiet gebruikt. Tot middernacht UTC meet hij gewoon door, maar ververst hij minder vaak en wachten de marktgegevens.', url: '#status', tag: 'd1' }
-          : { title: 'Database op ' + pct + '% van de daglimiet', body: 'De database van je tracker heeft vandaag ' + pct + '% van zijn gratis leeslimiet gebruikt. Bij 85% gaat hij vanzelf in de spaarstand.', url: '#status', tag: 'd1' });
+          ? { title: 'Spaarstand: database bijna vol voor vandaag', body: 'De database van je tracker heeft ' + pct + '% van zijn ' + grens + ' gebruikt. Tot middernacht UTC meet hij gewoon door, maar ververst hij minder vaak en wachten de marktgegevens.', url: '#status', tag: 'd1' }
+          : { title: 'Database op ' + pct + '% van de daglimiet', body: 'De database van je tracker heeft vandaag ' + pct + '% van zijn ' + grens + ' gebruikt. Bij 85% gaat hij vanzelf in de spaarstand.', url: '#status', tag: 'd1' });
       }
     } catch (e) { /* niet erg */ }
   }
@@ -296,8 +310,8 @@ async function saveKey(env, name, value) {
   await setKv(env, 'mkt_planned', '');
 }
 
-// weeklyMail staat standaard uit: het weekoverzicht per e-mail is optioneel
-const FEATURE_DEFAULTS = { fx: true, inflation: true, sec: true, etfAuto: true, indices: true, weeklyMail: false, trading: false, openfigi: true, gdelt: true, congress: true, bedrijf: true };
+// weeklyMail staat standaard uit: het weekoverzicht per e-mail is optioneel. betaald: het Workers Paid-plan (CF_PLANS)
+const FEATURE_DEFAULTS = { fx: true, inflation: true, sec: true, etfAuto: true, indices: true, weeklyMail: false, trading: false, openfigi: true, gdelt: true, congress: true, bedrijf: true, betaald: false };
 async function featureFlags(env) {
   const s = await getSettings(env);
   return Object.assign({}, FEATURE_DEFAULTS, (s && s.features) || {});
@@ -531,7 +545,7 @@ async function getBig(env, key) {
 
 export {
   CALL_COUNTS, D1_SAVE_AT, ETF_RE, EVENTS_CRON, FEATURE_DEFAULTS, FMP_BASE, HOUR_MS, KEEP_INTRADAY_MS, KEY_NAMES, QUOTES,
-  QUOTES_MS, SAVE_BUILD_MS, SRC_BACKOFF_MIN, SYMBOL_MAP, TOTAL, TZ, bigStmts, cfShare, cfTrend, condHeaders, condOf,
+  QUOTES_MS, SAVE_BUILD_MS, SRC_BACKOFF_MIN, SYMBOL_MAP, TOTAL, TZ, bigStmts, cfLimits, cfPlan, cfShare, cfTrend, condHeaders, condOf,
   countedEnv, countingDb, dayOf, ensureIndexes, ensureSchema, featureFlags, featureStatus, fetch, flushCalls, getBig,
   getKv, histRoom, hourStart, isLive, isoLocal, kvMemoClear, kvMemoOf, marketHours, noteExtError, parts, saveKey, saveMode, setBig,
   setKv, shiftDay, srcBackup, srcDown, srcFail, srcHistState, srcOk, srcPause, srcState, tradingDay, usTradingDay,

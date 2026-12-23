@@ -356,9 +356,9 @@ function cfTrendHtml(T) {
   if (!T || !T.days || T.days.length < 2) return '<p class="small muted">De trend verschijnt na een paar dagen: de Worker bewaart het gebruik van de laatste 14 dagen.</p>';
   const fD2 = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
   const list = T.days.map((d) => ({ v: d.d1_read, tip: fD2.format(new Date(d.day + 'T12:00:00Z')) + ': ' + NI.format(d.d1_read) + ' gelezen rijen' }));
-  const avg = isNum(T.avg) ? NI.format(Math.round(T.avg)) + ' per dag (' + PCT0.format(T.avg / 5e6) + ' van de limiet)' : '';
+  const avg = isNum(T.avg) ? NI.format(Math.round(T.avg)) + ' per dag (' + PCT0.format(T.avg / (T.limit || 5e6)) + ' van de limiet)' : '';
   const fc = isNum(T.daysToLimit)
-    ? (T.daysToLimit <= 30 ? 'Bij deze groei zit je over ongeveer ' + T.daysToLimit + (T.daysToLimit === 1 ? ' dag' : ' dagen') + ' aan de daglimiet.' : 'Het gebruik groeit langzaam; bij deze groei duurt het nog ruim een maand voor je aan de limiet zit.')
+    ? (T.daysToLimit <= 30 ? 'Bij deze groei zit je over ongeveer ' + T.daysToLimit + (T.daysToLimit === 1 ? ' dag' : ' dagen') + ' aan de daggrens.' : 'Het gebruik groeit langzaam; bij deze groei duurt het nog ruim een maand voor je aan de limiet zit.')
     : 'Het gebruik groeit niet.';
   return '<p class="small" style="margin:10px 0 2px"><b>Gelezen rijen, laatste ' + T.days.length + ' dagen</b></p>' + bars(list) +
     '<p class="small ' + (isNum(T.daysToLimit) && T.daysToLimit <= 14 ? 'loss' : 'muted') + '">' + esc((avg ? 'Gemiddeld ' + avg + '. ' : '') + fc) + '</p>';
@@ -368,10 +368,14 @@ function cloudflareRow(B) {
   if (!list.length) return '';
   const worst = Math.max(...list.map((b) => b.pct || 0));
   const st = worst >= 0.9 ? '<span class="tag loss">Bijna op</span>' : worst >= 0.7 ? '<span class="tag">Let op</span>' : '<span class="tag gain">Ruim</span>';
-  return '<div class="link-row" data-link="cloudflare"><div class="link-h"><b>Cloudflare (je Worker en database)</b><span class="muted small">gratis abonnement</span>' + (B.saveMode ? '<span class="tag loss">Spaarstand</span>' : st) + '</div>' +
-    '<p class="small muted">De Worker en zijn database hebben eigen daglimieten, los van de bronnen hieronder. Ze tellen per dag in UTC: om 01:00 (in de zomer 02:00) begint een nieuwe dag. Bij 70% krijg je een melding; vanaf 85% gaat de Worker in de spaarstand: hij blijft meten, maar bouwt het overzicht hoogstens eens per half uur op, laat de marktgegevens tot na middernacht wachten en de site ververst minder vaak.</p>' +
+  const paid = B.plan === 'betaald';
+  return '<div class="link-row" data-link="cloudflare"><div class="link-h"><b>Cloudflare (je Worker en database)</b><span class="muted small">' + (paid ? 'betaald abonnement' : 'gratis abonnement') + '</span>' + (B.saveMode ? '<span class="tag loss">Spaarstand</span>' : st) + '</div>' +
+    '<p class="small muted">De Worker en zijn database hebben eigen ' + (paid ? 'daggrenzen (door de tracker gekozen, om extra kosten te voorkomen)' : 'daglimieten') + ', los van de bronnen hieronder. Ze tellen per dag in UTC: om 01:00 (in de zomer 02:00) begint een nieuwe dag. Bij 70% krijg je een melding; vanaf 85% gaat de Worker in de spaarstand: hij blijft meten, maar bouwt het overzicht hoogstens eens per half uur op, laat de marktgegevens tot na middernacht wachten en de site ververst minder vaak.</p>' +
     (B.saveMode ? '<p class="small loss">De spaarstand staat nu aan, tot middernacht UTC.</p>' : '') + cfTrendHtml(B.trend) +
     list.map((b) => '<p class="small" style="margin:8px 0 2px"><b>' + esc(b.name) + '</b></p>' + budgetMeter(b) + (b.note && (b.pct || 0) >= 0.7 ? '<p class="small muted">' + esc(b.note) + '</p>' : '')).join('') +
+    // Een Worker van vóór deze schakelaar stuurt geen plan mee
+    (B.plan ? '<label class="check small" style="margin-top:10px"><input type="checkbox" data-flag="betaald"' + (paid ? ' checked' : '') + '> Ik heb het betaalde Workers-plan</label>' +
+      '<p class="small muted">Zet dit alleen aan als je bij Cloudflare Workers Paid hebt. Op het gratis plan stopt de database bij 100.000 geschreven rijen, ook als dit aan staat.</p>' : '') +
     '</div>';
 }
 
@@ -455,6 +459,7 @@ $('links-body').addEventListener('change', async (e) => {
   if (!cb) return;
   try {
     linkState = (await workerCall('/api/features', { method: 'POST', body: JSON.stringify({ features: { [cb.dataset.flag]: cb.checked } }) })).features;
+    if (cb.dataset.flag === 'betaald') { renderLinks(cb.checked ? 'De tracker rekent nu met de ruimere grenzen van het betaalde plan.' : 'De tracker rekent weer met de gratis daglimieten.'); load(); return; }
     if (cb.checked) await afterLinkChange('Aangezet.'); else { renderLinks('Uitgezet.'); load(); }
   } catch (err) { const t = foutTekst('De schakelaar kon niet worden omgezet', err); renderLinks(t); toastErr(t); }
 });

@@ -2504,6 +2504,41 @@ await test('koershistorie: een dagbudget houdt schrijfruimte over voor metingen'
   }
 });
 
+await test('betaald plan: ruimere grenzen, standaard uit en zonder gevolgen voor andere schakelaars', async () => {
+  const T = WM._test, day = new Date().toISOString().slice(0, 10), oud = kv('settings'), cf = kv('cf_usage'), rij = kv('mkt_queue');
+  const zet = (features) => req('/api/features', { method: 'POST', body: { features } }).then(jsonOf).then((j) => { T.kvMemoClear(); return j.features; });
+  const fake = { prepare: () => ({ bind() { return this; }, all: async () => ({ results: [], meta: { rows_read: 1 } }), run: async () => ({ meta: {} }) }), batch: async () => [] };
+  const schrijf = (f, src) => f.budgets.cloudflare.find((x) => x.src === src).limit;
+  try {
+    setKv('settings', { features: { fx: false } });
+    setKv('cf_usage', { day, d1_write: 97590, w: { ext_prices: 90000 } });
+    assert.equal(await T.saveMode(env), true, 'gratis: 98% is spaarstand');
+    let f = await zet({ betaald: true });
+    assert.equal(f.flags.fx, false, 'andere schakelaars blijven staan');
+    assert.equal(f.budgets.plan, 'betaald');
+    assert.equal(f.budgets.saveMode, false);
+    assert.deepEqual([schrijf(f, 'd1_write'), schrijf(f, 'd1_read'), f.budgets.trend.limit], [1e6, 1e8, 1e8]);
+    assert.equal(await T.saveMode(env), false, 'dezelfde stand is op het betaalde plan geen spaarstand');
+    // Ook geen melding, en koershistorie gaat verder
+    await T.countingDb(fake).prepare('x').all(); await T.flushCalls(env);
+    assert.equal(JSON.parse(kv('cf_usage')).noted, undefined);
+    setKv('src_health', {}); setKv('tiingo_calls', {}); setKv('mkt_queue', ['eod2:PAIDA']);
+    routes = [[/api\.tiingo\.com\/tiingo\/daily\//, () => reply([{ date: '2026-11-13T00:00:00.000Z', close: 10, adjClose: 10 }])]];
+    await req('/api/market', { method: 'POST', env: Object.assign({}, env, { TIINGO_KEY: 'ti' }) });
+    assert.equal(DB.db.prepare("SELECT COUNT(*) AS n FROM ext_prices WHERE symbol = 'PAIDA'").get().n, 1);
+    // De eigen grens werkt wel: vanaf 85% van een miljoen
+    setKv('cf_usage', { day, d1_write: 860000 });
+    assert.equal(await T.saveMode(env), true);
+    // Terug naar gratis
+    setKv('cf_usage', { day, d1_write: 97590 });
+    f = await zet({ betaald: false });
+    assert.deepEqual([f.budgets.plan, schrijf(f, 'd1_write'), f.budgets.saveMode], ['gratis', 1e5, true]);
+  } finally {
+    DB.db.prepare("DELETE FROM ext_prices WHERE symbol = 'PAIDA'").run();
+    setKv('settings', oud || '{}'); setKv('cf_usage', cf || '{}'); setKv('mkt_queue', rij || '[]'); setKv('src_health', {}); setKv('tiingo_calls', {});
+  }
+});
+
 await test('spaarstand bij de D1-daglimiet en antwoorden zonder de gegevens te lezen', async () => {
   const T = WM._test;
   const day = new Date().toISOString().slice(0, 10);
@@ -2539,7 +2574,7 @@ await test('spaarstand bij de D1-daglimiet en antwoorden zonder de gegevens te l
   const r2 = await req('/api/data?part=core&split=1', { headers: { 'If-None-Match': tag }, env: e });
   assert.equal(r2.status, 304);
   const dataReads = seen.filter((q) => /SELECT value FROM kv/.test(q)).length;
-  assert.ok(dataReads <= 3, 'hooguit vingerafdrukken, spaarstand en schema gelezen (' + dataReads + ')');
+  assert.ok(dataReads <= 4, 'hooguit vingerafdrukken, spaarstand, het plan (alleen boven 85% van de gratis limiet) en schema gelezen (' + dataReads + ')');
   setKv('cf_usage', {});
 });
 
