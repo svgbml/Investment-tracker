@@ -129,8 +129,7 @@ Bovenaan staan de vijf die het meest opleveren voor het minste werk.
 
 ### 23. Cloudflare-build op PR-takken
 - Bij PR #23, #24, #26 en #27 faalt de check "Workers Builds" op de tak, terwijl hij op `main` slaagt en de tests lokaal slagen. Nakijken in het Cloudflare-dashboard (Workers → investment-tracker → Builds) wat er misgaat, bijvoorbeeld bij previews van takken die niet `main` zijn.
-- **Werk:** S zodra de log bekend is.
-- **Stand (v115):** via de GitHub API geeft de check alleen een link naar het build-log in het Cloudflare-dashboard, geen tekst. In dezelfde PR faalde ook de GitHub-check `check` (stylelint: een dubbele selector in `ontwerp.css`, opgelost in v115); de Cloudflare-build draait `node test/run.mjs && node test/contract.mjs` en die slagen lokaal. Wat Cloudflare zelf meldt, staat alleen in dat log.
+- **Gedaan:** volgens het buildlog draait Cloudflare op takken `npx wrangler preview`, en dat stopt als het blok `previews` in `worker/wrangler.toml` ontbreekt. Dat blok staat er nu in, zonder database en zonder geheimen, omdat het adres van een testversie openbaar is.
 
 ### 24. Vaste demodata voor schermvergelijking
 - De vergelijking van schermafbeeldingen tegenover `main` toont ook verschillen op pagina's die een PR niet raakt. Nagaan of de demo afhangt van de klok of van niet-vaste willekeur, en zo ja: een vaste datum en een vast startgetal in de demo, zodat alleen echte veranderingen opvallen.

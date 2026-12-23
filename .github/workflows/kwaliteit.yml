@@ -33,8 +33,11 @@ jobs:
       - name: Toegankelijkheid (axe-core)
         id: a11y
         continue-on-error: true
+        # shell: bash zet pipefail aan: zonder dat telt alleen tee en lijkt een crash geslaagd.
+        # 2>&1 zet de foutmelding ook in a11y.txt, en daarmee in de reactie.
+        shell: bash
         run: |
-          node tools/a11y.mjs --json a11y.json | tee a11y.txt
+          node tools/a11y.mjs --json a11y.json 2>&1 | tee a11y.txt
           echo 'samenvatting<<EOF' >> $GITHUB_OUTPUT
           tail -n 40 a11y.txt >> $GITHUB_OUTPUT
           echo 'EOF' >> $GITHUB_OUTPUT
@@ -73,15 +76,19 @@ jobs:
         if: always()
         continue-on-error: true
         uses: actions/github-script@v9
+        env:
+          A11Y_UITKOMST: ${{ steps.a11y.outcome }}
         with:
           script: |
             const fs = require('fs');
-            const lees = (f) => { try { return fs.readFileSync(f, 'utf8').trim(); } catch (e) { return '(niet gelukt)'; } };
+            const lees = (f) => { try { return fs.readFileSync(f, 'utf8').trim() || '(geen uitvoer)'; } catch (e) { return '(niet gelukt)'; } };
+            const a11yMislukt = process.env.A11Y_UITKOMST !== 'success';
             const body = [
               '<!-- kwaliteit -->',
               '### Toegankelijkheid en beeld',
               '',
               '**axe-core (WCAG 2.1 A en AA, voorbeeldweergave)**',
+              ...(a11yMislukt ? ['', '⚠️ **De controle is niet afgerond; dit is geen uitslag.** De uitvoer van het script:', ''] : []),
               '```',
               lees('a11y.txt').split('\n').slice(0, 40).join('\n'),
               '```',

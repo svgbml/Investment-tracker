@@ -25,7 +25,7 @@ const all = [];
 
 for (const size of ['desktop', 'telefoon']) {
   for (const theme of ['light', 'dark']) {
-    const { page, ctx } = await openSite(browser, base, { size, theme });
+    const { page, ctx } = await openSite(browser, base, { size, theme, bypassCSP: true });
     await page.addScriptTag({ path: axePath });
     for (const p of PAGES) {
       const sel = await gotoPage(page, size, p);
