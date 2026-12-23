@@ -1342,7 +1342,8 @@ body:has(#mshell input:not([type="checkbox"], [type="radio"], [type="range"], [t
 @media screen {
   :root[data-theme="dark"]:not([data-cb="1"]) :is(.op-heat .cell, .hm-c):is(.heat-g1, .heat-g2, .heat-l1, .heat-l2) { color: #E6E9EF; }
   :root[data-theme="dark"]:not([data-cb="1"]) :is(.op-heat .cell, .hm-c):is(.heat-g3, .heat-l3) { color: #14181F; }
-  :root:is([data-theme="dark"], [data-cb="1"]) .nk-brk { color: #14181F; }
+  /* In donker zijn --gain en --loss licht: tekst op zo'n vlak donker */
+  :root[data-theme="dark"] :is(.nk-brk, .pl-d.dividend), :root[data-theme="dark"] :is(.pillnav, .m-tabs) a[data-unread]::after { color: #14181F; }
 }
 .tx-why.stale .linklike { color: var(--accent-dark); }
 /* Velden zonder eigen opmaak: de browser maakt ze in donker grijs. :where, dus elke eigen regel gaat voor */
@@ -1350,3 +1351,5 @@ body:has(#mshell input:not([type="checkbox"], [type="radio"], [type="range"], [t
   min-height: 40px; max-width: 100%; padding: 0 12px; border: 1px solid var(--rule); border-radius: 10px; background-color: var(--surface); color: var(--ink); font: inherit;
 }
 .plan-inputs input::placeholder { color: var(--ink-2); opacity: 1; }
+/* Op papier altijd de lichte variant, ook als het scherm donker staat */
+@media print { :root[data-cb="1"][data-theme] { --gain: #1B66C4; --loss: #A35407; } }

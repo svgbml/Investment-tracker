@@ -1,5 +1,5 @@
 // Toegankelijkheidscontrole met axe-core op de voorbeeldweergave: elke pagina, licht en donker,
-// op bureaublad- en telefoonformaat. Voorlopig niet blokkerend (zie .github/workflows/kwaliteit.yml):
+// gewoon en kleurenblindvriendelijk, op bureaublad- en telefoonformaat. Voorlopig niet blokkerend (zie .github/workflows/kwaliteit.yml):
 // het geeft een lijst met bevindingen zodat ze stap voor stap opgelost kunnen worden.
 //
 // Draaien:  npm i --no-save axe-core && node tools/a11y.mjs
@@ -35,10 +35,12 @@ const { base, close } = await serveDocs();
 const browser = await chromium.launch({ args: ['--no-sandbox'] });
 const all = [];
 
-for (const size of ['desktop', 'telefoon']) {
-  for (const theme of ['light', 'dark']) {
+// Elk thema ook in de kleurenblindvriendelijke weergave, die eigen kleuren heeft. Vier groepen (formaat en thema) lopen tegelijk.
+await Promise.all(['desktop', 'telefoon'].flatMap((size) => ['light', 'dark'].map(async (theme) => {
+  for (const cb of [false, true]) {
+    const weergave = theme + (cb ? '-cb' : '');
     // Vaste klok: anders verschuiven de voorbeeldgegevens en verschilt de uitslag per keer
-    const { page, ctx } = await openSite(browser, base, { size, theme, bypassCSP: true, fixedTime: VAST_MOMENT });
+    const { page, ctx } = await openSite(browser, base, { size, theme, cb, bypassCSP: true, fixedTime: VAST_MOMENT });
     // Secties buiten beeld krijgen met content-visibility een geschatte hoogte. axe ziet ze dan over elkaar liggen en
     // meet contrast tegen de achtergrond van een andere sectie: voor de meting alles echt opmaken.
     await page.addStyleTag({ content: '* { content-visibility: visible !important; }' });
@@ -52,11 +54,11 @@ for (const size of ['desktop', 'telefoon']) {
         const r = await window.axe.run(s, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } });
         return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, n: v.nodes.length, waar: v.nodes.slice(0, 3).map((n) => n.target.join(' ')) }));
       }, sel);
-      res.forEach((v) => all.push(Object.assign({ size, theme, pagina: p.key }, v)));
+      res.forEach((v) => all.push(Object.assign({ size, theme: weergave, pagina: p.key }, v)));
     }
     await ctx.close();
   }
-}
+})));
 await browser.close();
 await close();
 
@@ -71,7 +73,7 @@ const RANK = { critical: 0, serious: 1, moderate: 2, minor: 3 };
 const list = [...per.values()].sort((a, b) => (RANK[a.impact] || 9) - (RANK[b.impact] || 9));
 if (jsonAt > 0 && process.argv[jsonAt + 1]) writeFileSync(process.argv[jsonAt + 1], JSON.stringify(list.map((o) => ({ ...o, waar: [...o.waar], pagina: [...o.pagina] })), null, 2) + '\n');
 
-console.log('Toegankelijkheid (axe-core, WCAG 2.1 A en AA) op ' + PAGES.length + ' pagina\'s, 2 formaten, 2 thema\'s:');
+console.log('Toegankelijkheid (axe-core, WCAG 2.1 A en AA) op ' + PAGES.length + ' pagina\'s, 2 formaten, 2 thema\'s, elk ook kleurenblindvriendelijk:');
 if (!list.length) console.log('Geen bevindingen.');
 list.forEach((o) => {
   console.log('  ' + String(o.impact || 'onbekend').padEnd(8) + ' ' + o.id + ': ' + o.help + ' (' + o.n + 'x, bijv. ' + [...o.waar].slice(0, 2).join(' | ') + ')');

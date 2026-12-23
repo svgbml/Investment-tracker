@@ -1007,7 +1007,7 @@ kbd { font: 600 12px/1 ui-monospace, monospace; padding: 3px 6px; border: 1px so
 :root[data-compact="1"] .grid, :root[data-compact="1"] .plan-grid { gap: 10px; }
 :root[data-compact="1"] .section-head { margin-top: 20px; }
 :root[data-big="1"] body { zoom: 1.12; }
-:root[data-cb="1"] { --gain: #1F6FD1; --loss: #D9822B; }
+:root[data-cb="1"] { --gain: #1B66C4; --loss: #A35407; }   /* als tekst minstens 4,5:1 op wit en de lichte vlakken */
 :root[data-cb="1"][data-theme="dark"] { --gain: #6AA8F5; --loss: #F2A45A; }
 :root[data-cb="1"] .heat-g1 { background: #D3E4F8 !important; } :root[data-cb="1"] .heat-g2 { background: #7EB0EA !important; } :root[data-cb="1"] .heat-g3 { background: #1F6FD1 !important; }
 :root[data-cb="1"] .heat-l1 { background: #F8E1C9 !important; } :root[data-cb="1"] .heat-l2 { background: #EDB27A !important; } :root[data-cb="1"] .heat-l3 { background: #D9822B !important; }

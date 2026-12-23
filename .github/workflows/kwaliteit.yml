@@ -2,7 +2,7 @@ name: Kwaliteit (toegankelijkheid en beeld)
 
 # Niet blokkerend: deze werkstroom houdt de publicatie nooit tegen (pages.yml roept alleen checks.yml aan).
 # Twee dingen bij elke pull request:
-#  - axe-core op alle pagina's van de voorbeeldweergave, licht en donker, bureaublad en telefoon;
+#  - axe-core op alle pagina's van de voorbeeldweergave, licht en donker (ook kleurenblindvriendelijk), bureaublad en telefoon;
 #  - schermafbeeldingen van deze tak naast die van main, met het aantal veranderde beeldpunten.
 # De uitkomst komt als reactie bij de pull request en als te downloaden bestanden.
 on:
