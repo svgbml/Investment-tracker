@@ -1,6 +1,6 @@
 // Investeringstracker – controle van de gegevens, één keer per dag: sluit de rekening (228), staat een onderdeel stil (229),
 // en wijken koersen af van een tweede bron (232). De uitkomst staat in kv 'controle' en op de site in ext2.controle.
-import { SYMBOL_MAP, featureFlags, getKv, isoLocal, parts, setKv, usTradingDay } from './kern.js';
+import { SYMBOL_MAP, cfLimits, cfPlan, featureFlags, getKv, isoLocal, parts, setKv, usTradingDay } from './kern.js';
 import { alertOnce, alertRules, pushSubs } from './meldingen.js';
 import { cashNowOf, r2 } from './meten.js';
 import { ordersCached } from './orders.js';
@@ -168,7 +168,7 @@ async function controleVeld(env) {
 // Voor de statuspagina (/api/status): verse tijden per onderdeel en wie vandaag en eerder de meeste rijen schreef (271)
 async function controleStatus(env) {
   const u = await lees(env, 'cf_usage', {}), hist = Object.entries(u.hist || {}).map(([d, x]) => [d, x.d1_write || 0, x.w || {}]);
-  return { delen: await onderdelen(env), schrijf: { dag: u.day || null, n: u.d1_write || 0, w: u.w || {}, hist } };
+  return { delen: await onderdelen(env), schrijf: { dag: u.day || null, n: u.d1_write || 0, w: u.w || {}, hist, plan: await cfPlan(env), limiet: (await cfLimits(env)).d1_write } };
 }
 
 export { controleRonde, controleStatus, controleVeld, onderdelen, rekOpnieuw, rekVolgende, sprongen };

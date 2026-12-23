@@ -81,6 +81,7 @@ document.addEventListener('change', async (e) => {
 // Per regel: onderdeel, wat je ziet, woorden om op te zoeken en eventueel het blok om naartoe te schuiven
 const SET_INDEX = [
   ['links', 'Koppelingen en sleutels', 'bronnen sleutel api trading 212 fmp finnhub sec edgar alpha vantage fred twelve data resend weekmail e-mail agenda ics kopen verkopen orders'],
+  ['links', 'Cloudflare-plan en daglimieten', 'cloudflare betaald gratis abonnement workers paid limiet spaarstand database rijen'],
   ['account', 'Toegangscode en adres van je Worker', 'token code worker adres url inloggen vergeten'],
   ['view', 'Thema, animaties en taal', 'thema licht donker amoled zwart automatisch beweging animaties taal engels duits frans'],
   ['view', 'Accentkleur', 'accent accentkleur kleur blauw groen paars oranje eigen kleur', 'accent-pick'],

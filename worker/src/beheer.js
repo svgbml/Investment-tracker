@@ -5,7 +5,7 @@ import {
 import { controleStatus, rekOpnieuw } from './controle.js';
 import { buildData, invalidateOrders, invalidateSeries } from './gegevens.js';
 import {
-  D1_SAVE_AT, FMP_BASE, HOUR_MS, KEY_NAMES, SRC_BACKOFF_MIN, cfShare, cfTrend, fetch, getBig, getKv, isLive, isoLocal,
+  D1_SAVE_AT, FMP_BASE, HOUR_MS, KEY_NAMES, SRC_BACKOFF_MIN, cfLimits, cfPlan, cfShare, cfTrend, fetch, getBig, getKv, isLive, isoLocal,
   kvMemoOf, parts, setKv, srcHistState, srcState, tradingDay, usTradingDay } from './kern.js';
 import { FMP_DAY_BUDGET } from './markt.js';
 import { alertOnce, pushDevices, pushSubs } from './meldingen.js';
@@ -293,12 +293,13 @@ async function r2Preview(env, key) {
 
 // ---------- Budget per bron (idee 152) ----------
 // 'own' is wat de Worker zelf per dag aanhoudt (lager dan de grens van de bron, als buffer).
-// Gratis limieten van Cloudflare zelf (per UTC-dag); de Worker telt mee via countingDb en fetch
+// Cloudflare zelf (per UTC-dag); de grenzen staan per plan in CF_PLANS en de Worker telt mee via countingDb en fetch
 const CF_BUDGETS = {
-  d1_read: { name: 'Database (D1): gelezen rijen', limit: 5e6, note: 'Daarboven weigert de database tot middernacht UTC; de site toont dan de laatst bewaarde stand.' },
-  d1_write: { name: 'Database (D1): geschreven rijen', limit: 1e5, note: 'Daarboven worden metingen pas na middernacht UTC weer bewaard.' },
-  worker_req: { name: 'Worker: verzoeken van de site', limit: 1e5, note: 'Verzoeken van je apparaten; de metingen om de 10 minuten tellen hier niet mee.' },
+  d1_read: { name: 'Database (D1): gelezen rijen', note: 'Daarboven weigert de database tot middernacht UTC; de site toont dan de laatst bewaarde stand.' },
+  d1_write: { name: 'Database (D1): geschreven rijen', note: 'Daarboven worden metingen pas na middernacht UTC weer bewaard.' },
+  worker_req: { name: 'Worker: verzoeken van de site', note: 'Verzoeken van je apparaten; de metingen om de 10 minuten tellen hier niet mee.' },
 };
+const CF_PAID_NOTE = 'Dit is een eigen grens van de tracker, ruim onder wat maandelijks in het betaalde plan zit. Cloudflare weigert hier niets, maar boven het inbegrepen verbruik betaal je extra.';
 // Een functie: de getallen komen uit andere modules en bestaan pas na het laden
 const srcBudgets = () => ({
   fmp: { name: 'Financial Modeling Prep', limit: 250, per: 'dag', own: FMP_DAY_BUDGET },
@@ -328,11 +329,12 @@ async function budgetInfo(env) {
   try { cf = JSON.parse((await getKv(env, 'cf_usage')) || '{}'); } catch (e) { cf = {}; }
   const cfDay = new Date().toISOString().slice(0, 10);
   const cfNow = cf.day === cfDay ? cf : {};
+  const plan = await cfPlan(env), L = await cfLimits(env);
   const cloud = Object.entries(CF_BUDGETS).map(([src, b]) => {
     const used = Number(cfNow[src] || 0);
-    return { src, name: b.name, used, limit: b.limit, per: 'dag', utc: true, cloudflare: true, pct: Math.min(1, used / b.limit), note: b.note };
+    return { src, name: b.name, used, limit: L[src], per: 'dag', utc: true, cloudflare: true, pct: Math.min(1, used / L[src]), note: plan === 'betaald' ? CF_PAID_NOTE : b.note };
   });
-  return { day, cfDay, cloudflare: cloud, saveMode: cfShare(cfNow) >= D1_SAVE_AT, trend: cfTrend(cf), sources: Object.entries(srcBudgets()).map(([src, b]) => {
+  return { day, cfDay, cloudflare: cloud, plan, saveMode: cfShare(cfNow, L) >= D1_SAVE_AT, trend: cfTrend(cf, L), sources: Object.entries(srcBudgets()).map(([src, b]) => {
     let used = Number(today[src] || 0);
     // De eigen teller is de waarheid voor de dagbudgetten: die telt ook verzoeken van vóór vandaag mee als de dag gelijk is
     if (src === 'fmp' && fmpC && fmpC.day === day) used = Math.max(used, Number(fmpC.n) || 0);
