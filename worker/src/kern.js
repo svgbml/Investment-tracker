@@ -113,6 +113,16 @@ async function cfToday(env) {
 // Spaarstand: vanaf 85% van de daglimiet tot middernacht UTC. Metingen gaan door; opbouwen gaat langzamer,
 // marktgegevens wachten en de site ververst minder vaak.
 async function saveMode(env) { return cfShare(await cfToday(env)) >= D1_SAVE_AT; }
+// Dagbudget voor koershistorie. Een nieuw aandeel krijgt een jaar aan slotkoersen: hoogstens 300 dagen, en elke dag telt
+// voor drie geschreven rijen (de tabel en twee indexen). Veel nieuwe aandelen tegelijk (volglijst, pies, vergelijkbare
+// bedrijven) vulden zo 's ochtends al de daglimiet, en dan worden metingen niet meer bewaard. Geeft het aantal aandelen dat
+// vandaag (UTC) nog past; vanaf HIST_STOP_AT van de daglimiet geen enkel, wie er ook schreef.
+const HIST_DAY_ROWS = 30000, HIST_SYM_ROWS = 900, HIST_STOP_AT = 0.5;
+async function histRoom(env) {
+  const c = await cfToday(env), nu = (k) => CALL_COUNTS.get(k) || 0;   // nu: deze aanroep, nog niet weggeschreven
+  const px = (Number((c.w || {}).ext_prices) || 0) + nu('w|ext_prices'), all = (Number(c.d1_write) || 0) + nu('d1_write');
+  return Math.max(0, Math.floor(Math.min(HIST_DAY_ROWS - px, D1_WRITE_LIMIT * HIST_STOP_AT - all) / HIST_SYM_ROWS));
+}
 
 const grootste = (w) => Object.entries(w || {}).sort((a, b) => b[1] - a[1]);
 // Schrijf de tellingen van deze aanroep weg (één schrijfactie), per dag, 14 dagen bewaard
@@ -523,7 +533,7 @@ export {
   CALL_COUNTS, D1_SAVE_AT, ETF_RE, EVENTS_CRON, FEATURE_DEFAULTS, FMP_BASE, HOUR_MS, KEEP_INTRADAY_MS, KEY_NAMES, QUOTES,
   QUOTES_MS, SAVE_BUILD_MS, SRC_BACKOFF_MIN, SYMBOL_MAP, TOTAL, TZ, bigStmts, cfShare, cfTrend, condHeaders, condOf,
   countedEnv, countingDb, dayOf, ensureIndexes, ensureSchema, featureFlags, featureStatus, fetch, flushCalls, getBig,
-  getKv, hourStart, isLive, isoLocal, kvMemoClear, kvMemoOf, marketHours, noteExtError, parts, saveKey, saveMode, setBig,
+  getKv, histRoom, hourStart, isLive, isoLocal, kvMemoClear, kvMemoOf, marketHours, noteExtError, parts, saveKey, saveMode, setBig,
   setKv, shiftDay, srcBackup, srcDown, srcFail, srcHistState, srcOk, srcPause, srcState, tradingDay, usTradingDay,
   weekdayOf, withKeys,
 };

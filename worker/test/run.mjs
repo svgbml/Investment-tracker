@@ -2469,6 +2469,41 @@ await test('reserves bij een limiet: minuutlimiet kort, vergelijkbare bedrijven 
   setKv('src_health', {});
 });
 
+await test('koershistorie: een dagbudget houdt schrijfruimte over voor metingen', async () => {
+  const day = new Date().toISOString().slice(0, 10), oud = kv('cf_usage'), oudeRij = kv('mkt_queue');
+  const e = Object.assign({}, env, { TIINGO_KEY: 'ti' });
+  const syms = ['BUDA', 'BUDB', 'BUDC'];
+  const n = (s) => DB.db.prepare('SELECT COUNT(*) AS n FROM ext_prices WHERE symbol = ?').get(s).n;
+  const rij = () => JSON.parse(kv('mkt_queue'));
+  const haal = () => { calls = []; routes = [[/api\.tiingo\.com\/tiingo\/daily\//, () => reply([{ date: '2026-11-13T00:00:00.000Z', close: 10, adjClose: 10 }])]]; return req('/api/market', { method: 'POST', env: e }).then(jsonOf); };
+  const klaar = (gebruik, q) => { setKv('src_health', {}); setKv('tiingo_calls', {}); setKv('cf_usage', Object.assign({ day }, gebruik)); setKv('mkt_queue', q); };
+  try {
+    // Ruimte voor precies één aandeel: de rest blijft in de rij, ander werk gaat door
+    klaar({ d1_write: 28500, w: { ext_prices: 28500 } }, [...syms.map((s) => 'eod2:' + s), 'onbekend']);
+    await haal();
+    assert.deepEqual(syms.map(n), [1, 0, 0]);
+    assert.deepEqual(rij(), ['eod2:BUDB', 'eod2:BUDC']);
+    // Budget op en alleen nog historie in de rij: geen verzoek en niets geschreven
+    klaar({ d1_write: 30000, w: { ext_prices: 30000 } }, ['eod2:BUDB', 'eod2:BUDC']);
+    const r = await haal();
+    assert.match(r.message, /2 aandelen wacht op het dagbudget/);
+    assert.ok(!calls.some((c) => /tiingo/.test(c.url)));
+    assert.equal(rij().length, 2);
+    // Ook als iets anders de helft van de daglimiet al opmaakte
+    klaar({ d1_write: 50000, w: { hours: 50000 } }, ['eod2:BUDB']);
+    await haal();
+    assert.equal(n('BUDB'), 0);
+    // De telling van gisteren telt niet: na middernacht UTC gaat de rij verder
+    klaar({ day: '2000-01-01', d1_write: 99000, w: { ext_prices: 90000 } }, ['eod2:BUDB', 'eod2:BUDC']);
+    await haal();
+    assert.deepEqual(syms.map(n), [1, 1, 1]);
+    assert.deepEqual(rij(), []);
+  } finally {
+    syms.forEach((s) => DB.db.prepare('DELETE FROM ext_prices WHERE symbol = ?').run(s));
+    setKv('src_health', {}); setKv('tiingo_calls', {}); setKv('cf_usage', oud || '{}'); setKv('mkt_queue', oudeRij || '[]');
+  }
+});
+
 await test('spaarstand bij de D1-daglimiet en antwoorden zonder de gegevens te lezen', async () => {
   const T = WM._test;
   const day = new Date().toISOString().slice(0, 10);
