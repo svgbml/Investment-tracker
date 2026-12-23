@@ -46,8 +46,8 @@ function demoHealth() {
     budgets: { day: nlDay(), trend: (() => {
       // Voorbeeld: langzaam groeiend gebruik over 14 dagen
       const days = Array.from({ length: 14 }, (_, i) => ({ day: new Date(now - (14 - i) * 24 * HOUR).toISOString().slice(0, 10), d1_read: Math.round(300000 + i * 9000 + (i % 3) * 15000) }));
-      return { days, avg: days.slice(-7).reduce((a, d) => a + d.d1_read, 0) / 7, growth: 9000, daysToLimit: 512 };
-    })(), cloudflare: [
+      return { days, avg: days.slice(-7).reduce((a, d) => a + d.d1_read, 0) / 7, growth: 9000, daysToLimit: 512, limit: 5e6 };
+    })(), plan: 'gratis', cloudflare: [
       { src: 'd1_read', name: 'Database (D1): gelezen rijen', used: 1840000, limit: 5e6, per: 'dag', utc: true, pct: 0.368, note: '' },
       { src: 'd1_write', name: 'Database (D1): geschreven rijen', used: 6200, limit: 1e5, per: 'dag', utc: true, pct: 0.062, note: '' },
       { src: 'worker_req', name: 'Worker: verzoeken van de site', used: 410, limit: 1e5, per: 'dag', utc: true, pct: 0.0041, note: '' },
