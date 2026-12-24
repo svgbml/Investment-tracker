@@ -847,7 +847,7 @@ DEMO_ADD.push((d) => {
     delen: [['Metingen van je posities', uur(0.1)], ['Orders en stortingen', dag(0)], ['Weekmeting', dag(3)], ['Agenda met kwartaalcijfers en dividend', uur(5)], ['Marktkoersen', dag(1)], ['Onderzoek per aandeel', uur(9)], ['Wisselkoersen', uur(9)],
       ['Pies van Trading 212', uur(9)], ['Samenstelling van indexfondsen', dag(38), true], ['Reservekopie', dag(0)]].map(([naam, op, laat]) => ({ naam, op, laat: !!laat })),
     schrijf: { dag: dag(0), n: 41230, w: { intraday: 19840, 'kv:data_core': 5310, hours: 4920, 'kv:cf_usage': 3880, ext_prices: 3100, 'kv:rs_': 1460, 'kv:market_cache': 1220, days: 640, 'kv:src_hist': 410 },
-      hist: Array.from({ length: 9 }, (_, i) => [dag(9 - i), [52100, 54800, 18200, 12400, 55900, 57300, 53600, 56100, 54400][i], { intraday: 26000 }]) },
+      hist: Array.from({ length: 9 }, (_, i) => [dag(9 - i), [52100, 54800, 18200, 12400, 55900, 57300, 53600, 56100, 54400][i], { intraday: 26000 }]), plan: 'gratis', limiet: 1e5 },
   };
   if (d.ext2.f13) d.ext2.f13.updated = dag(12);   // ouder dan verwacht: het bolletje achter de kop
 });

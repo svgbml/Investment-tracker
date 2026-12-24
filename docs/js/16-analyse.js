@@ -949,10 +949,26 @@ document.addEventListener('change', async (e) => {
 });
 
 // ---------- Box 3: nu (forfaitair) tegenover werkelijk rendement ----------
-// Bedragen zijn instelbaar: de wet verandert elk jaar en het nieuwe stelsel is nog een wetsvoorstel.
-function box3Params() {
-  const P = userPrefs().box3 || {};
-  return { forfait: isNum(P.forfait) ? P.forfait : 6.0, hv: isNum(P.hv) ? P.hv : 57684, tarief: isNum(P.tarief) ? P.tarief : 36, hvRes: isNum(P.hvRes) ? P.hvRes : 1800 };
+// Per belastingjaar: heffingsvrij vermogen per persoon, forfait voor overige bezittingen en tarief. Een jaar zonder regel
+// neemt het dichtstbijzijnde jaar. Nieuw jaar: hier een regel erbij. Bronnen: Belastingdienst (2025), SRA (2026); 2027 is
+// voorlopig (inflatiecorrectie 1,5548% uit de derde nota van wijziging en het forfait van de voorlopige aanslag).
+const BOX3_JAAR = {
+  2025: { hv: 57684, forfait: 5.88, tarief: 36 },
+  2026: { hv: 59357, forfait: 6, tarief: 36 },
+  2027: { hv: 60280, forfait: 6.38, tarief: 36 },
+};
+const BOX3_VOORLOPIG = 2027;
+// Tot v127 golden bewaarde bedragen voor alle jaren (prefs.box3.hv …) en gingen de standaardwaarden mee. Alleen wat
+// daarvan afwijkt is een eigen keuze. Nu staan eigen bedragen per jaar in prefs.box3.jaar.
+const BOX3_OUD = { forfait: 6, hv: 57684, tarief: 36, hvRes: 1800 };
+function box3Std(Y) {
+  const ys = Object.keys(BOX3_JAAR).map(Number);
+  return Object.assign({ hvRes: 1800 }, BOX3_JAAR[Math.min(Math.max(Y, Math.min(...ys)), Math.max(...ys))]);
+}
+function box3Params(Y = new Date().getFullYear()) {
+  const P = userPrefs().box3 || {}, std = box3Std(Y), own = P.jaar && P.jaar[Y];
+  const pick = (k) => (own ? (isNum(own[k]) ? own[k] : std[k]) : isNum(P[k]) && P[k] !== BOX3_OUD[k] ? P[k] : std[k]);
+  return { forfait: pick('forfait'), hv: pick('hv'), tarief: pick('tarief'), hvRes: pick('hvRes') };
 }
 function box3Compare(Y) {
   const a = new Date(Y, 0, 1).getTime(), b = new Date(Y + 1, 0, 1).getTime();
@@ -964,7 +980,7 @@ function box3Compare(Y) {
   const dep = sum(M.weeksNow.filter((w) => w.t > a && w.t <= b && isNum(w.newDeposits)).map((w) => w.newDeposits));
   if (!isNum(start) || !isNum(end)) return null;
   const actual = end - start - dep;
-  const p = box3Params(), k = anState.b3Partner ? 2 : 1;
+  const p = box3Params(Y), k = anState.b3Partner ? 2 : 1;
   const nowTax = Math.max(0, start - p.hv * k) * p.forfait / 100 * p.tarief / 100;
   const newTax = Math.max(0, actual - p.hvRes * k) * p.tarief / 100;
   return { Y, start, end, dep, actual, nowTax, newTax, p, partial: b > Date.now() };
@@ -973,7 +989,7 @@ function box3NewTile() {
   const ys = box3Years().slice(0, 3);
   const Y = anState.b3Year && ys.includes(anState.b3Year) ? anState.b3Year : ys[0];
   const B = box3Compare(Y);
-  const p = box3Params();
+  const p = box3Params(Y);
   const scen = [-0.1, 0, 0.07, 0.15].map((r) => {
     const v = M.accountNow || 0, k = anState.b3Partner ? 2 : 1;
     return [r, Math.max(0, v - p.hv * k) * p.forfait / 100 * p.tarief / 100, Math.max(0, v * r - p.hvRes * k) * p.tarief / 100];
@@ -981,18 +997,18 @@ function box3NewTile() {
   return '<section class="tile pad full"><div class="plan-head"><h3>' + trm('Box 3: nu tegenover werkelijk rendement', 'box3') + '</h3>' + segX('anB3Year', ys.map((y) => [String(y), String(y)]), String(Y), 'Jaar') + '</div>' +
     '<label class="check small"><input type="checkbox" data-b3-partner' + (anState.b3Partner ? ' checked' : '') + '> Met fiscale partner (vrijstellingen dubbel)</label>' +
     (B ? '<div class="scen-res" style="margin-top:8px"><div><span class="muted small">Huidig stelsel (forfaitair)</span><b class="v big">' + esc(eur(B.nowTax)) + '</b><span class="muted small">' + esc(N2.format(p.forfait) + '% fictief rendement op ' + eur(B.start)) + '</span></div>' +
-      '<div><span class="muted small">Werkelijk rendement (voorstel)</span><b class="v big">' + esc(eur(B.newTax)) + '</b><span class="muted small">' + esc(p.tarief + '% over ' + seur(B.actual) + (B.partial ? ' tot nu' : '')) + '</span></div>' +
+      '<div><span class="muted small">Werkelijk rendement (vanaf 2028)</span><b class="v big">' + esc(eur(B.newTax)) + '</b><span class="muted small">' + esc(p.tarief + '% over ' + seur(B.actual) + (B.partial ? ' tot nu' : '')) + '</span></div>' +
       '<div><span class="muted small">Verschil</span><b class="v big ' + tone(B.nowTax - B.newTax) + '">' + esc(seur(B.nowTax - B.newTax)) + '</b><span class="muted small">' + esc(B.newTax < B.nowTax ? 'nieuw stelsel goedkoper' : B.newTax > B.nowTax ? 'nieuw stelsel duurder' : 'gelijk') + '</span></div></div>'
       : '<p class="muted" style="margin-top:8px">Voor ' + Y + ' ontbreekt de stand op 1 januari of aan het eind van het jaar.</p>') +
     '<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Als je rendement in een jaar is</th><th class="num">Huidig stelsel</th><th class="num">Werkelijk rendement</th></tr></thead><tbody>' +
     scen.map(([r, a, b]) => '<tr><td>' + esc(spct1(r)) + '</td><td class="num">' + esc(eur(a)) + '</td><td class="num">' + esc(eur(b)) + '</td></tr>').join('') + '</tbody></table></div>' +
-    '<details class="acct" style="margin-top:8px"><summary><b>Bedragen aanpassen</b><span></span><span></span></summary><div class="plan-inputs" style="padding:8px 0">' +
+    '<details class="acct" style="margin-top:8px"><summary><b>Bedragen voor ' + Y + ' aanpassen</b><span></span><span></span></summary><div class="plan-inputs" style="padding:8px 0">' +
     '<label>Forfaitair rendement<span class="eur-in"><input type="number" step="0.01" data-b3="forfait" value="' + p.forfait + '">%</span></label>' +
     '<label>Heffingsvrij vermogen<span class="eur-in">€<input type="number" step="1" data-b3="hv" value="' + p.hv + '"></span></label>' +
     '<label>Tarief<span class="eur-in"><input type="number" step="0.5" data-b3="tarief" value="' + p.tarief + '">%</span></label>' +
     '<label>Heffingsvrij resultaat (nieuw)<span class="eur-in">€<input type="number" step="1" data-b3="hvRes" value="' + p.hvRes + '"></span></label>' +
-    '<button type="button" class="btn ghost" data-b3-save>Bewaren</button></div></details>' +
-    '<p class="sub" style="margin-top:8px">Alleen je Trading 212-account; je andere spaargeld en beleggingen tellen in box 3 ook mee. Het stelsel met werkelijk rendement is een wetsvoorstel (beoogd vanaf 2028) en de bedragen kunnen nog veranderen; controleer de actuele cijfers bij de Belastingdienst. Is je werkelijke rendement nu al lager dan het forfaitaire, dan kun je dat met de tegenbewijsregeling aantonen. Geen belastingadvies.</p></section>';
+    '<button type="button" class="btn ghost" data-b3-save="' + Y + '">Bewaren</button></div></details>' +
+    '<p class="sub" style="margin-top:8px">Alleen je Trading 212-account; je andere spaargeld en beleggingen tellen in box 3 ook mee. ' + (Y >= BOX3_VOORLOPIG ? 'De bedragen voor ' + Y + ' zijn voorlopig. ' : '') + 'De Eerste Kamer nam het stelsel met werkelijk rendement op 15 december 2026 aan; het gaat volgens de planning in op 1 januari 2028. De bedragen daarvoor zijn een aanname en kunnen nog veranderen; controleer de actuele cijfers bij de Belastingdienst. Is je werkelijke rendement nu al lager dan het forfaitaire, dan kun je dat met de tegenbewijsregeling aantonen. Geen belastingadvies.</p></section>';
 }
 document.addEventListener('change', (e) => {
   const el = e.target.closest && e.target.closest('[data-b3-partner]');
@@ -1001,9 +1017,11 @@ document.addEventListener('change', (e) => {
 document.addEventListener('click', async (e) => {
   const b = e.target.closest && e.target.closest('[data-b3-save]');
   if (!b) return;
-  const box = b.closest('.tile'), o = {};
-  box.querySelectorAll('[data-b3]').forEach((i) => { const v = Number(i.value); if (isFinite(v) && v >= 0) o[i.dataset.b3] = v; });
-  try { await savePrefs({ box3: o }); refresh('plan'); } catch (err) { /* blijft */ }
+  const box = b.closest('.tile'), Y = Number(b.dataset.b3Save), std = box3Std(Y), o = {};
+  // Alleen wat afwijkt bewaren, zodat een latere correctie van de standaardbedragen gewoon doorkomt
+  box.querySelectorAll('[data-b3]').forEach((i) => { const v = Number(i.value); if (i.value !== '' && isFinite(v) && v >= 0 && v !== std[i.dataset.b3]) o[i.dataset.b3] = v; });
+  const was = userPrefs().box3 || {};
+  try { await savePrefs({ box3: Object.assign({}, was, { jaar: Object.assign({}, was.jaar, { [Y]: o }) }) }); refresh('plan'); } catch (err) { /* blijft */ }
 });
 
 // Keuzeknoppen (segX) van deze pagina

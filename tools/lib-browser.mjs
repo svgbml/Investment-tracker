@@ -68,9 +68,11 @@ export const PAGES = [
 ];
 
 // Een pagina openen met voorbeeldgegevens. Geeft de pagina terug plus de verzamelde fouten uit de console.
-export async function openSite(browser, base, { size = 'desktop', theme = 'light', query = '?demo', hash = '', motion = 'off', fixedTime = null, alles = false } = {}) {
+// bypassCSP zet de Content Security Policy van de site uit; alleen voor a11y.mjs, dat axe-core in de pagina laadt.
+// De andere controles laten hem aan, zodat een overtreding van de site zelf daar opvalt.
+export async function openSite(browser, base, { size = 'desktop', theme = 'light', query = '?demo', hash = '', motion = 'off', fixedTime = null, alles = false, bypassCSP = false, cb = false } = {}) {
   const dim = SIZES[size] || SIZES.desktop;
-  const ctx = await browser.newContext({ viewport: { width: dim.width, height: dim.height }, deviceScaleFactor: 1, isMobile: dim.isMobile, hasTouch: dim.isMobile, locale: 'nl-NL', timezoneId: 'Europe/Amsterdam', colorScheme: theme === 'dark' ? 'dark' : 'light' });
+  const ctx = await browser.newContext({ bypassCSP, viewport: { width: dim.width, height: dim.height }, deviceScaleFactor: 1, isMobile: dim.isMobile, hasTouch: dim.isMobile, locale: 'nl-NL', timezoneId: 'Europe/Amsterdam', colorScheme: theme === 'dark' ? 'dark' : 'light' });
   const errors = [];
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push({ type: m.type(), text: m.text() }); });
@@ -91,6 +93,8 @@ export async function openSite(browser, base, { size = 'desktop', theme = 'light
   await page.addInitScript(([t, m]) => {
     try { localStorage.setItem('tracker.theme', t); localStorage.setItem('tracker.motion', m); } catch (e) { /* niets */ }
   }, [theme, motion]);
+  // Kleurenblindvriendelijke weergave (blauw en oranje)
+  if (cb) await page.addInitScript(() => { try { localStorage.setItem('tracker.cb', '1'); } catch (e) { /* niets */ } });
   if (alles) await page.addInitScript(() => { try { localStorage.setItem('tracker.anMore', '*'); } catch (e) { /* niets */ } });
   await page.goto(base + '/index.html' + query + hash, { waitUntil: 'load' });
   // Wachten tot de site de voorbeeldgegevens heeft getekend

@@ -8,7 +8,7 @@ Deze Worker doet hetzelfde als het Apps Script, maar zonder Google Sheet:
 - elke zaterdag rond 09:00 een weeksnapshot: accountwaarde, netto stortingen, cash en kostprijs;
 - de gegevens via `/api/data` aan de website leveren, alleen met je toegangscode.
 
-De gegevens staan in een eigen Cloudflare D1-database. Het gratis abonnement staat 5 miljoen gelezen en 100.000 geschreven rijen per dag (UTC) toe; D1 telt elke rij die een query doorloopt. De Worker leest daarom via indexen en bewaart wat zelden verandert (marktgegevens, databasegrootte), en telt het werkelijke gebruik mee (`cf_usage` in `kv`), zichtbaar bij Instellingen > Koppelingen. Je Trading 212-sleutel en je toegangscode staan als geheimen bij Cloudflare, niet in deze repository.
+De gegevens staan in een eigen Cloudflare D1-database. Het gratis abonnement staat 5 miljoen gelezen en 100.000 geschreven rijen per dag (UTC) toe (heb je Workers Paid, zet dan bij Koppelingen de schakelaar voor het betaalde plan aan; de tracker houdt dan eigen, ruimere grenzen aan, zie `CF_PLANS` in `src/kern.js`); D1 telt elke rij die een query doorloopt. De Worker leest daarom via indexen en bewaart wat zelden verandert (marktgegevens, databasegrootte), en telt het werkelijke gebruik mee (`cf_usage` in `kv`), zichtbaar bij Instellingen > Koppelingen. Je Trading 212-sleutel en je toegangscode staan als geheimen bij Cloudflare, niet in deze repository.
 
 ## Installeren
 
@@ -169,6 +169,7 @@ Na de agenda zet de Worker elke ochtend taken klaar die hij buiten de handelsure
 - **Weekmail** (optioneel): zaterdag na de weeksnapshot, via Resend (`RESEND_KEY`, `MAIL_TO`, optioneel `MAIL_FROM`). Zonder eigen domein mailt Resend alleen naar het adres van je Resend-account. `settings.mailAmounts = false` stuurt alleen procenten.
 - **Opruimen**: op de eerste dagelijkse cron van elke maand verdwijnen uurregels ouder dan 400 dagen en koersen en sectordagen ouder dan 420 dagen. Dagregels, weken, posities en orders blijven.
 - **Tests**: `npm test` (of `node test/run.mjs`) test de Worker met nep-API's en een database in het geheugen; Cloudflare draait ze vóór elke deploy (`[build]` in `wrangler.toml`).
+- **Testversies van takken**: bij een tak buiten `main` draait Cloudflare `npx wrangler preview` met het blok `previews` uit `wrangler.toml`. Zo'n testversie heeft een openbaar adres en krijgt daarom geen database en geen geheimen: hij weigert elk verzoek (401) en laat alleen zien dat de Worker bouwt, de tests slagen en het uploaden lukt.
 - **Contracttests**: `node test/contract.mjs` voert de Worker bewaarde voorbeeldantwoorden van Trading 212, Finnhub, FMP, Alpha Vantage, Tiingo, Polygon, Marketaux, de SEC, OpenFIGI en GDELT (`test/fixtures/`, verzonnen getallen, geen sleutels) en controleert of hij elk veld nog goed leest. Verandert een bron de naam van een veld, dan valt deze test om in plaats van dat de site stilletjes lege tegels toont.
 - **Volglijst**: symbolen uit `settings.watchlist` (maximaal 20) krijgen dezelfde gegevens als je posities: profiel, koersen, agenda en Finnhub/SEC.
 

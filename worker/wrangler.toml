@@ -19,6 +19,13 @@ enabled = true
 T212_BASE = "https://live.trading212.com"
 ALLOWED_ORIGIN = "https://svgbml.github.io"
 
+# Testversies van takken buiten main (`wrangler preview`, elke pull request). Dit blok is verplicht, anders faalt de build.
+# Bewust zonder database en zonder geheimen: het adres van een testversie is openbaar en mag niet bij de echte gegevens.
+# De testversie laat dus zien dat de Worker bouwt, de tests slagen en het uploaden lukt; gegevens geeft hij niet.
+[previews.vars]
+T212_BASE = "https://demo.trading212.com"
+ALLOWED_ORIGIN = "https://svgbml.github.io"
+
 # Geheimen (niet in dit bestand!), instellen met:
 #   npx wrangler secret put T212_KEY
 #   npx wrangler secret put T212_SECRET

@@ -1231,6 +1231,44 @@ await test('onmogelijke waarden worden geweigerd en vastgelegd (idee 148)', asyn
   routes = [];
 });
 
+await test('echte koerssprong: na een uur met dezelfde nieuwe koers telt de positie weer mee', async () => {
+  const T = WM._test, MIN = 60e3, t0 = Date.parse('2026-12-10T09:00:00Z');
+  const rij = (price) => [{ ticker: 'BIO', name: 'Bio nv', price, qty: 10, value: price * 10 }];
+  // Zoals tick(): een geweigerde positie houdt zijn vorige gegevens, plus de koers waarover getwijfeld wordt
+  const reeks = (prijzen, stap) => {
+    let prev = { BIO: { price: 100, qty: 10 } };
+    return prijzen.map((px, i) => {
+      const chk = T.checkPositions(rij(px), prev, t0 + i * stap);
+      prev = chk.rows.length ? { BIO: { price: px, qty: 10 } } : T.keepRejected({}, prev, chk.bad);
+      return chk.rows.length;
+    });
+  };
+  assert.deepEqual(reeks([15, 15, 16, 15, 14, 15, 15, 15], 10 * MIN), [0, 0, 0, 0, 0, 0, 1, 1], 'na een uur aanvaard');
+  assert.deepEqual(reeks([15, 100, 101], 10 * MIN), [0, 1, 1], 'een losse uitschieter blijft geweigerd');
+  assert.deepEqual(reeks([15, 900, 15, 900, 15, 900, 15, 900], 10 * MIN), [0, 0, 0, 0, 0, 0, 0, 0], 'een koers die alle kanten op gaat blijft geweigerd');
+  assert.deepEqual(reeks([15, 15, 15, 15], MIN), [0, 0, 0, 0], 'een paar keer snel achter elkaar meten is geen bevestiging');
+  assert.deepEqual(reeks([15, 15], 3 * 24 * 60 * MIN), [0, 0], 'twee metingen zijn te weinig, ook met dagen ertussen');
+  // Via echte metingen: het totaal klopt weer
+  const bio = { instrument: { ticker: 'BIO_US_EQ', name: 'Bio', currency: 'USD', isin: 'US000000BIO1' }, quantity: 10, currentPrice: 15, averagePricePaid: 90, walletImpact: { currentValue: 150, unrealizedProfitLoss: -750, totalCost: 900, fxImpact: 0 } };
+  const rt = t212Routes();
+  rt[0] = [/t212\.test\/api\/v0\/equity\/positions/, () => reply([bio])];
+  const oud = kv('pos_extra');
+  setKv('pos_extra', { BIO: { price: 100, qty: 10, isin: 'US000000BIO1' } });
+  routes = rt;
+  assert.match((await jsonOf(await req('/api/run', { method: 'POST' }))).message, /afwijkende waarde/);
+  const pe = JSON.parse(kv('pos_extra'));
+  assert.equal(pe.BIO.price, 100, 'de oude koers blijft de maatstaf');
+  assert.equal(pe.BIO.twijfel.p, 15);
+  pe.BIO.twijfel.n = 5; pe.BIO.twijfel.since -= 60 * MIN;
+  setKv('pos_extra', pe);
+  assert.match((await jsonOf(await req('/api/run', { method: 'POST' }))).message, /1 posities gemeten \(totaal €150\.00\)/);
+  const na = JSON.parse(kv('pos_extra'));
+  assert.equal(na.BIO.price, 15); assert.equal(na.BIO.twijfel, undefined);
+  DB.db.exec("DELETE FROM intraday WHERE ticker = 'BIO'");
+  setKv('pos_extra', oud || '{}');
+  routes = [];
+});
+
 await test('splitsing en nieuwe ticker: geschiedenis mee aangepast, en niet twee keer (ideeën 149, 155)', async () => {
   const T = WM._test;
   assert.equal(T.splitRatio(10, 100, 20, 50), 2, '2:1');
@@ -2320,7 +2358,8 @@ await test('agenda, orders en peildatum zitten in het extra-deel, niet in core',
   assert.equal(core.peil, undefined, 'peil hoort niet meer in core');
   assert.ok(extra.events && extra.events.earnings.length === 1, 'events in extra');
   assert.ok(extra.orders && Array.isArray(extra.orders.rows), 'orders in extra');
-  assert.ok(extra.peil && extra.peil.length === 1, 'peil in extra');
+  // Op 1 januari legt de meting zelf ook een peildatum vast, dus alleen naar die van 2026 kijken
+  assert.ok(extra.peil && extra.peil.some((p) => p.date === '2026-01-01' && p.total === 1000), 'peil in extra');
   // De site plakt de delen aan elkaar; samen is alles er nog
   const all = Object.assign({}, extra, core);
   assert.ok(all.events && all.positions && all.weeks, 'samengevoegd is alles aanwezig');
@@ -2430,6 +2469,76 @@ await test('reserves bij een limiet: minuutlimiet kort, vergelijkbare bedrijven 
   setKv('src_health', {});
 });
 
+await test('koershistorie: een dagbudget houdt schrijfruimte over voor metingen', async () => {
+  const day = new Date().toISOString().slice(0, 10), oud = kv('cf_usage'), oudeRij = kv('mkt_queue');
+  const e = Object.assign({}, env, { TIINGO_KEY: 'ti' });
+  const syms = ['BUDA', 'BUDB', 'BUDC'];
+  const n = (s) => DB.db.prepare('SELECT COUNT(*) AS n FROM ext_prices WHERE symbol = ?').get(s).n;
+  const rij = () => JSON.parse(kv('mkt_queue'));
+  const haal = () => { calls = []; routes = [[/api\.tiingo\.com\/tiingo\/daily\//, () => reply([{ date: '2026-11-13T00:00:00.000Z', close: 10, adjClose: 10 }])]]; return req('/api/market', { method: 'POST', env: e }).then(jsonOf); };
+  const klaar = (gebruik, q) => { setKv('src_health', {}); setKv('tiingo_calls', {}); setKv('cf_usage', Object.assign({ day }, gebruik)); setKv('mkt_queue', q); };
+  try {
+    // Ruimte voor precies één aandeel: de rest blijft in de rij, ander werk gaat door
+    klaar({ d1_write: 28500, w: { ext_prices: 28500 } }, [...syms.map((s) => 'eod2:' + s), 'onbekend']);
+    await haal();
+    assert.deepEqual(syms.map(n), [1, 0, 0]);
+    assert.deepEqual(rij(), ['eod2:BUDB', 'eod2:BUDC']);
+    // Budget op en alleen nog historie in de rij: geen verzoek en niets geschreven
+    klaar({ d1_write: 30000, w: { ext_prices: 30000 } }, ['eod2:BUDB', 'eod2:BUDC']);
+    const r = await haal();
+    assert.match(r.message, /2 aandelen wacht op het dagbudget/);
+    assert.ok(!calls.some((c) => /tiingo/.test(c.url)));
+    assert.equal(rij().length, 2);
+    // Ook als iets anders de helft van de daglimiet al opmaakte
+    klaar({ d1_write: 50000, w: { hours: 50000 } }, ['eod2:BUDB']);
+    await haal();
+    assert.equal(n('BUDB'), 0);
+    // De telling van gisteren telt niet: na middernacht UTC gaat de rij verder
+    klaar({ day: '2000-01-01', d1_write: 99000, w: { ext_prices: 90000 } }, ['eod2:BUDB', 'eod2:BUDC']);
+    await haal();
+    assert.deepEqual(syms.map(n), [1, 1, 1]);
+    assert.deepEqual(rij(), []);
+  } finally {
+    syms.forEach((s) => DB.db.prepare('DELETE FROM ext_prices WHERE symbol = ?').run(s));
+    setKv('src_health', {}); setKv('tiingo_calls', {}); setKv('cf_usage', oud || '{}'); setKv('mkt_queue', oudeRij || '[]');
+  }
+});
+
+await test('betaald plan: ruimere grenzen, standaard uit en zonder gevolgen voor andere schakelaars', async () => {
+  const T = WM._test, day = new Date().toISOString().slice(0, 10), oud = kv('settings'), cf = kv('cf_usage'), rij = kv('mkt_queue');
+  const zet = (features) => req('/api/features', { method: 'POST', body: { features } }).then(jsonOf).then((j) => { T.kvMemoClear(); return j.features; });
+  const fake = { prepare: () => ({ bind() { return this; }, all: async () => ({ results: [], meta: { rows_read: 1 } }), run: async () => ({ meta: {} }) }), batch: async () => [] };
+  const schrijf = (f, src) => f.budgets.cloudflare.find((x) => x.src === src).limit;
+  try {
+    setKv('settings', { features: { fx: false } });
+    setKv('cf_usage', { day, d1_write: 97590, w: { ext_prices: 90000 } });
+    assert.equal(await T.saveMode(env), true, 'gratis: 98% is spaarstand');
+    let f = await zet({ betaald: true });
+    assert.equal(f.flags.fx, false, 'andere schakelaars blijven staan');
+    assert.equal(f.budgets.plan, 'betaald');
+    assert.equal(f.budgets.saveMode, false);
+    assert.deepEqual([schrijf(f, 'd1_write'), schrijf(f, 'd1_read'), f.budgets.trend.limit], [1e6, 1e8, 1e8]);
+    assert.equal(await T.saveMode(env), false, 'dezelfde stand is op het betaalde plan geen spaarstand');
+    // Ook geen melding, en koershistorie gaat verder
+    await T.countingDb(fake).prepare('x').all(); await T.flushCalls(env);
+    assert.equal(JSON.parse(kv('cf_usage')).noted, undefined);
+    setKv('src_health', {}); setKv('tiingo_calls', {}); setKv('mkt_queue', ['eod2:PAIDA']);
+    routes = [[/api\.tiingo\.com\/tiingo\/daily\//, () => reply([{ date: '2026-11-13T00:00:00.000Z', close: 10, adjClose: 10 }])]];
+    await req('/api/market', { method: 'POST', env: Object.assign({}, env, { TIINGO_KEY: 'ti' }) });
+    assert.equal(DB.db.prepare("SELECT COUNT(*) AS n FROM ext_prices WHERE symbol = 'PAIDA'").get().n, 1);
+    // De eigen grens werkt wel: vanaf 85% van een miljoen
+    setKv('cf_usage', { day, d1_write: 860000 });
+    assert.equal(await T.saveMode(env), true);
+    // Terug naar gratis
+    setKv('cf_usage', { day, d1_write: 97590 });
+    f = await zet({ betaald: false });
+    assert.deepEqual([f.budgets.plan, schrijf(f, 'd1_write'), f.budgets.saveMode], ['gratis', 1e5, true]);
+  } finally {
+    DB.db.prepare("DELETE FROM ext_prices WHERE symbol = 'PAIDA'").run();
+    setKv('settings', oud || '{}'); setKv('cf_usage', cf || '{}'); setKv('mkt_queue', rij || '[]'); setKv('src_health', {}); setKv('tiingo_calls', {});
+  }
+});
+
 await test('spaarstand bij de D1-daglimiet en antwoorden zonder de gegevens te lezen', async () => {
   const T = WM._test;
   const day = new Date().toISOString().slice(0, 10);
@@ -2465,7 +2574,7 @@ await test('spaarstand bij de D1-daglimiet en antwoorden zonder de gegevens te l
   const r2 = await req('/api/data?part=core&split=1', { headers: { 'If-None-Match': tag }, env: e });
   assert.equal(r2.status, 304);
   const dataReads = seen.filter((q) => /SELECT value FROM kv/.test(q)).length;
-  assert.ok(dataReads <= 3, 'hooguit vingerafdrukken, spaarstand en schema gelezen (' + dataReads + ')');
+  assert.ok(dataReads <= 4, 'hooguit vingerafdrukken, spaarstand, het plan (alleen boven 85% van de gratis limiet) en schema gelezen (' + dataReads + ')');
   setKv('cf_usage', {});
 });
 

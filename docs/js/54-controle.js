@@ -69,7 +69,7 @@ function ctStatusRows(S) {
   const wie = ctTegel('Wie schrijft er zoveel?', (top.length ? kvList(top.slice(0, 8).map(([k, n]) => [ctWie(k), NI.format(n) + ' (' + PCT0.format(n / W.n) + ')']))
     : '<p class="muted">De telling van vandaag begint bij de volgende meting.</p>') +
     (dagen.length > 1 ? '<div style="margin-top:12px">' + bars(dagen.map(([d, n, w]) => { const g = Object.entries(w || {}).sort((a, b) => b[1] - a[1])[0]; return { v: n, color: C.soft, tip: d + ': ' + NI.format(n) + ' rijen' + (g ? ', meeste door ' + ctWie(g[0]).toLowerCase() : '') }; }), true) + '</div>' : '') +
-    ctSub(NI.format(W.n) + ' geschreven rijen vandaag (UTC), van de 100.000 die gratis mogen. Een index telt mee als extra rij. De staven zijn de laatste dagen.'));
+    ctSub(NI.format(W.n) + ' geschreven rijen vandaag (UTC), van de ' + NI.format(W.limiet || 1e5) + (W.plan === 'betaald' ? ' die de tracker zelf aanhoudt' : ' die gratis mogen') + '. Een index telt mee als extra rij. De staven zijn de laatste dagen.'));
   return [[delen, wie], [ctSprongTegel(), ctMaandTegel(true)].filter(Boolean)];
 }
 document.addEventListener('click', (e) => {
