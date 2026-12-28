@@ -373,8 +373,6 @@ function rfVerschil(fonds, index) {
   return { n: x.length, d: s ? Math.exp(s.b) - 1 : 0, van: x[0] * YEAR_MS };
 }
 const RF_REEKS = { 'S&P 500': 'SP500', 'Nasdaq-100': 'NASDAQ100', 'MSCI World': 'URTH', 'FTSE All-World': 'VT', 'MSCI ACWI': 'VT' };
-// Dividendrendement van de index per jaar, ongeveer (aandeel 0…1)
-const RF_DIV = { 'S&P 500': 0.012, 'Nasdaq-100': 0.007, 'MSCI World': 0.015, 'FTSE All-World': 0.016, 'MSCI ACWI': 0.016 };
 const rfTer = (c) => { const f = FUND_TER.find((x) => /** @type {RegExp} */ (x[0]).test(c.tk)); return f ? Number(f[2]) / 100 : null; };
 const rfAcc = (c) => { const f = ETF_LIST.find((x) => x[0] === c.tk); return f ? f[4] === 'Acc' : /\bacc/i.test(c.name); };
 function rfVolgTile() {

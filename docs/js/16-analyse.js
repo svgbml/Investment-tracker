@@ -162,7 +162,10 @@ function benchPts(k) {
   let j = 0, last = null;
   return P.map((p) => { while (j < fx.length && fx[j][0] <= p.day) last = fx[j++][1]; return last ? { day: p.day, t: p.t, v: p.v / last / (pence ? 100 : 1) } : null; }).filter(Boolean);
 }
-// Van koers naar indexfonds: dividend per jaar (RF_DIV, js/42-risico-fondsen.js, min 15% voor belasting die het fonds
+// Dividendrendement van de index per jaar, ongeveer (aandeel 0…1). Staat hier en niet in
+// js/42-risico-fondsen.js: dat laadt alleen bij Analyse, en Plannen rekent hier ook mee.
+const RF_DIV = { 'S&P 500': 0.012, 'Nasdaq-100': 0.007, 'MSCI World': 0.015, 'FTSE All-World': 0.016, 'MSCI ACWI': 0.016 };
+// Van koers naar indexfonds: dividend per jaar (RF_DIV, min 15% voor belasting die het fonds
 // kwijt is) min de lopende kosten. De index van FRED kent geen kosten, dus daar die van een gewoon Europees fonds;
 // bij URTH, VT, VGK en EWN zitten de kosten al in de koers. Europa en Nederland: MSCI-factsheets van 30 november 2026.
 const BENCH_FONDS = { SP500: ['S&P 500', 0.0007], NASDAQ100: ['Nasdaq-100', 0.003], URTH: ['MSCI World', 0], VT: ['FTSE All-World', 0], VGK: [0.029, 0], EWN: [0.017, 0] };

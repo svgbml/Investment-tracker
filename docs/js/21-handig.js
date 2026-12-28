@@ -8,8 +8,10 @@
 // (gemaakt met node tools/changelog.mjs); hieronder staat alleen wat de gebruiker merkt.
 // Bij een nieuwe versie: zet de regels van die versie bovenaan, met VERSION uit js/01-basis.js als sleutel.
 const WHATS_NEW = {
-  // De regels van v131 staan hier ook bij: die kwam dezelfde dag uit, en zonder deze regels zag je dat bericht niet meer
-  v132: [
+  // De regels van v131 en v132 staan hier ook bij: die kwamen dezelfde dag uit, en zonder deze regels zag je dat bericht niet meer
+  v133: [
+    'Andere inleg per maand (Plannen, Wat als): zie wat meer of minder inleggen doet, met een jaarlijkse verhoging of een latere start, wat je doel per maand vraagt en wat het tot nu toe had opgeleverd.',
+    'Hersteld: Plannen bleef sinds v131 grotendeels leeg als je die pagina als eerste opende, zonder eerst Analyse te bekijken.',
     'De Tab-toets blijft in de rondleiding en loopt niet meer door de pagina erachter.',
     'Jij tegenover je maatstaf (Analyse) rekent nu als een echt indexfonds: je stortingen op dezelfde dag, met dividend en fondskosten (geschat). Je bedragen kunnen daardoor anders zijn dan in de vorige versie; met Alleen koers laat je dividend en kosten weg.',
     'Een eigen maatstaf in euro of pond, zoals IWDA.AS, wordt niet meer omgerekend alsof hij in dollars staat.',
