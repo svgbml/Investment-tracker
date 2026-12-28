@@ -128,6 +128,99 @@ function ikPauseTile() {
 }
 addTile('pl-vooruit', 'ik-pauze', ikPauseTile);
 
+// ---------- Wat als je per maand anders inlegt (idee 192) ----------
+// Vooruit: het nieuwe bedrag gaat in na een aantal maanden en stijgt elk jaar daarna met een percentage; tot die tijd
+// geldt je huidige inleg. Zelfde volgorde als plxPath: eerst het rendement van de maand, dan de inleg.
+const ikIn = { amt: null, up: 0, wait: 0, years: 10, goal: null };
+function ikInPath(o) {
+  const rm = Math.pow(1 + o.r, 1 / 12) - 1, pts = [{ t: plxTAt(0), v: o.start }];
+  let v = o.start, paid = 0;
+  for (let k = 1; k <= o.years * 12; k++) {
+    const add = k <= o.wait ? o.now : o.amt * Math.pow(1 + o.up / 100, Math.floor((k - 1 - o.wait) / 12));
+    v = v * (1 + rm) + add; paid += add;
+    pts.push({ t: plxTAt(k), v });
+  }
+  const real = plxMaybeReal(pts);
+  return { pts: real, end: plxEnd(real), paid };
+}
+// Startbedrag per maand waarmee je op het doel uitkomt: de eindwaarde is een rechte lijn in dat bedrag
+function ikInNeed(o, goal) {
+  const e0 = ikInPath(Object.assign({}, o, { amt: 0 })).end, per = ikInPath(Object.assign({}, o, { amt: 1 })).end - e0;
+  return goal <= e0 ? 0 : per > 1e-9 ? (goal - e0) / per : null;
+}
+// Terug: elke eerste van de maand sinds de eerste weekmeting extra erin, met het rendement dat je account zelf haalde
+// (weekmetingen aan elkaar geschakeld, stortingen eruit, zoals accountTwr)
+function ikInBack(extra, W, value, nowT) {
+  if (W.length < 2) return null;
+  let x = 1;
+  const idx = [{ t: W[0].t, v: 1 }], step = (a, b, dep, t) => { const r = a > 0 ? (b - dep) / a - 1 : 0; if (Math.abs(r) < 0.5) x *= 1 + r; idx.push({ t, v: x }); };
+  W.slice(1).forEach((w, i) => step(W[i].accountValue, w.accountValue, isNum(w.newDeposits) ? w.newDeposits : 0, w.t));
+  step(W[W.length - 1].accountValue, value, 0, Math.max(nowT, idx[idx.length - 1].t));
+  const d0 = new Date(W[0].t);
+  let n = 0, now = 0;
+  for (let k = 0; k < 1200; k++) {
+    const t = new Date(d0.getFullYear(), d0.getMonth() + k, 1).getTime();
+    if (t > nowT) break;
+    if (t < W[0].t) continue;
+    now += extra * x / idx.filter((p) => p.t <= t).pop().v; n++;
+  }
+  return n ? { n, paid: extra * n, now, from: W[0].t } : null;
+}
+function ikInModel() {
+  const now = plxMonthlyNow(), amt = isNum(ikIn.amt) ? ikIn.amt : now + 50, start = M.accountNow || 0;
+  const G = goalsOf().filter((g) => g.target > start).sort((a, b) => a.target - b.target)[0];
+  const goal = ikIn.goal || (M.settings.goal > start ? M.settings.goal : G ? G.target : null);
+  const wait = Math.min(ikIn.wait, ikIn.years * 12), base = { start, now, amt, up: ikIn.up, wait, years: ikIn.years };
+  const rows = SCEN.map(([label, rate]) => {
+    const r = Number(rate), o = Object.assign({ r }, base), A = ikInPath(Object.assign({}, o, { amt: now, up: 0, wait: 0 })), B = ikInPath(o);
+    return { label, r, A, B, need: goal ? ikInNeed(o, goal) : null };
+  });
+  const W = M.weeksNow.filter((w) => isNum(w.accountValue));
+  return Object.assign(base, { goal, rows, mid: rows[1], back: Math.abs(amt - now) >= 1 ? ikInBack(amt - now, W, M.accountNow, Date.now()) : null });
+}
+function ikInTile() {
+  const K = ikInModel(), d = K.amt - K.now, B = K.back, mid = K.mid, dEnd = mid.B.end - mid.A.end;
+  const num = (k, label, v, min, max, step, unit) => '<label>' + esc(T(label)) + '<span class="eur-in">' + unit + '<input type="number" inputmode="decimal" min="' + min + '" max="' + max + '" step="' + step + '" data-ik-inleg="' + k + '" value="' + esc(String(v)) + '"' + (k === 'goal' ? ' placeholder="' + esc(T('geen')) + '"' : '') + '></span></label>';
+  const seg = '<div class="seg light" role="group" aria-label="Aantal jaren">' + [5, 10, 20, 30].map((y) => '<button type="button" data-ik-inleg-y="' + y + '" aria-pressed="' + (K.years === y) + '">' + y + ' jaar</button>').join('') + '</div>';
+  const need = (v) => (v == null ? 'kan niet' : v < 0.5 ? 'geen nieuwe inleg' : ikEur(Math.ceil(v)));
+  return ikTile('Andere inleg per maand', '<p class="sub">' + esc('Nu reken je met ' + ikEur(K.now) + ' per maand. Vul in wat je wilt proberen; je plan verandert er niet door.') + '</p>' +
+    '<div class="plan-inputs" style="margin-top:8px">' + num('amt', 'Nieuwe inleg per maand', Math.round(K.amt), 0, 1000000, 10, '€') + num('up', 'Elk jaar erbij', ikIn.up, 0, 25, 0.5, '%') +
+    num('wait', 'Gaat in over (maanden)', ikIn.wait, 0, 360, 1, '') + num('goal', 'Doelbedrag', K.goal ? Math.round(K.goal) : '', 0, 1000000000, 500, '€') + seg + '</div>' +
+    '<div class="chart" data-chart="ik-inleg" style="height:190px;margin-top:10px"></div><div class="xlabels" data-x="ik-inleg"></div>' +
+    '<div class="legend chart-legend" style="margin-top:6px"><span><i style="background:' + C.accent + '"></i>' + esc(T('Nieuwe inleg')) + '</span><span><i class="dash"></i>' + esc(T('Zoals nu')) + '</span></div>' +
+    '<p class="small" style="margin-top:10px">' + esc('Bij 7% per jaar heb je na ' + K.years + ' jaar ' + ikEur(mid.B.end) + ' in plaats van ' + ikEur(mid.A.end) + ': ' + ikEur(dEnd, seur) + '. Daarvoor leg je zelf ' + ikEur(Math.abs(mid.B.paid - mid.A.paid)) + (mid.B.paid >= mid.A.paid ? ' meer' : ' minder') + ' in.') + '</p>' +
+    '<div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th scope="col">Rendement per jaar</th><th scope="col" class="num">Zoals nu</th><th scope="col" class="num">Nieuwe inleg</th><th scope="col" class="num">Verschil</th>' + (K.goal ? '<th scope="col" class="num">Nodig voor je doel</th>' : '') + '</tr></thead><tbody>' +
+    K.rows.map((x) => '<tr><th scope="row">' + esc(x.label + ', ' + PCT0.format(x.r)) + '</th><td class="num">' + esc(ikEur(x.A.end)) + '</td><td class="num">' + esc(ikEur(x.B.end)) + '</td><td class="num ' + tone(x.B.end - x.A.end) + '">' + esc(ikEur(x.B.end - x.A.end, seur)) + '</td>' +
+      (K.goal ? '<td class="num">' + esc(need(x.need)) + '</td>' : '') + '</tr>').join('') + '</tbody></table></div>' +
+    (K.goal ? '<p class="sub" style="margin-top:6px">' + esc('Nodig voor je doel: het bedrag per maand waarmee je over ' + K.years + ' jaar op ' + ikEur(K.goal) + ' uitkomt, met dezelfde jaarlijkse verhoging en ingangsdatum.') + '</p>' : '') +
+    '<h4 class="small" style="margin-top:14px">' + esc(T('En als je dat al eerder had gedaan?')) + '</h4><p class="small">' +
+    esc(B ? 'Had je sinds ' + fDM.format(B.from) + ' ' + fYear(B.from) + ' elke eerste van de maand ' + ikEur(Math.abs(d)) + (d > 0 ? ' meer' : ' minder') + ' ingelegd (' + B.n + ' keer, samen ' + ikEur(Math.abs(B.paid)) + '), dan stond er nu ongeveer ' + ikEur(Math.abs(B.now)) + (d > 0 ? ' meer' : ' minder') + ' op je account.'
+      : Math.abs(d) < 1 ? 'Vul een ander bedrag in dan je huidige inleg.' : 'Hiervoor zijn weekmetingen van minstens twee weken met het begin van een maand ertussen nodig.') + '</p>' +
+    plxRealToggle() +
+    '<p class="sub" style="margin-top:8px">Vooruit zijn het vaste rendementen als voorbeeld; in het echt schommelt het en kan het ook negatief zijn. Terug gaat uit van het rendement dat je account zelf haalde, zonder extra orderkosten. ' + esc(plxRealNote(plxRealOn() ? { real: true } : null)) + ' Geen beleggingsadvies.</p>', true);
+}
+function ikInDraw(el) {
+  const host = el.querySelector('[data-chart="ik-inleg"]');
+  if (!host) return;
+  const { A, B } = ikInModel().mid;
+  lineChart(host, [{ pts: B.pts, color: C.accent, width: 3, label: T('Nieuwe inleg') }, { pts: A.pts, color: C.ink2, dash: true, width: 2, label: T('Zoals nu') }],
+    { top: 0.06, bottom: 0.04, xl: el.querySelector('[data-x="ik-inleg"]'), xcount: 4, xfmt: (t) => fYear(t), tfmt: (t) => fMonY.format(t) });
+}
+addTile('pl-watals', 'ik-inleg', ikInTile, ikInDraw);
+document.addEventListener('click', (e) => {
+  const b = near(e, '[data-ik-inleg-y]');
+  if (b) { ikIn.years = Number(b.dataset.ikInlegY); refresh('plan'); }
+});
+document.addEventListener('change', (e) => {
+  const el = near(e, '[data-ik-inleg]');
+  if (!el) return;
+  const k = el.dataset.ikInleg, v = Math.max(Number(el.min), Math.min(Number(el.max), Number(el.value) || 0));
+  ikIn[k] = el.value === '' ? (k === 'up' || k === 'wait' ? 0 : null) : k === 'wait' ? Math.round(v) : v;
+  refresh('plan');
+});
+Object.assign(EN, { 'Andere inleg per maand': 'A different monthly deposit', 'Nieuwe inleg per maand': 'New deposit per month', 'Nieuwe inleg': 'New deposit', 'Zoals nu': 'As now', 'Elk jaar erbij': 'Yearly raise', 'Gaat in over (maanden)': 'Starts in (months)',
+  'Nodig voor je doel': 'Needed for your goal', 'En als je dat al eerder had gedaan?': 'And if you had done that earlier?', 'Rendement per jaar': 'Return per year' });
+
 // ---------- Leven van je vermogen (idee 111) ----------
 // Elk startjaar sinds 1928 met Amerikaanse jaarrendementen (S&P 500 met dividend en 10-jaars staatsobligaties, Aswath
 // Damodaran, NYU Stern) en de Amerikaanse prijsindex (jaargemiddelde CPI-U, Minneapolis Fed), alles tot en met 2025.

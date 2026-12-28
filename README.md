@@ -158,6 +158,7 @@ Zet ze aan op de website onder *Instellingen → Koppelingen en functies*. Sleut
 | Eigen scenario’s en thema’s, risicoklasse en samenhang door de tijd, de gewone beweging per week, en gevoeligheid voor rente, olie en dollar | Trading 212; FRED en ECB | niets extra |
 | Indexfondsen: wat er nieuw is in je fonds, of het de index volgt, het dividendlek (schatting) en je portefeuille als factsheet; geldstroom en wereldkaart | Trading 212; iShares | niets extra |
 | Dividend nagekeken: verwacht tegenover ontvangen, melding als een uitkering uitblijft of lager is, deel van de winst en de kasstroom, en jaren op rij verhoogd | Trading 212; FMP en SEC EDGAR | `SEC_CONTACT` voor de bedrijfscijfers |
+| Andere inleg per maand: vooruit met een jaarlijkse verhoging of latere start, wat een doel per maand vraagt, en terug met het rendement van je eigen account | Trading 212 (berekend op de site) | niets extra |
 | Pauze in je inleg en leven van je vermogen met elk startjaar sinds 1928 | vaste jaarcijfers in de site | niets extra |
 | Meer van jou op het overzicht: begrip van de dag, groeiboom, geduldbadges, beursweer, eigen munteenheid, jaar in pixels, maandkaarten, bingo en mijlpaalkrant; per stuk aan of uit | Trading 212 | niets extra |
 | Bedrijfspagina: gebeurtenissen op de koers, koers tegenover winst, welke groei in de koers zit, aantal aandelen, schuld en kasstroom, kwartaal in één zin, bestuurswissels, jouw stukje bedrijf, beursklok, koopchecklist en afdruk op A4 | SEC EDGAR, FMP of reserves | `SEC_CONTACT`; checklist, klok en afdruk zonder extra bron |

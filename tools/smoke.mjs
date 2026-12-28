@@ -67,6 +67,24 @@ for (const size of ['desktop', 'telefoon']) {
     await ctx.close();
   }
 }
+// Elke pagina ook als eerste openen, zoals via een bladwijzer. Hierboven is Analyse altijd al geweest, en dan zijn de
+// scripts die pas bij Analyse laden er al: een andere pagina die daarop leunt valt zo niet op (dat ging mis in v131).
+for (const size of ['desktop', 'telefoon']) {
+  for (const p of PAGES) {
+    try {
+      const { page, ctx, errors } = await openSite(browser, base, { size, theme: 'light' });
+      await gotoPage(page, size, p);
+      await page.waitForTimeout(1500);
+      checked++;
+      const errs = realErrors(errors);
+      errs.slice(0, 3).forEach((e) => fail(size + ' ' + p.key + ' als eerste geopend: ' + e.text.split('\n')[0].slice(0, 200)));
+      if (!errs.length) console.log('  ok  ' + size + ' ' + p.key + ' als eerste geopend');
+      await ctx.close();
+    } catch (e) {
+      fail(size + ' ' + p.key + ' als eerste geopend: ' + (e.message || e).split('\n')[0]);
+    }
+  }
+}
 await browser.close();
 await close();
 console.log(failed ? failed + ' fouten (' + checked + ' paginaweergaven)' : 'Website in orde: ' + checked + ' paginaweergaven zonder fouten in de console en zonder overloop.');
