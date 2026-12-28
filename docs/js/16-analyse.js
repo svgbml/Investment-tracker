@@ -4,7 +4,7 @@
 'use strict';
 
 // Toestand van deze pagina (keuzes die niet worden opgeslagen)
-const anState = { contrib: 'ytd', heatYear: null, heatDay: null, bench: null, pA: 'ytd', pB: 'prev', mcKey: '', mcRes: null, mcBusy: false, dcaSym: 'SP500', dcaAmt: 100, dcaMonths: 12,
+const anState = { contrib: 'ytd', heatYear: null, heatDay: null, bench: null, benchNet: null, pA: 'ytd', pB: 'prev', mcKey: '', mcRes: null, mcBusy: false, dcaSym: 'SP500', dcaAmt: 100, dcaMonths: 12,
   fireWr: 0.035, b3Partner: false, b3Year: null, rebNew: 0, rebCash: false, wrapYear: null, txKind: 'all', txQuery: '' };
 const userPrefs = () => (M && M.settings && M.settings.prefs) || {};
 async function savePrefs(patch) {
@@ -144,37 +144,77 @@ function benchPick() {
   return anState.bench || userPrefs().benchPick || (saved && BENCH_OPTS.some((b) => b[0] === saved) ? saved : saved || 'SP500');
 }
 function benchLabel(k) { const o = BENCH_OPTS.find((b) => b[0] === k); return o ? o[1] : k; }
-// Koersen in euro: FRED-index of een beurssymbool (in dollars) via de ECB-koers
+// Munt van een beurssymbool: uit het profiel, anders aan de beurs te zien (.AS, .DE, .PA, .MI: euro), anders dollar
+function benchCur(k) {
+  const p = M.mk.ok ? M.mk.prof(k) : null;
+  return (p && p.currency) || (/\.(AS|DE|PA|MI|BR|F)$/.test(k) ? 'EUR' : /\.L$/.test(k) ? '?' : 'USD');
+}
+// Koersen in euro: FRED-index of een beurssymbool, via de ECB-koers. Een munt zonder wisselkoers geeft niets.
 function benchPts(k) {
   const o = BENCH_OPTS.find((b) => b[0] === k);
   if (o && o[2] === 'idx') return indexEur(k);
   if (!M.mk.ok) return [];
-  const fx = fxMap();
-  const days = [...fx.keys()].sort();
+  const cur = benchCur(k), P = M.mk.prices(k);
+  if (cur === 'EUR') return P;
+  const pence = cur === 'GBp' || cur === 'GBX';
+  const rates = (data.fx && data.fx.rates && data.fx.rates[pence ? 'GBP' : cur]) || [];
+  const fx = rates.slice().sort((a, b) => a[0].localeCompare(b[0]));
   let j = 0, last = null;
-  return M.mk.prices(k).map((p) => { while (j < days.length && days[j] <= p.day) { last = fx.get(days[j]); j++; } return last ? { day: p.day, t: p.t, v: p.v / last } : null; }).filter(Boolean);
+  return P.map((p) => { while (j < fx.length && fx[j][0] <= p.day) last = fx[j++][1]; return last ? { day: p.day, t: p.t, v: p.v / last / (pence ? 100 : 1) } : null; }).filter(Boolean);
 }
-function benchModel(k) {
-  const pts = benchPts(k);
-  const W = M.weeksNow.filter((w) => isNum(w.accountValue));
-  if (pts.length < 20 || W.length < 2) return null;
+// Van koers naar indexfonds: dividend per jaar (RF_DIV, js/42-risico-fondsen.js, min 15% voor belasting die het fonds
+// kwijt is) min de lopende kosten. De index van FRED kent geen kosten, dus daar die van een gewoon Europees fonds;
+// bij URTH, VT, VGK en EWN zitten de kosten al in de koers. Europa en Nederland: MSCI-factsheets van 30 november 2026.
+const BENCH_FONDS = { SP500: ['S&P 500', 0.0007], NASDAQ100: ['Nasdaq-100', 0.003], URTH: ['MSCI World', 0], VT: ['FTSE All-World', 0], VGK: [0.029, 0], EWN: [0.017, 0] };
+function benchExtra(k) {
+  const f = BENCH_FONDS[k];
+  return f ? (typeof f[0] === 'number' ? f[0] : RF_DIV[f[0]]) * 0.85 - f[1] : null;
+}
+const benchNetOn = () => (anState.benchNet != null ? anState.benchNet : userPrefs().benchNet !== false);
+const benchAdjOn = (k) => benchNetOn() && benchExtra(k) != null;
+// Dezelfde koersen als waarde van een fonds dat het dividend herbelegt: elke dag een klein deel van het jaar erbij
+function benchFundPts(k) {
+  const pts = benchPts(k), x = benchAdjOn(k) ? benchExtra(k) : 0;
+  return x && pts.length ? pts.map((p) => Object.assign({}, p, { v: p.v * Math.pow(1 + x, (p.t - pts[0].t) / YEAR_MS) })) : pts;
+}
+// Wat er wanneer in de maatstaf gaat. Het liefst elke storting en opname op zijn eigen dag, vanaf de allereerste;
+// gaan de koersen niet zo ver terug, dan de accountwaarde van een weekmeting en de stortingen daarna. Kloppen de
+// stortingen niet met netto gestort (niet alles bekend), dan de bedragen uit de weekmetingen.
+function benchFlows(pts, W) {
+  const D = M.deposits || [], som = (L) => sum(L.map((x) => x.v)), klopt = (L, v) => L.length > 0 && isNum(v) && Math.abs(som(L) - v) < 1;
+  if (klopt(D, M.netDep) && D[0].v > 0 && D[0].t >= pts[0].t && D[0].t <= W[0].t + DAY) return { kind: 'alles', flows: D.map((x) => ({ t: x.t, v: x.v })) };
   const i0 = W.findIndex((w) => w.t >= pts[0].t - 3 * DAY);
   if (i0 < 0 || i0 > W.length - 2) return null;
-  let units = 0;
-  const line = [], mine = [], flows = [];
-  W.slice(i0).forEach((w, i) => {
-    const dep = i === 0 ? w.accountValue : (isNum(w.newDeposits) ? w.newDeposits : 0);
-    const p = priceOn(pts, w.t);
-    if (!p) return;
-    units += dep / p.v;
-    flows.push({ t: w.t, v: -dep });
-    line.push({ t: w.t, v: units * p.v });
-    mine.push({ t: w.t, v: w.accountValue });
-  });
-  const lastP = pts[pts.length - 1];
-  const now = units * lastP.v, tNow = Math.max(Date.now(), line[line.length - 1].t + HOUR);
+  const w0 = W[i0], start = { t: w0.t, v: w0.accountValue }, L = D.filter((x) => x.t > w0.t);
+  if (klopt(L, M.netDep - w0.netDeposits)) return { kind: 'dag', flows: [start].concat(L.map((x) => ({ t: x.t, v: x.v }))) };
+  return { kind: 'week', flows: [start].concat(W.slice(i0 + 1).map((w) => ({ t: w.t, v: isNum(w.newDeposits) ? w.newDeposits : 0 }))) };
+}
+function benchModel(k) {
+  const pts = benchFundPts(k);
+  const W = M.weeksNow.filter((w) => isNum(w.accountValue));
+  if (pts.length < 20 || W.length < 2) return null;
+  const F = benchFlows(pts, W);
+  if (!F) return null;
+  // Storting op een dag: de slotkoers van die dag (of de laatste ervoor)
+  const buys = F.flows.map((f) => ({ t: f.t, u: f.v / (priceOn(pts, F.kind === 'week' ? f.t : f.t - 12 * HOUR) || pts[0]).v }));
+  const unitsAt = (t) => sum(buys.filter((b) => b.t <= t).map((b) => b.u));
+  const from = F.flows[0].t, lastP = pts[pts.length - 1];
+  const weeks = W.filter((w) => w.t >= from);
+  const line = weeks.map((w) => ({ t: w.t, v: unitsAt(w.t) * (priceOn(pts, w.t) || pts[0]).v }));
+  const mine = weeks.map((w) => ({ t: w.t, v: w.accountValue }));
+  const now = unitsAt(Infinity) * lastP.v, tNow = Math.max(Date.now(), line[line.length - 1].t + HOUR);
   line.push({ t: tNow, v: now }); mine.push({ t: tNow, v: M.accountNow });
-  return { k, label: benchLabel(k), now, mine, line, from: W[i0].t, xMine: xirrOf(flows.concat([{ t: tNow, v: M.accountNow }])), xBench: xirrOf(flows.concat([{ t: tNow, v: now }])) };
+  const flows = F.flows.map((f) => ({ t: f.t, v: -f.v }));
+  return { k, label: benchLabel(k), now, mine, line, from, kind: F.kind, net: benchAdjOn(k), lastDay: lastP.day,
+    xMine: xirrOf(flows.concat([{ t: tNow, v: M.accountNow }])), xBench: xirrOf(flows.concat([{ t: tNow, v: now }])) };
+}
+// Eén zin over de aanpak, voor de tegels die benchModel gebruiken
+function benchHow(B) {
+  const d = fDM.format(B.from) + ' ' + fYear(B.from);
+  return (B.kind === 'alles' ? 'Elke storting en opname sinds ' + d + ' gaat op dezelfde dag in of uit de index.'
+    : 'Alsof je op ' + d + ' je hele accountwaarde in de index had gezet, en daarna elke storting en opname ' + (B.kind === 'dag' ? 'op dezelfde dag.' : 'bij de weekmeting erna.')) +
+    (B.net ? ' Met dividend (herbelegd, na 15% belasting in het fonds) en fondskosten; dat deel is een schatting, met het dividendrendement van nu.' : ' Alleen de koers, zonder dividend. In jouw waarde zit dividend wel, dus dit valt gunstig voor je uit.') +
+    ' Omgerekend naar euro met de ECB-koers, zonder aankoopkosten.';
 }
 function benchTile() {
   const k = benchPick();
@@ -184,17 +224,21 @@ function benchTile() {
   const custom = '<form class="bench-own" data-bench-form><label class="sr-only" for="bench-own">Eigen maatstaf (beurssymbool)</label><input id="bench-own" class="search" maxlength="12" placeholder="Eigen symbool, bijv. IWDA.AS" value=""><button type="submit" class="btn ghost">Gebruiken</button></form>';
   const o = BENCH_OPTS.find((b) => b[0] === k);
   const wait = !B ? (o && o[2] === 'idx' ? (data.idx ? 'Hiervoor zijn minstens twee weekmetingen nodig.' : 'De index wordt één keer per dag opgehaald bij FRED.')
-    : demo ? 'Voorbeeldkoersen ontbreken.' : 'Koersen van ' + k + ' worden opgehaald (koershistorie via FMP of Twelve Data); dat kan tot een dag duren.') : '';
+    : demo ? 'Voorbeeldkoersen ontbreken.' : M.mk.ok && M.mk.prices(k).length && !benchPts(k).length ? 'De koers van ' + k + ' staat in een munt waarvan de tracker geen wisselkoers heeft. Kies een notering in euro, dollar of pond.' : 'Koersen van ' + k + ' worden opgehaald (koershistorie via FMP of Twelve Data); dat kan tot een dag duren.') : '';
   const diff = B ? M.accountNow - B.now : null;
-  return '<section class="tile pad full bench"><div class="plan-head"><h3>Jij tegenover je maatstaf</h3>' + pick + '</div>' +
+  const net = benchExtra(k) == null ? '' : '<div class="seg light" style="margin-top:8px;width:fit-content" role="group" aria-label="Rekenen als">' +
+    [['1', 'Als indexfonds'], ['0', 'Alleen koers']].map(([v, l]) => '<button type="button" data-bench-net="' + v + '" aria-pressed="' + ((v === '1') === benchNetOn()) + '">' + esc(l) + '</button>').join('') + '</div>';
+  return '<section class="tile pad full bench"><div class="plan-head"><h3>Jij tegenover je maatstaf</h3>' + pick + '</div>' + net +
     (B ? '<div class="chart" data-chart="bench" style="height:200px"></div><div class="xlabels" data-x="bench"></div>' +
       '<div class="legend chart-legend" style="margin-top:8px"><span><i style="background:' + C.accent + '"></i>Jij ' + esc(eur(M.accountNow)) + '</span><span><i class="dash"></i>' + esc(B.label) + ' ' + esc(eur(B.now)) + '</span></div>' +
       '<div style="margin-top:10px">' + kvList([
         ['Verschil nu', seur(diff) + (B.now ? ' (' + spct1(M.accountNow / B.now - 1) + ')' : ''), tone(diff)],
+        ['Dividend min kosten, geschat', B.net ? spct(benchExtra(k)) + ' per jaar' : 'niet meegeteld', ''],
         ['Jouw XIRR in deze periode', isNum(B.xMine) ? spct1(B.xMine) + ' per jaar' : '–', tone(B.xMine)],
         ['XIRR van ' + B.label, isNum(B.xBench) ? spct1(B.xBench) + ' per jaar' : '–', tone(B.xBench)],
       ]) + '</div>' : '<p class="muted" style="margin-top:8px">' + esc(wait) + '</p>') + custom +
-    '<p class="sub" style="margin-top:8px">Alsof je vanaf ' + esc(B ? fDM.format(B.from) + ' ' + fYear(B.from) : 'je eerste weekmeting') + ' je accountwaarde en daarna elke storting in de maatstaf had gestoken. Fondsen uit de VS (URTH, VT, VGK, EWN) staan model voor de index; koersen zonder dividend, omgerekend naar euro met de ECB-koers.</p></section>';
+    '<p class="sub" style="margin-top:8px">' + esc(B ? benchHow(B) + (benchExtra(k) == null ? ' Bij een eigen symbool rekenen we met de koers zoals hij is; een fonds dat dividend herbelegt (Acc) heeft dat al in de koers.' : '') : 'Je stortingen, alsof ze in de maatstaf waren gegaan.') +
+    ' Fondsen uit de VS (URTH, VT, VGK, EWN) staan model voor de index. Wat achter je ligt, zegt niets over later; geen advies.</p></section>';
 }
 function drawBench(root) {
   const host = root.querySelector('[data-chart="bench"]');
@@ -220,6 +264,12 @@ async function setBenchmark(k) {
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-bench]');
   if (b) setBenchmark(b.dataset.bench);
+  const n = e.target.closest && e.target.closest('[data-bench-net]');
+  if (n) {
+    anState.benchNet = n.dataset.benchNet === '1';
+    savePrefs({ benchNet: anState.benchNet }).catch(() => { /* keuze blijft voor deze sessie */ });
+    refresh('analyse', 'plan');
+  }
 });
 document.addEventListener('submit', (e) => {
   const f = e.target.closest && e.target.closest('[data-bench-form]');

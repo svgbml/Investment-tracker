@@ -4,6 +4,7 @@
 
 // ---------- Engels (vertaling van menu's, koppen, knoppen en labels) ----------
 const EN = {
+  'Als indexfonds': 'As an index fund', 'Alleen koers': 'Price only', 'Rekenen als': 'Calculate as', 'Dividend min kosten, geschat': 'Dividend minus costs, estimated', 'niet meegeteld': 'not included',
   'Overzicht': 'Overview', 'Bedrijven': 'Companies', 'Plannen': 'Plans', 'Nieuws': 'News', 'Statistieken': 'Statistics', 'Instellingen': 'Settings',
   'Investeringstracker': 'Investment tracker', 'Waarde beleggingen': 'Investments value', 'Agenda': 'Calendar', 'Sectoren': 'Sectors', 'Valuta en koopkracht': 'Currency and purchasing power',
   'Risico': 'Risk', 'Weken': 'Weeks', 'Patronen': 'Patterns', 'Volglijst': 'Watchlist', 'Vandaag': 'Today', '3 dagen': '3 days', '30 dagen': '30 days', 'Alles': 'All', 'Alle': 'All',
