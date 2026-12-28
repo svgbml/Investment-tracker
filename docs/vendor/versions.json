@@ -4,7 +4,7 @@
     {
       "file": "preact-htm.js",
       "from": "htm@3.1.1, bestand preact/standalone.module.js (Preact 10 + hooks + htm in één bestand)",
-      "license": "MIT",
+      "license": "MIT (Preact) en Apache-2.0 (htm); tekst in preact-htm.LICENSE.txt",
       "sha256": "2aeaa3232ca84a7ad7ac0bef39bad3223dbd2173bee6ce4554b77be2f7f271b3",
       "skipLines": 2,
       "check": [
