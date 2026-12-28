@@ -8,7 +8,9 @@
 // (gemaakt met node tools/changelog.mjs); hieronder staat alleen wat de gebruiker merkt.
 // Bij een nieuwe versie: zet de regels van die versie bovenaan, met VERSION uit js/01-basis.js als sleutel.
 const WHATS_NEW = {
-  v131: [
+  // De regels van v131 staan hier ook bij: die kwam dezelfde dag uit, en zonder deze regels zag je dat bericht niet meer
+  v132: [
+    'De Tab-toets blijft in de rondleiding en loopt niet meer door de pagina erachter.',
     'Jij tegenover je maatstaf (Analyse) rekent nu als een echt indexfonds: je stortingen op dezelfde dag, met dividend en fondskosten (geschat). Je bedragen kunnen daardoor anders zijn dan in de vorige versie; met Alleen koers laat je dividend en kosten weg.',
     'Een eigen maatstaf in euro of pond, zoals IWDA.AS, wordt niet meer omgerekend alsof hij in dollars staat.',
   ],
