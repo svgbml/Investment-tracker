@@ -8,6 +8,9 @@
 // (gemaakt met node tools/changelog.mjs); hieronder staat alleen wat de gebruiker merkt.
 // Bij een nieuwe versie: zet de regels van die versie bovenaan, met VERSION uit js/01-basis.js als sleutel.
 const WHATS_NEW = {
+  v134: [
+    'Bij Instellingen, Updates staat een knop om een probleem of idee te melden. Je ziet de tekst voordat je iets verstuurt.',
+  ],
   // De regels van v131 en v132 staan hier ook bij: die kwamen dezelfde dag uit, en zonder deze regels zag je dat bericht niet meer
   v133: [
     'Andere inleg per maand (Plannen, Wat als): zie wat meer of minder inleggen doet, met een jaarlijkse verhoging of een latere start, wat je doel per maand vraagt en wat het tot nu toe had opgeleverd.',

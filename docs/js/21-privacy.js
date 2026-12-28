@@ -104,6 +104,7 @@ const SET_INDEX = [
   ['install', 'Als app installeren', 'pwa beginscherm pictogram icoon offline installeren'],
   ['backup', 'Status en reservekopie', 'status meten bronnen reservekopie back-up terugzetten'],
   ['update', 'Updates', 'versie bijwerken nieuwe versie'],
+  ['update', 'Feedback', 'feedback probleem melden fout idee github', 'feedback-box'],
   ['import', 'Geschiedenis uit Google Sheet', 'sheet apps script overnemen geschiedenis'],
 ];
 const SET_TITLES = { links: 'Koppelingen', account: 'Toegang en Worker', view: 'Weergave', push: 'Meldingen', share: 'Delen', privacy: 'Privacy en veiligheid', install: 'Als app installeren', backup: 'Status en reservekopie', update: 'Updates', import: 'Geschiedenis uit Google Sheet' };
