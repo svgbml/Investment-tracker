@@ -8,6 +8,10 @@
 // (gemaakt met node tools/changelog.mjs); hieronder staat alleen wat de gebruiker merkt.
 // Bij een nieuwe versie: zet de regels van die versie bovenaan, met VERSION uit js/01-basis.js als sleutel.
 const WHATS_NEW = {
+  v131: [
+    'Jij tegenover je maatstaf (Analyse) rekent nu als een echt indexfonds: je stortingen op dezelfde dag, met dividend en fondskosten (geschat). Je bedragen kunnen daardoor anders zijn dan in de vorige versie; met Alleen koers laat je dividend en kosten weg.',
+    'Een eigen maatstaf in euro of pond, zoals IWDA.AS, wordt niet meer omgerekend alsof hij in dollars staat.',
+  ],
   v126: [
     'De Android-app heeft elf nieuwe widgets, onder meer jij tegen de S&P 500, jaar tot nu, een heatmap, je spreiding, de bijdrage per positie, de dividenden van de maand en nieuws over je posities.',
   ],

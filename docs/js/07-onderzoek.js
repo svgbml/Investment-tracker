@@ -378,23 +378,8 @@ function indexEur(id) {
 }
 const priceOn = (pts, t) => { let p = null; for (const x of pts) { if (x.t <= t + 12 * HOUR) p = x; else break; } return p; };
 
-function whatIf(id) {
-  const pts = indexEur(id);
-  const W = M.weeksNow.filter((w) => isNum(w.netDeposits));
-  if (pts.length < 20 || W.length < 2) return null;
-  let units = 0;
-  const line = [];
-  W.forEach((w, i) => {
-    const dep = i === 0 ? w.accountValue : (isNum(w.newDeposits) ? w.newDeposits : 0); // start: wat je toen had, daarna de stortingen
-    const p = priceOn(pts, w.t);
-    if (!p) return;
-    units += dep / p.v;
-    line.push({ t: w.t, v: units * p.v });
-  });
-  const lastP = pts[pts.length - 1];
-  const now = units * lastP.v;
-  return { id, label: id === 'SP500' ? 'S&P 500' : 'Nasdaq-100', now, line: line.concat([{ t: Math.max(lastP.t, line.length ? line[line.length - 1].t + HOUR : lastP.t), v: now }]), lastDay: lastP.day };
-}
+// Zelfde berekening als 'Jij tegenover je maatstaf' op Analyse, zodat beide pagina's hetzelfde bedrag geven
+const whatIf = (id) => benchModel(id);
 
 function whatIfTile() {
   if (!(data.idx && data.idx.series)) return '<section class="tile pad"><h3>Wat als alles in de index had gezeten</h3><p class="muted">De koersen van de S&P 500 en de Nasdaq-100 worden één keer per dag opgehaald bij FRED. Dat is nog niet gebeurd.</p></section>';
@@ -410,7 +395,7 @@ function whatIfTile() {
       ['Jij tegenover de S&P 500', seur(diff(A)) + (A.now ? ' (' + spct1(mine / A.now - 1) + ')' : ''), tone(diff(A))],
       ['Jij tegenover de Nasdaq-100', B ? seur(diff(B)) + (B.now ? ' (' + spct1(mine / B.now - 1) + ')' : '') : '–', B ? tone(diff(B)) : ''],
     ]) + '</div>' +
-    '<p class="sub" style="margin-top:8px">Alsof je bij de eerste weekmeting (' + esc(fDM.format(M.weeks[0].t)) + ') je hele accountwaarde in de index had gezet en daarna elke storting ook. Koersindex zonder dividend en zonder kosten, omgerekend naar euro met de ECB-koers. Bron: FRED.</p></section>';
+    '<p class="sub" style="margin-top:8px">' + esc(benchHow(A)) + ' Op Analyse kies je tussen als indexfonds en alleen koers. Bron: FRED.</p></section>';
 }
 
 function drawWhatIf(root) {
