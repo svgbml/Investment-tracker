@@ -712,7 +712,15 @@ function startTour() {
     if (b.dataset.t === 'skip' || i >= steps.length - 1) { el.remove(); return; }
     i++; show();
   });
-  document.addEventListener('keydown', function esc2(e) { if (e.key === 'Escape' && el.isConnected) { el.remove(); document.removeEventListener('keydown', esc2); } });
+  document.addEventListener('keydown', function esc2(e) {
+    if (e.key === 'Escape') el.remove();
+    if (!el.isConnected) { document.removeEventListener('keydown', esc2); return; }
+    if (e.key !== 'Tab' || locked) return;
+    // Tab blijft in de rondleiding: er zijn twee knoppen, dus vooruit en terug is hetzelfde
+    e.preventDefault();
+    const [skip, next] = card.querySelectorAll('button');
+    (document.activeElement === next ? skip : next).focus();
+  });
   setTimeout(show, ui.page === 'home' ? 0 : 500);
 }
 
