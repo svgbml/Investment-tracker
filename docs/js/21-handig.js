@@ -8,6 +8,9 @@
 // (gemaakt met node tools/changelog.mjs); hieronder staat alleen wat de gebruiker merkt.
 // Bij een nieuwe versie: zet de regels van die versie bovenaan, met VERSION uit js/01-basis.js als sleutel.
 const WHATS_NEW = {
+  v135: [
+    'Hersteld: een storting of opname gaf een piek in de grote grafiek. De groeilijn blijft nu vlak, ook als Trading 212 het saldo en de storting niet tegelijk doorgeeft.',
+  ],
   v134: [
     'Bij Instellingen, Updates staat een knop om een probleem of idee te melden. Je ziet de tekst voordat je iets verstuurt.',
   ],

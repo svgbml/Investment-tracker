@@ -58,7 +58,7 @@ function heroCmpSets(pts, range) {
   if (t1 - t0 < MIN_CMP_MS) return { sets: [], note: 'De vergelijkingslijn werkt vanaf vijf dagen aan metingen.' };
   if (heroCmp === 'dep') {
     if (!isNum(netDepAt(t1))) return { sets: [], note: 'Je inleg volgt na de eerste weekmeting.' };
-    const line = pts.map((p) => ({ t: p.t, v: netDepAt(p.t) }));
+    const line = pts.map((p) => ({ t: p.t, v: netDepAt(cashSeen(p)) }));
     return {
       sets: [{ pts: line, color: C.ink2, dash: true, width: 2, label: 'Netto gestort' }],
       note: 'Streeplijn: netto gestort op je hele rekening (dus inclusief vrij saldo). De ruimte tussen de lijnen is grofweg wat de markt heeft gedaan.',
@@ -83,7 +83,7 @@ function heroCmpSets(pts, range) {
 // Kan alleen met het saldoverloop: zonder vrij saldo zou de lijn je saldo als verlies tellen.
 function heroResult(pts) {
   if (!cashModel()) return { sets: [], note: 'De resultaatlijn heeft je vrije saldo nodig; dat komt mee met de eerstvolgende meting.' };
-  const line = pts.map((p) => { const d = netDepAt(p.t); return { t: p.t, v: isNum(d) ? p.v - d : null }; });
+  const line = pts.map((p) => { const d = netDepAt(cashSeen(p)); return { t: p.t, v: isNum(d) ? p.v - d : null }; });
   if (line.filter((p) => isNum(p.v)).length < 2) return { sets: [], note: 'Nog te weinig weekmetingen of stortingen om je resultaat over deze periode te tekenen.' };
   return {
     sets: [], main: { pts: line, label: 'Resultaat', zero: true },
@@ -98,7 +98,7 @@ function heroYoy() {
   // Met het vrije saldo: de lijn zelf (beleggingen plus saldo, alleen gemeten punten), per stap zonder de stortingen erin.
   // Zonder saldo: de dagrendementen, waar aan- en verkopen al uit gehaald zijn.
   const P = cashModel() ? heroSeries('all').filter((x) => !x.est && isNum(x.v)) : null;
-  const R = P ? P.slice(1).map((x, k) => ({ t: x.t, pct: P[k].v > 0 ? (x.v - depositsBetween(P[k].t, x.t)) / P[k].v - 1 : 0 })) : dailyReturns(TOTAL);
+  const R = P ? P.slice(1).map((x, k) => ({ t: x.t, pct: P[k].v > 0 ? (x.v - depositsBetween(cashSeen(P[k]), cashSeen(x))) / P[k].v - 1 : 0 })) : dailyReturns(TOTAL);
   const cum = (from, to) => { let f = 1; const out = []; R.forEach((x) => { if (x.t >= from && x.t < to) { f *= 1 + x.pct; out.push({ t: x.t, v: f - 1 }); } }); return out; };
   const cur = cum(jan(y), jan(y + 1)), prev = cum(jan(y - 1), jan(y));
   if (cur.length < 2) return { sets: [], note: 'Nog te weinig dagen dit jaar om te vergelijken.' };

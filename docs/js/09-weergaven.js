@@ -386,7 +386,7 @@ function setMini() {
     (calmMode()
       ? (cal && isNum(cal.pct) ? '<span class="mini-c ' + tone(cal.v) + '">' + esc(spct(cal.pct)) + '<span class="mini-w"> ' + esc(mo.cur ? 'deze maand' : fMonLong.format(cal.t)) + '</span></span>' : '')
       : isNum(T.changePct) ? '<span class="mini-c ' + tone(T.change) + '">' + esc(spct(T.changePct)) + '<span class="mini-w"> ' + esc(M.dayWord) + '</span></span>' : '') +
-    spark(heroSeries(ui.heroRange), C.accent, 'mini-spark');
+    spark(cashModel() ? heroGrowth(heroSeries(ui.heroRange), false) : heroSeries(ui.heroRange), C.accent, 'mini-spark');
   ['top-mini', 'm-mini'].forEach((id) => { const el = $(id); if (el) el.innerHTML = html; });
   heroPast();
 }
