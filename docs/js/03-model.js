@@ -410,14 +410,51 @@ function cashModel() {
   M._cash = { at, fromHist: H.length ? H[0].t : null };
   return M._cash;
 }
+// Stortingen en opnames op het moment dat ze in het gemeten saldo staan. Trading 212 zet het tijdstip van een storting soms
+// uren vóór of na dat moment; dan zou de lijn eerst zakken en daarna pieken. Staat het geld al in het saldo maar nog niet in
+// de transacties, dan telt die sprong zolang als storting (hoogstens drie dagen, daarna is het gewoon rendement).
+function depositFlows() {
+  if (M._flows) return M._flows;
+  const D = M.deposits || [], H = M.cashHist || [];
+  M._flows = D;
+  if (!D.length || H.length < 2) return D;
+  const trades = (M.tx && M.tx.trades) || [], near = 5 * DAY;
+  // Sprongen in het saldo, zonder de aan- en verkopen van het half uur ervoor
+  const jumps = H.slice(1).map((h, i) => {
+    const from = Math.max(H[i].t, h.t - HOUR / 2);
+    return { t: h.t, used: false, d: h.c - H[i].c - sum(trades.filter((x) => isNum(x.net) && x.t > from && x.t <= h.t).map((x) => (x.side === 'SELL' ? x.net : -x.net))) };
+  }).filter((j) => Math.abs(j.d) >= 1);
+  let open = false;   // een recente storting zonder eigen sprong: dan niets bijraden, anders telt hij dubbel
+  const last = isNum(M.lastT) ? M.lastT : H[H.length - 1].t;
+  const out = D.map((x) => {
+    if (x.t < H[0].t) return x;
+    const best = jumps.filter((j) => !j.used && Math.abs(j.d - x.v) <= Math.max(1, Math.abs(x.v) * 0.01) && Math.abs(j.t - x.t) <= near)
+      .sort((p, q) => Math.abs(p.t - x.t) - Math.abs(q.t - x.t))[0];
+    if (!best) { if (x.t > last - near) open = true; return x; }
+    best.used = true;
+    return { t: best.t, v: x.v };
+  });
+  const intra = M.intra.get(TOTAL) || [];
+  if (!open) jumps.forEach((j) => {
+    if (j.used || j.t < last - 3 * DAY || Math.abs(j.d) < Math.max(10, 0.01 * (M.totalValue + (M.cash || 0)))) return;
+    // Bewogen je beleggingen de andere kant op, dan is het een aan- of verkoop die nog niet in de orders staat
+    const i = intra.findIndex((p) => p.t >= j.t);
+    if (i < 1 || intra.slice(i, i + 2).some((p) => (p.v - intra[i - 1].v) * Math.sign(j.d) < -Math.abs(j.d) / 2)) return;
+    out.push({ t: j.t, v: j.d, pending: true });
+  });
+  M._flows = out.sort((a, b) => a.t - b.t);
+  return M._flows;
+}
+// Tot welk moment het saldo in een punt van de lijn meetelt (withCash): een uurpunt loopt tot het eind van dat uur
+const cashSeen = (p) => (isNum(p.s) ? p.s : p.t);
 // Netto gestort op een tijdstip: de weekmeting ervoor (of de eerste), bijgewerkt met de stortingen en opnames
 // met tijdstip daartussen. Zonder weekmetingen alleen de stortingen zelf.
 function netDepAt(t) {
   const W = M.weeks.filter((w) => isNum(w.netDeposits));
-  const D = M.deposits || [];
+  const D = depositFlows();
   const sumD = (a, b) => D.reduce((s, x) => (x.t > a && x.t <= b ? s + x.v : s), 0);
   // De Worker houdt het bedrag van nu en alle stortingen bij: dan terugrekenen
-  if (D.length && data.cashNow && isNum(data.cashNow.dep)) return M.netDep - sumD(t, Infinity);
+  if (D.length && data.cashNow && isNum(data.cashNow.dep)) return M.netDep + sum(D.filter((x) => x.pending).map((x) => x.v)) - sumD(t, Infinity);
   if (!W.length) return D.length ? sumD(-Infinity, t) : null;
   let w = null;
   for (const x of W) { if (x.t <= t) w = x; else break; }
@@ -426,7 +463,7 @@ function netDepAt(t) {
 }
 // Stortingen min opnames tussen twee tijdstippen (a uitgesloten, b inbegrepen)
 function depositsBetween(a, b) {
-  const D = M.deposits || [];
+  const D = depositFlows();
   // Met stortingen met tijdstip als die er zijn (de Worker bewaart ze allemaal); anders via netto gestort uit de weekmetingen
   if (D.length) return D.reduce((s, x) => (x.t > a && x.t <= b ? s + x.v : s), 0);
   const na = netDepAt(a), nb = netDepAt(b);
@@ -445,7 +482,11 @@ function withCash(pts, span) {
   if (!K || !pts.length) return pts;
   const sp = span == null ? ptSpan(pts) : span;
   const cap = isNum(M.lastT) ? M.lastT : Infinity;
-  return pts.map((p) => (isNum(p.v) ? Object.assign({}, p, { v: Math.round((p.v + K.at(Math.max(p.t, Math.min(p.t + sp - 10 * 60e3, cap)))) * 100) / 100 }) : p));
+  return pts.map((p) => {
+    if (!isNum(p.v)) return p;
+    const s = Math.max(p.t, Math.min(p.t + sp - 10 * 60e3, cap));
+    return Object.assign({}, p, { v: Math.round((p.v + K.at(s)) * 100) / 100, s });
+  });
 }
 
 // Lijn van de grote grafiek: je beleggingen plus je vrije saldo. Een aan- of verkoop verschuift alleen geld tussen die

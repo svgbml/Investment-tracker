@@ -373,7 +373,7 @@ function chartMeasure(host, tools, lay, main, ser, X, Y, o) {
   const out = o.measureEl || null;
   const idxAt = (e) => { const r = lay.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / (r.width || 1)) * (n - 1)))); };
   const text = (a, b, done) => {
-    if (typeof o.measure === 'function') return o.measure(main[a], main[b], done, main.slice(a, b + 1).map((p, k) => ({ t: p.t, v: ser[0].get(a + k), a: p.a })).filter((p) => isNum(p.v)));
+    if (typeof o.measure === 'function') return o.measure(main[a], main[b], done, main.slice(a, b + 1).map((p, k) => ({ t: p.t, v: ser[0].get(a + k), a: p.a, s: p.s })).filter((p) => isNum(p.v)));
     const va = ser[0].get(a), vb = ser[0].get(b);
     if (!isNum(va) || !isNum(vb)) return '';
     const f = o.fmt || eur, when = o.tfmt || tFmt(null, main);
@@ -957,18 +957,18 @@ function segButtons(host, opts, current, onPick) {
 
 // Groei in procent vanaf het eerste punt, stap voor stap zonder stortingen (met vrij saldo) of zonder aan- en verkopen
 // (zonder saldo; clean: de reeks heeft ze er al uit). Elk punt houdt het bedrag in a, voor de tooltip en het meten.
-// Een dagpunt toont de stand aan het eind van die dag, dus geld dat die dag bijkwam valt in de stap naar dat punt.
+// Een uur- of dagpunt toont de stand aan het eind ervan, dus geld dat toen bijkwam valt in de stap naar dat punt.
 function heroGrowth(pts, clean) {
-  const cash = !!cashModel(), sh = ptSpan(pts) === DAY ? DAY : 0;
+  const cash = !!cashModel(), sh = ptSpan(pts) === DAY ? DAY : 0, end = (x) => (isNum(x.s) ? x.s : x.t + sh);
   const trades = (M.tx && M.tx.trades) || [];
   const flow = (a, b) => (cash ? depositsBetween(a, b) : clean ? 0
     : trades.reduce((s, x) => (isNum(x.t) && x.t > a && x.t <= b ? s + (x.side === 'SELL' ? -1 : 1) * Math.abs(x.net || 0) : s), 0));
   let f = 1, prev = null;
   return pts.map((x) => {
     if (!isNum(x.v)) return { t: x.t, v: null, a: x.v };
-    if (prev && prev.v > 0) { const r = (x.v - flow(prev.t + sh, x.t + sh)) / prev.v; if (r > 0) f *= r; }
+    if (prev && prev.v > 0) { const r = (x.v - flow(end(prev), end(x))) / prev.v; if (r > 0) f *= r; }
     prev = x;
-    return { t: x.t, v: f - 1, a: x.v, est: x.est };
+    return { t: x.t, v: f - 1, a: x.v, est: x.est, s: x.s };
   });
 }
 
@@ -991,14 +991,14 @@ function drawHero(p, animate) {
   const growth = !alt && heroCmp !== 'dep';
   const G = growth ? heroGrowth(pts, !cash && pts !== raw && !nEst) : pts;
   const gfmt = growth ? spct : alt && alt.fmt;
-  const mainPts = alt ? alt.pts : nEst ? G.map((x) => (x.est ? { t: x.t, v: null, a: x.a } : x)) : G;
+  const mainPts = alt ? alt.pts : nEst ? G.map((x) => (x.est ? { t: x.t, v: null, a: x.a, s: x.s } : x)) : G;
   const estSet = nEst ? [{ pts: G.slice(0, nEst + 1).map((x) => ({ t: x.t, v: x.v })), color: C.accent, dash: true, width: 2, label: 'Teruggerekend', fmt: gfmt }] : [];
   // De maatstaf staat op het eerste punt gelijk aan jouw waarde: als groei is dat zijn eigen procent vanaf dat punt
   const cmpSets = growth && pts[0] && pts[0].v > 0 ? cmp.sets.map((s) => Object.assign({}, s, { fmt: spct, pts: s.pts.map((x) => ({ t: x.t, v: isNum(x.v) ? x.v / pts[0].v - 1 : null })) })) : cmp.sets;
   const tf = tFmt(r, pts);
   const label = alt ? alt.label : growth ? 'Groei' : cash ? 'Beleggingen + vrij saldo' : 'Jouw beleggingen';
   // Meten rekent in euro: de groeipunten geven hun bedrag mee
-  const amt = (x) => (growth ? { t: x.t, v: x.a } : x);
+  const amt = (x) => (growth ? { t: x.t, v: x.a, s: x.s } : x);
   lineChart($(p + 'hero-chart'), /** @type {any[]} */ ([{ pts: mainPts, color: C.accent, width: 2.5, label, fill: !alt, fmt: gfmt }]).concat(estSet, cmpSets), {
     animate, markers: pins, xl: $(p + 'hero-x'), xpos: true, xcount: p ? 3 : 5, xfmt: xFmt(r, pts), tfmt: tf, top: p ? undefined : 0.44,
     fmt: gfmt, zero: growth || !!(alt && alt.zero), download: label,
@@ -1035,7 +1035,7 @@ function heroMeasure(a, b, done, range, tf, seg) {
   const cash = !!cashModel();
   let html = String(tpl`<b>${tf(a.t)} – ${tf(b.t)}</b>: <span class="${tone(d)}">${seur(d)}${a.v ? ' (' + spct(d / a.v) + ')' : ''}</span>`);
   if (cash) {
-    const dep = depositsBetween(a.t, b.t);
+    const dep = depositsBetween(cashSeen(a), cashSeen(b));
     if (Math.abs(dep) >= 0.01) html += String(tpl`, waarvan ${dep > 0 ? 'gestort' : 'opgenomen'} ${eur(Math.abs(dep))} en door de markt <span class="${tone(d - dep)}">${seur(d - dep)}</span>`);
   }
   // Rendement zonder stortingen (TWR): met het vrije saldo erbij punt voor punt langs de lijn, elke storting uit de stap
@@ -1043,7 +1043,7 @@ function heroMeasure(a, b, done, range, tf, seg) {
   let twr = null;
   if (cash && seg && seg.length >= 2) {
     let f = 1;
-    for (let k = 1; k < seg.length; k++) { const p0 = seg[k - 1], p1 = seg[k]; if (p0.v > 0) f *= (p1.v - depositsBetween(p0.t, p1.t)) / p0.v; }
+    for (let k = 1; k < seg.length; k++) { const p0 = seg[k - 1], p1 = seg[k]; if (p0.v > 0) f *= (p1.v - depositsBetween(cashSeen(p0), cashSeen(p1))) / p0.v; }
     twr = f - 1;
   } else {
     const R = dailyReturns(TOTAL).filter((x) => x.t > dayStart(a.t) && x.t <= dayStart(b.t));
